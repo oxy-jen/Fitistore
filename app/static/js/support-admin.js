@@ -40,12 +40,12 @@
   const noteList = root.querySelector('[data-support-admin-note-list]');
   const noteForm = root.querySelector('[data-support-admin-note-form]');
   const noteTextarea = noteForm.querySelector('textarea');
-  const profileDialog = root.parentElement.querySelector('[data-support-profile-dialog]');
-  const profileForm = root.parentElement.querySelector('[data-support-profile-form]');
-  const profileName = root.parentElement.querySelector('[data-support-profile-name]');
-  const profileBio = root.parentElement.querySelector('[data-support-profile-bio]');
-  const profileEmail = root.parentElement.querySelector('[data-support-profile-email]');
-  const profileImage = root.parentElement.querySelector('[data-support-profile-image]');
+  const profileDialog = document.querySelector('[data-support-profile-dialog]');
+  const profileForm = profileDialog.querySelector('[data-support-profile-form]');
+  const profileName = profileDialog.querySelector('[data-support-profile-name]');
+  const profileBio = profileDialog.querySelector('[data-support-profile-bio]');
+  const profileEmail = profileDialog.querySelector('[data-support-profile-email]');
+  const profileImage = profileDialog.querySelector('[data-support-profile-image]');
   const supportAgentRole = root.dataset.supportAdminRole === 'support_agent';
   const downloadButton = root.querySelector('[data-support-admin-download]');
   const copyLinkButton = root.querySelector('[data-support-admin-copy-link]');
@@ -618,100 +618,100 @@
     } finally {
       submit.disabled = false;
     }
+  }
 
-    async function loadProfile() {
-      try {
-        const data = await request('/admin/support/api/agent/profile');
-        profileName.value = data.display_name || '';
-        profileBio.value = data.biography || '';
-        profileEmail.textContent = data.email || data.username;
-      } catch (requestError) {
-        showNotice(requestError.message);
-      }
+  async function loadProfile() {
+    try {
+      const data = await request('/admin/support/api/agent/profile');
+      profileName.value = data.display_name || '';
+      profileBio.value = data.biography || '';
+      profileEmail.textContent = data.email || data.username;
+    } catch (requestError) {
+      showNotice(requestError.message);
     }
+  }
 
-    async function saveProfile(event) {
-      event.preventDefault();
-      const payload = { biography: profileBio.value };
-      if (!supportAgentRole) payload.display_name = profileName.value;
-      try {
-        const data = await request('/admin/support/api/agent/profile', {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
-        profileName.value = data.display_name || profileName.value;
-        profileBio.value = data.biography || '';
-        showNotice('Your profile was saved.');
-      } catch (requestError) {
-        showNotice(requestError.message);
-      }
+  async function saveProfile(event) {
+    event.preventDefault();
+    const payload = { biography: profileBio.value };
+    if (!supportAgentRole) payload.display_name = profileName.value;
+    try {
+      const data = await request('/admin/support/api/agent/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      profileName.value = data.display_name || profileName.value;
+      profileBio.value = data.biography || '';
+      showNotice('Your profile was saved.');
+    } catch (requestError) {
+      showNotice(requestError.message);
     }
+  }
 
-    async function requestNameChange() {
-      const requestedName = root.parentElement.querySelector('[data-support-name-request-value]');
-      if (!requestedName?.value.trim()) {
-        showNotice('Enter the display name you would like to request.');
-        return;
-      }
-      try {
-        await request('/admin/support/api/agent/name-change-requests', {
-          method: 'POST',
-          body: JSON.stringify({ requested_name: requestedName.value }),
-        });
-        requestedName.value = '';
-        showNotice('Your display-name request was sent for approval.');
-      } catch (requestError) {
-        showNotice(requestError.message);
-      }
+  async function requestNameChange() {
+    const requestedName = profileDialog.querySelector('[data-support-name-request-value]');
+    if (!requestedName?.value.trim()) {
+      showNotice('Enter the display name you would like to request.');
+      return;
     }
-
-    async function uploadProfileImage() {
-      const file = profileImage.files?.[0];
-      if (!file) {
-        showNotice('Choose a JPEG, PNG, or WEBP image first.');
-        return;
-      }
-      const formData = new FormData();
-      formData.append('image', file);
-      try {
-        const result = await request('/admin/support/api/agent/profile-image', {
-          method: 'POST',
-          body: formData,
-        });
-        const profileAvatar = root.querySelector('[data-support-admin-profile-avatar]');
-        if (profileAvatar && result.profile_image_url) {
-          const image = document.createElement('img');
-          image.src = result.profile_image_url;
-          image.alt = '';
-          profileAvatar.replaceChildren(image);
-        }
-        profileImage.value = '';
-        showNotice('Your profile image was updated.');
-      } catch (requestError) {
-        showNotice(requestError.message);
-      }
+    try {
+      await request('/admin/support/api/agent/name-change-requests', {
+        method: 'POST',
+        body: JSON.stringify({ requested_name: requestedName.value }),
+      });
+      requestedName.value = '';
+      showNotice('Your display-name request was sent for approval.');
+    } catch (requestError) {
+      showNotice(requestError.message);
     }
+  }
 
-    async function changePassword() {
-      const currentPassword = root.parentElement.querySelector('[data-support-current-password]');
-      const newPassword = root.parentElement.querySelector('[data-support-new-password]');
-      const confirmation = root.parentElement.querySelector('[data-support-password-confirmation]');
-      try {
-        await request('/admin/support/api/agent/password', {
-          method: 'POST',
-          body: JSON.stringify({
-            current_password: currentPassword.value,
-            new_password: newPassword.value,
-            password_confirmation: confirmation.value,
-          }),
-        });
-        currentPassword.value = '';
-        newPassword.value = '';
-        confirmation.value = '';
-        showNotice('Your password was updated.');
-      } catch (requestError) {
-        showNotice(requestError.message);
+  async function uploadProfileImage() {
+    const file = profileImage.files?.[0];
+    if (!file) {
+      showNotice('Choose a JPEG, PNG, or WEBP image first.');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('image', file);
+    try {
+      const result = await request('/admin/support/api/agent/profile-image', {
+        method: 'POST',
+        body: formData,
+      });
+      const profileAvatar = root.querySelector('[data-support-admin-profile-avatar]');
+      if (profileAvatar && result.profile_image_url) {
+        const image = document.createElement('img');
+        image.src = result.profile_image_url;
+        image.alt = '';
+        profileAvatar.replaceChildren(image);
       }
+      profileImage.value = '';
+      showNotice('Your profile image was updated.');
+    } catch (requestError) {
+      showNotice(requestError.message);
+    }
+  }
+
+  async function changePassword() {
+    const currentPassword = profileDialog.querySelector('[data-support-current-password]');
+    const newPassword = profileDialog.querySelector('[data-support-new-password]');
+    const confirmation = profileDialog.querySelector('[data-support-password-confirmation]');
+    try {
+      await request('/admin/support/api/agent/password', {
+        method: 'POST',
+        body: JSON.stringify({
+          current_password: currentPassword.value,
+          new_password: newPassword.value,
+          password_confirmation: confirmation.value,
+        }),
+      });
+      currentPassword.value = '';
+      newPassword.value = '';
+      confirmation.value = '';
+      showNotice('Your password was updated.');
+    } catch (requestError) {
+      showNotice(requestError.message);
     }
   }
 
@@ -1003,11 +1003,11 @@
     profileDialog.showModal();
     loadProfile();
   });
-  root.parentElement.querySelector('[data-support-profile-close]').addEventListener('click', () => profileDialog.close());
+  profileDialog.querySelector('[data-support-profile-close]').addEventListener('click', () => profileDialog.close());
   profileForm.addEventListener('submit', saveProfile);
-  root.parentElement.querySelector('[data-support-name-request]')?.addEventListener('click', requestNameChange);
-  root.parentElement.querySelector('[data-support-profile-image-upload]').addEventListener('click', uploadProfileImage);
-  root.parentElement.querySelector('[data-support-password-change]').addEventListener('click', changePassword);
+  profileDialog.querySelector('[data-support-name-request]')?.addEventListener('click', requestNameChange);
+  profileDialog.querySelector('[data-support-profile-image-upload]').addEventListener('click', uploadProfileImage);
+  profileDialog.querySelector('[data-support-password-change]').addEventListener('click', changePassword);
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const target = event.target;
