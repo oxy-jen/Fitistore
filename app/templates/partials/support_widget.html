@@ -129,6 +129,10 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
       </div>
       <div class="fity-support-attachment-preview" data-support-attachment-preview hidden>
         <span data-support-attachment-name></span>
+        <span class="support-upload-progress" data-support-uploading hidden role="status" aria-live="polite">
+          <span class="support-upload-spinner" aria-hidden="true"></span>
+          <span data-support-uploading-label>Uploading attachment…</span>
+        </span>
         <button type="button" data-support-remove-attachment aria-label="Remove attachment">×</button>
       </div>
       <small class="fity-support-footnote"><a href="{{ url_for('public.privacy_policy') }}">Your privacy is important to us</a><span>•</span><strong>FityStores</strong> — Bei Fity, Fits Poa.</small>

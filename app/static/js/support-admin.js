@@ -25,6 +25,7 @@
   const fileInput = root.querySelector('[data-support-admin-file]');
   const attachmentPreview = root.querySelector('[data-support-admin-attachment-preview]');
   const attachmentName = root.querySelector('[data-support-admin-attachment-name]');
+  const uploading = root.querySelector('[data-support-admin-uploading]');
   const removeAttachment = root.querySelector('[data-support-admin-remove-attachment]');
   const avatar = root.querySelector('[data-support-admin-avatar]');
   const emailLabel = root.querySelector('[data-support-admin-email]');
@@ -146,10 +147,16 @@
       : date.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
     article.append(sender, body);
     if (message.attachment?.url) {
-      const attachment = document.createElement('a');
-      attachment.className = 'support-admin-message-attachment';
-      attachment.href = message.attachment.url;
-      attachment.textContent = `📎 ${message.attachment.filename}`;
+      let attachment = window.FitySupportMedia?.createAttachment(
+        message.attachment,
+        'support-admin-message-attachment',
+      );
+      if (!attachment) {
+        attachment = document.createElement('a');
+        attachment.className = 'support-admin-message-attachment';
+        attachment.href = message.attachment.url;
+        attachment.textContent = `📎 ${message.attachment.filename}`;
+      }
       article.append(attachment);
     }
     article.append(time);
@@ -837,6 +844,7 @@
     const original = selected;
     textarea.disabled = true;
     compose.querySelector('button[type="submit"]').disabled = true;
+    if (file) uploading.hidden = false;
     clearNotice();
     try {
       const requestBody = file
@@ -862,6 +870,7 @@
     } catch (requestError) {
       showNotice(requestError.message);
     } finally {
+      uploading.hidden = true;
       textarea.disabled = false;
       compose.querySelector('button[type="submit"]').disabled = false;
       if (selected === original) textarea.focus();
@@ -1063,6 +1072,7 @@
     if (!file) {
       attachmentPreview.hidden = true;
       attachmentName.textContent = '';
+      uploading.hidden = true;
       return;
     }
     if (file.size > 3 * 1024 * 1024) {
@@ -1080,6 +1090,7 @@
     fileInput.value = '';
     attachmentPreview.hidden = true;
     attachmentName.textContent = '';
+    uploading.hidden = true;
     fileInput.focus();
   });
   textarea.addEventListener('input', () => {

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import warnings
 from io import BytesIO
 from html import escape as escape_html
 from datetime import datetime, timedelta
@@ -10,6 +11,7 @@ from secrets import token_urlsafe
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from email_validator import EmailNotValidError, validate_email
+from PIL import Image, ImageOps, UnidentifiedImageError
 from flask import (
     Blueprint,
     Response,
@@ -61,6 +63,8 @@ support_bp = Blueprint("support", __name__, url_prefix="/support")
 support_admin_bp = Blueprint("support_admin", __name__, url_prefix="/admin/support")
 _MESSAGE_ID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
 _SUPPORT_ATTACHMENT_MAX_BYTES = 3 * 1024 * 1024
+_SUPPORT_IMAGE_MAX_PIXELS = 20_000_000
+_SUPPORT_IMAGE_PREVIEW_SIZE = (1440, 1440)
 _SUPPORT_WAIT_INTERVAL = timedelta(minutes=2)
 _SUPPORT_WAIT_MESSAGES = (
     "We're still here! Our support team is taking a little longer to respond. "
@@ -78,6 +82,11 @@ _SUPPORT_ATTACHMENT_TYPES = {
     ".png": ("image/png", b"\x89PNG\r\n\x1a\n"),
     ".txt": ("text/plain", None),
     ".webp": ("image/webp", None),
+}
+_SUPPORT_IMAGE_FORMATS = {
+    "image/jpeg": "JPEG",
+    "image/png": "PNG",
+    "image/webp": "WEBP",
 }
 
 
@@ -372,6 +381,25 @@ def _read_support_attachment(uploaded) -> tuple[dict | None, str | None]:
             len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
         ):
             return None, "The attachment contents do not match the selected file type."
+        if content_type in _SUPPORT_IMAGE_FORMATS:
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", Image.DecompressionBombWarning)
+                    with Image.open(BytesIO(data)) as image:
+                        if (
+                            image.format != _SUPPORT_IMAGE_FORMATS[content_type]
+                            or image.width * image.height > _SUPPORT_IMAGE_MAX_PIXELS
+                        ):
+                            return None, "Choose a valid image smaller than 20 megapixels."
+                        image.verify()
+            except (
+                Image.DecompressionBombError,
+                Image.DecompressionBombWarning,
+                UnidentifiedImageError,
+                OSError,
+                ValueError,
+            ):
+                return None, "The selected image is invalid or too large to preview."
         if extension in {".txt", ".csv"}:
             try:
                 data.decode("utf-8")
@@ -651,8 +679,7 @@ def _support_transcript_response(conversation: SupportConversation):
     return response
 
 
-@support_bp.get("/conversations/<public_id>/attachments/<int:attachment_id>")
-def download_attachment(public_id: str, attachment_id: int):
+def _authorized_support_attachment(public_id: str, attachment_id: int) -> SupportAttachment:
     attachment = SupportAttachment.query.join(SupportMessage).join(
         SupportConversation
     ).filter(
@@ -660,8 +687,19 @@ def download_attachment(public_id: str, attachment_id: int):
         SupportConversation.public_id == public_id,
     ).first_or_404()
     conversation = attachment.message.conversation
-    if not current_admin() and not owns_conversation(conversation):
+    admin = current_admin()
+    if not (
+        can_access_support_conversation(admin, conversation)
+        if admin
+        else owns_conversation(conversation)
+    ):
         abort(404)
+    return attachment
+
+
+@support_bp.get("/conversations/<public_id>/attachments/<int:attachment_id>")
+def download_attachment(public_id: str, attachment_id: int):
+    attachment = _authorized_support_attachment(public_id, attachment_id)
     return send_file(
         BytesIO(attachment.data),
         mimetype="application/octet-stream",
@@ -669,6 +707,50 @@ def download_attachment(public_id: str, attachment_id: int):
         download_name=attachment.filename,
         max_age=0,
     )
+
+
+def _optimized_support_image_preview(attachment: SupportAttachment) -> bytes:
+    with Image.open(BytesIO(attachment.data)) as source:
+        image = ImageOps.exif_transpose(source)
+        image.thumbnail(_SUPPORT_IMAGE_PREVIEW_SIZE, Image.Resampling.LANCZOS)
+        output = BytesIO()
+        if attachment.content_type == "image/jpeg":
+            if image.mode not in {"L", "RGB"}:
+                image = image.convert("RGB")
+            image.save(output, format="JPEG", quality=82, optimize=True, progressive=True)
+        elif attachment.content_type == "image/png":
+            image.save(output, format="PNG", optimize=True)
+        else:
+            if image.mode not in {"L", "RGB", "RGBA"}:
+                image = image.convert("RGBA" if "transparency" in image.info else "RGB")
+            image.save(output, format="WEBP", quality=82, method=4)
+        return output.getvalue()
+
+
+@support_bp.get("/conversations/<public_id>/attachments/<int:attachment_id>/preview")
+def preview_attachment(public_id: str, attachment_id: int):
+    attachment = _authorized_support_attachment(public_id, attachment_id)
+    if attachment.content_type not in _SUPPORT_IMAGE_FORMATS:
+        abort(404)
+    try:
+        image_data = _optimized_support_image_preview(attachment)
+    except (
+        Image.DecompressionBombError,
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+    ):
+        logger.exception("support_image_preview_failed attachment_id=%s", attachment.id)
+        abort(404)
+    response = send_file(
+        BytesIO(image_data),
+        mimetype=attachment.content_type,
+        as_attachment=False,
+        download_name=attachment.filename,
+        max_age=0,
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @support_bp.post("/conversations/<public_id>/messages")

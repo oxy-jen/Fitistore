@@ -50,6 +50,7 @@
   const fileInput = root.querySelector('[data-support-file]');
   const attachmentPreview = root.querySelector('[data-support-attachment-preview]');
   const attachmentName = root.querySelector('[data-support-attachment-name]');
+  const uploading = root.querySelector('[data-support-uploading]');
   const removeAttachment = root.querySelector('[data-support-remove-attachment]');
   const emojiToggle = root.querySelector('[data-support-emoji-toggle]');
   const emojiPicker = root.querySelector('[data-support-emoji-picker]');
@@ -285,11 +286,18 @@
     sender.textContent = message.sender_type === 'customer' ? 'You' : (message.sender_name || 'FityStores Agent');
     const body = document.createElement('p');
     body.textContent = message.body;
+    article.append(sender, body);
     if (message.attachment?.url) {
-      const attachment = document.createElement('a');
-      attachment.className = 'fity-support-message-attachment';
-      attachment.href = message.attachment.url;
-      attachment.textContent = `📎 ${message.attachment.filename}`;
+      let attachment = window.FitySupportMedia?.createAttachment(
+        message.attachment,
+        'fity-support-message-attachment',
+      );
+      if (!attachment) {
+        attachment = document.createElement('a');
+        attachment.className = 'fity-support-message-attachment';
+        attachment.href = message.attachment.url;
+        attachment.textContent = `📎 ${message.attachment.filename}`;
+      }
       article.append(attachment);
     }
     const time = document.createElement('time');
@@ -298,7 +306,7 @@
     time.textContent = Number.isNaN(date.getTime())
       ? ''
       : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    article.append(sender, body, time);
+    article.append(time);
     if (message.sender_type !== 'customer') {
       const avatar = document.createElement('img');
       avatar.className = 'fity-support-message-avatar';
@@ -803,6 +811,7 @@
     }
     const messageId = pendingMessage.id;
     sendingMessage = true;
+    if (file) uploading.hidden = false;
     closeButton.disabled = true;
     form.querySelector('button[type="submit"]').disabled = true;
     quickReplies.querySelectorAll('button').forEach((button) => { button.disabled = true; });
@@ -844,6 +853,7 @@
       if (!textarea.value.trim()) textarea.value = body;
     } finally {
       sendingMessage = false;
+      uploading.hidden = true;
       closeButton.disabled = false;
       botTyping.hidden = true;
       textarea.disabled = conversation?.status === 'closed';
@@ -1091,6 +1101,7 @@
     if (!file) {
       attachmentPreview.hidden = true;
       attachmentName.textContent = '';
+      uploading.hidden = true;
       return;
     }
     if (file.size > 3 * 1024 * 1024) {
@@ -1108,6 +1119,7 @@
     fileInput.value = '';
     attachmentPreview.hidden = true;
     attachmentName.textContent = '';
+    uploading.hidden = true;
     fileInput.focus();
   });
   root.querySelectorAll('[data-support-topic]').forEach((button) => {

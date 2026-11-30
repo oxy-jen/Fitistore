@@ -87,6 +87,15 @@ def _start_chat(client, *, topic="orders", first_name="Amina", last_name="Wanjik
     )
 
 
+def _image_bytes(image_format="PNG", size=(2, 2)):
+    from PIL import Image
+
+    image = Image.new("RGB", size, color=(190, 25, 40))
+    data = BytesIO()
+    image.save(data, format=image_format)
+    return data.getvalue()
+
+
 def test_chat_is_unavailable_to_guests_and_requires_verified_account(support_app):
     guest = support_app.test_client()
 
@@ -513,6 +522,7 @@ def test_customer_attachments_are_private_and_available_to_claimed_agent(support
     attachment = attachment_response.json["message"]["attachment"]
     assert attachment["filename"] == "receipt.pdf"
     assert attachment["content_type"] == "application/pdf"
+    assert attachment["preview_url"] is None
     assert attachment_response.json["bot_message"]["body"].startswith("I’ve received your file.")
     with support_app.app_context():
         stored = db.session.get(SupportAttachment, attachment["id"])
@@ -536,13 +546,85 @@ def test_customer_attachments_are_private_and_available_to_claimed_agent(support
         data={
             "body": "Thanks, I can see the receipt.",
             "client_message_id": str(uuid4()),
-            "attachment": (BytesIO(b"\x89PNG\r\n\x1a\nimage"), "annotated.png"),
+            "attachment": (BytesIO(_image_bytes()), "annotated.png"),
         },
         content_type="multipart/form-data",
     )
     assert agent_attachment.status_code == 201
     assert agent_attachment.json["message"]["attachment"]["filename"] == "annotated.png"
     assert customer.get(agent_attachment.json["message"]["attachment"]["url"]).status_code == 200
+
+
+def test_customer_and_agent_images_have_private_inline_previews_and_history(support_app):
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(customer, body="Here is a photo.")
+    conversation_id = started.json["conversation"]["id"]
+    customer_upload = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        data={
+            "body": "Here is the image.",
+            "client_message_id": str(uuid4()),
+            "attachment": (BytesIO(_image_bytes(size=(2000, 1000))), "customer-image.png"),
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert customer_upload.status_code == 201
+    customer_attachment = customer_upload.json["message"]["attachment"]
+    assert customer_attachment["content_type"] == "image/png"
+    assert customer_attachment["preview_url"]
+    preview = customer.get(customer_attachment["preview_url"])
+    assert preview.status_code == 200
+    assert preview.mimetype == "image/png"
+    assert preview.headers["X-Content-Type-Options"] == "nosniff"
+    assert not preview.headers["Content-Disposition"].startswith("attachment;")
+    from PIL import Image
+
+    with Image.open(BytesIO(preview.data)) as optimized_preview:
+        assert optimized_preview.size == (1440, 720)
+
+    stranger = support_app.test_client()
+    assert stranger.get(customer_attachment["preview_url"]).status_code == 404
+    customer_history = customer.get(
+        f"/support/conversations/{conversation_id}/messages"
+    )
+    persisted_customer_message = next(
+        item for item in customer_history.json["messages"]
+        if item["attachment"]
+    )
+    assert persisted_customer_message["attachment"]["preview_url"] == customer_attachment["preview_url"]
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    assert customer.post(f"/support/conversations/{conversation_id}/escalate").status_code == 201
+    assert admin.post(
+        f"/admin/support/api/conversations/{conversation_id}/claim"
+    ).status_code == 200
+    admin_upload = admin.post(
+        f"/admin/support/api/conversations/{conversation_id}/messages",
+        data={
+            "body": "Thanks for sharing.",
+            "client_message_id": str(uuid4()),
+            "attachment": (BytesIO(_image_bytes("JPEG")), "agent-image.jpg"),
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert admin_upload.status_code == 201
+    agent_attachment = admin_upload.json["message"]["attachment"]
+    assert agent_attachment["preview_url"]
+    assert admin.get(agent_attachment["preview_url"]).status_code == 200
+    assert customer.get(agent_attachment["preview_url"]).status_code == 200
+
+    admin_history = admin.get(
+        f"/admin/support/api/conversations/{conversation_id}/messages"
+    )
+    persisted_agent_message = next(
+        item for item in admin_history.json["messages"]
+        if item["attachment"] and item["attachment"]["filename"] == "agent-image.jpg"
+    )
+    assert persisted_agent_message["attachment"]["preview_url"] == agent_attachment["preview_url"]
 
 
 def test_support_attachment_rejects_mismatched_and_unsupported_files(support_app):
@@ -575,6 +657,18 @@ def test_support_attachment_rejects_mismatched_and_unsupported_files(support_app
     assert unsupported.status_code == 400
     assert "PDF, PNG" in unsupported.json["error"]
 
+    malformed_image = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        data={
+            "body": "",
+            "client_message_id": str(uuid4()),
+            "attachment": (BytesIO(b"\x89PNG\r\n\x1a\nnot-an-image"), "broken.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert malformed_image.status_code == 400
+    assert "image is invalid" in malformed_image.json["error"]
+
     oversized = customer.post(
         f"/support/conversations/{conversation_id}/messages",
         data={
@@ -589,6 +683,18 @@ def test_support_attachment_rejects_mismatched_and_unsupported_files(support_app
     )
     assert oversized.status_code == 400
     assert "3 MB or smaller" in oversized.json["error"]
+
+    oversized_dimensions = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        data={
+            "body": "",
+            "client_message_id": str(uuid4()),
+            "attachment": (BytesIO(_image_bytes(size=(5000, 5000))), "huge.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert oversized_dimensions.status_code == 400
+    assert "20 megapixels" in oversized_dimensions.json["error"]
 
 
 def test_customer_can_download_only_their_chat_transcript(support_app):

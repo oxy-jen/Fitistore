@@ -289,6 +289,15 @@ def message_payload(message: SupportMessage) -> dict:
                     public_id=message.conversation.public_id,
                     attachment_id=attachment.id,
                 ),
+                "preview_url": (
+                    url_for(
+                        "support.preview_attachment",
+                        public_id=message.conversation.public_id,
+                        attachment_id=attachment.id,
+                    )
+                    if attachment.content_type.startswith("image/")
+                    else None
+                ),
             }
             if attachment
             else None
