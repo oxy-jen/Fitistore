@@ -1238,9 +1238,15 @@ def test_support_agent_can_open_initial_chat_email_link_read_only(support_app):
     ).status_code == 200
     inbox = agent_client.get("/admin/support/api/conversations")
     assert inbox.status_code == 200
-    inbox_ids = {item["id"] for item in inbox.json["conversations"]}
+    inbox_items = {item["id"]: item for item in inbox.json["conversations"]}
+    inbox_ids = set(inbox_items)
     assert conversation_id in inbox_ids
     assert assigned_conversation_id in inbox_ids
+    assert inbox_items[conversation_id]["customer_email"] == "customer@example.test"
+    assert (
+        inbox_items[assigned_conversation_id]["customer_email"]
+        == "assigned-customer@example.test"
+    )
     assert agent_client.get(
         f"/admin/support/api/conversations/{conversation_id}"
     ).status_code == 200

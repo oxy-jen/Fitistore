@@ -1854,7 +1854,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr);
   gap: 0 9px;
-  min-height: 77px;
+  min-height: 88px;
   padding: 12px 12px;
   border: 0;
   border-bottom: 1px solid #f0f1f3;
@@ -1873,7 +1873,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 .support-admin-row-avatar {
   position: relative;
   display: grid;
-  grid-row: span 3;
+  grid-row: span 4;
   width: 36px;
   height: 36px;
   place-items: center;
@@ -1921,6 +1921,15 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   flex: 0 0 auto;
   color: #9aa2ae;
   font-size: .6rem;
+}
+
+.support-admin-row-email {
+  overflow: hidden;
+  margin-top: 3px;
+  color: #788394;
+  font-size: .62rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .support-admin-row-preview {

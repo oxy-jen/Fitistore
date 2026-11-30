@@ -308,10 +308,14 @@
       const heading = document.createElement('div');
       heading.className = 'support-admin-row-heading';
       const name = document.createElement('strong');
-      name.textContent = conversation.customer_name || conversation.customer_email || 'Customer';
+      name.textContent = conversation.customer_name || 'Customer';
       const time = document.createElement('time');
       time.textContent = relativeTime(conversation.last_message_at || conversation.created_at);
       heading.append(name, time);
+      const email = document.createElement('span');
+      email.className = 'support-admin-row-email';
+      email.textContent = conversation.customer_email || 'Email unavailable';
+      email.title = conversation.customer_email || 'Email unavailable';
       const excerpt = document.createElement('span');
       excerpt.className = 'support-admin-row-preview';
       excerpt.textContent = conversation.last_message?.body || 'No messages yet';
@@ -332,7 +336,7 @@
       }
       state.textContent = statusLabel(conversation);
       details.append(topicBadge, document.createTextNode('·'), state);
-      button.append(conversationAvatar, heading, excerpt, details);
+      button.append(conversationAvatar, heading, email, excerpt, details);
       button.addEventListener('click', () => selectConversation(conversation));
       list.append(button);
     });
@@ -999,8 +1003,12 @@
   closeButton.addEventListener('click', closeConversation);
   transferButton.addEventListener('click', transferConversation);
   noteForm.addEventListener('submit', addInternalNote);
-  root.parentElement.querySelector('[data-support-profile-open]').addEventListener('click', () => {
-    profileDialog.showModal();
+  document.querySelector('[data-support-profile-open]').addEventListener('click', (event) => {
+    event.preventDefault();
+    if (!profileDialog.open) {
+      if (typeof profileDialog.showModal === 'function') profileDialog.showModal();
+      else profileDialog.setAttribute('open', '');
+    }
     loadProfile();
   });
   profileDialog.querySelector('[data-support-profile-close]').addEventListener('click', () => profileDialog.close());
@@ -1055,10 +1063,8 @@
     if (conversation) selectConversation(conversation);
   });
   window.setInterval(() => {
-    if (!socket?.connected) {
-      ensureSocketClient();
-      refreshList();
-    }
+    if (!socket?.connected) ensureSocketClient();
+    refreshList();
   }, 8000);
   window.setInterval(sendHeartbeat, 20000);
 })();
