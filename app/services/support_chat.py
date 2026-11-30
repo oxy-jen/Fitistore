@@ -241,8 +241,24 @@ def conversation_payload(conversation: SupportConversation) -> dict:
             if conversation.assigned_admin
             else None
         ),
+        "assigned_agent": (
+            {
+                "name": (
+                    conversation.assigned_admin.display_name
+                    or conversation.assigned_admin.username
+                ),
+                "profile_image_url": conversation.assigned_admin.profile_image_url,
+            }
+            if conversation.assigned_admin
+            else None
+        ),
         "notification_status": conversation.notification_status,
         "escalation_requested": conversation.escalation_requested_at is not None,
+        "escalation_requested_at": (
+            conversation.escalation_requested_at.isoformat() + "Z"
+            if conversation.escalation_requested_at
+            else None
+        ),
         "customer_rating": conversation.customer_rating,
         "customer_rated_at": (
             conversation.customer_rated_at.isoformat() + "Z"

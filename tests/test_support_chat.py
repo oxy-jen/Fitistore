@@ -291,6 +291,7 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
     escalated = client.post(f"/support/conversations/{conversation_id}/escalate")
     assert escalated.status_code == 201
     assert escalated.json["conversation"]["escalation_requested"] is True
+    assert escalated.json["conversation"]["escalation_requested_at"]
     assert "Thanks for your patience" in escalated.json["bot_message"]["body"]
     with support_app.app_context():
         conversation = SupportConversation.query.filter_by(public_id=conversation_id).one()
@@ -825,6 +826,9 @@ def test_support_launcher_is_present_on_storefront_only(support_client):
     assert b'data-support-close aria-label="Leave and close support chat"' in storefront.data
     assert b"data-support-scroll" in storefront.data
     assert b"data-support-quick-replies" in storefront.data
+    assert b"data-support-agent-avatar" in storefront.data
+    assert b"data-support-emoji-picker" in storefront.data
+    assert b"data-support-close-confirm" in storefront.data
     assert b'<span class="fity-support-label">Chat</span>' in storefront.data
     assert b'data-support-signin' in storefront.data
     assert b"data-support-settings-toggle" in storefront.data
@@ -972,6 +976,7 @@ def test_private_notes_and_transfer_stay_out_of_customer_transcript(support_app)
             role="support_agent",
             active=True,
             display_name="Agent Two",
+            profile_image_url="/static/uploads/agent-two.jpg",
         )
         db.session.add_all([first, second])
         db.session.flush()
@@ -1004,13 +1009,22 @@ def test_private_notes_and_transfer_stay_out_of_customer_transcript(support_app)
     )
     assert transfer.status_code == 200
     assert transfer.json["conversation"]["assigned"] == "Agent Two"
+    assert transfer.json["conversation"]["assigned_agent"] == {
+        "name": "Agent Two",
+        "profile_image_url": "/static/uploads/agent-two.jpg",
+    }
     assert agent.get(
         f"/admin/support/api/conversations/{conversation_id}/internal-notes"
     ).status_code == 404
 
-    customer_messages = customer.get(
+    customer_history = customer.get(
         f"/support/conversations/{conversation_id}/messages"
-    ).json["messages"]
+    )
+    assert customer_history.json["conversation"]["assigned_agent"] == {
+        "name": "Agent Two",
+        "profile_image_url": "/static/uploads/agent-two.jpg",
+    }
+    customer_messages = customer_history.json["messages"]
     assert all("Check the payment reference" not in item["body"] for item in customer_messages)
 
 

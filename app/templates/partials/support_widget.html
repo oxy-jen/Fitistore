@@ -1,6 +1,6 @@
 <!-- From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/nervous-gecko-43
 MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
-<div class="fity-support" data-support-widget data-support-authenticated="{{ 'true' if current_user.is_authenticated and not current_user.is_admin else 'false' }}" data-support-customer-email="{{ current_user.email if current_user.is_authenticated and not current_user.is_admin else '' }}">
+<div class="fity-support" data-support-widget data-support-authenticated="{{ 'true' if current_user.is_authenticated and not current_user.is_admin else 'false' }}" data-support-customer-email="{{ current_user.email if current_user.is_authenticated and not current_user.is_admin else '' }}" data-support-fallback-avatar="{{ url_for('static', filename='images/mainLogo-160.png') }}">
   <button class="fity-support-launcher" type="button" data-support-launcher aria-expanded="false" aria-controls="fity-support-panel" aria-label="Open FityStores support chat">
     <svg aria-hidden="true" viewBox="0 0 1000 1000"><path d="M881.1 720.5H434.7L173.3 941V720.5h-54.4C58.8 720.5 10 671.1 10 610.2v-441C10 108.4 58.8 59 118.9 59h762.2C941.2 59 990 108.4 990 169.3v441c0 60.8-48.8 110.2-108.9 110.2ZM935.6 169.3c0-30.4-24.4-55.2-54.5-55.2H118.9c-30.1 0-54.5 24.7-54.5 55.2v441c0 30.4 24.4 55.1 54.5 55.1h108.8v110.3l163.3-110.2H881c30.1 0 54.5-24.7 54.5-55.1v-441Zm-217.8 275.5c-30.1 0-54.4-24.7-54.4-55.1 0-30.4 24.3-55.2 54.4-55.2 30.1 0 54.5 24.7 54.5 55.2 0 30.5-24.4 55.1-54.5 55.1Zm-217.8 0c-30.1 0-54.4-24.7-54.4-55.1 0-30.4 24.3-55.2 54.4-55.2 30.1 0 54.4 24.7 54.4 55.2 0 30.5-24.3 55.1-54.4 55.1Zm-217.8 0c-30.1 0-54.5-24.7-54.5-55.1 0-30.4 24.4-55.2 54.5-55.2 30.1 0 54.4 24.7 54.4 55.2 0 30.5-24.3 55.1-54.4 55.1Z"/></svg>
     <span class="fity-support-label">Chat</span>
@@ -10,8 +10,9 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
   <section class="fity-support-panel" id="fity-support-panel" data-support-panel role="region" aria-label="FityStores customer support" hidden>
     <header class="fity-support-header">
       <div class="fity-support-brand">
-        <span class="fity-support-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-headset"></use></svg><i data-support-presence></i></span>
-        <div><strong data-support-agent-name>FityStores Support</strong><small data-support-availability>Checking availability…</small></div>
+        <span class="fity-support-mark" aria-hidden="true"><img data-support-agent-avatar src="{{ url_for('static', filename='images/mainLogo-160.png') }}" alt=""><i data-support-presence></i></span>
+        <div><strong data-support-agent-name>FityStores Support</strong><small data-support-availability>We’re here to help you</small></div>
+        <span class="fity-support-status-pill" data-support-status-pill><i></i><span data-support-status-label>Online</span></span>
       </div>
       <div class="fity-support-header-actions">
         <button class="fity-support-settings-toggle" type="button" data-support-settings-toggle aria-expanded="false" aria-controls="fity-support-settings" aria-label="Chat settings">
@@ -82,8 +83,8 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
         <span data-support-assignment>Waiting for an agent</span>
       </div>
       <div class="fity-support-loader" data-support-loader role="status" hidden>
-        <span class="fity-support-spinner" data-support-spinner aria-hidden="true"></span>
-        <span data-support-loader-message>Connecting you with support…</span>
+        <span class="fity-support-wait-dots" data-support-spinner aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="fity-support-wait-copy"><strong data-support-loader-title>Waiting for an agent…</strong><small data-support-loader-message>This may take a moment.</small></span>
       </div>
       <div class="fity-support-transcript" data-support-scroll>
         <div class="fity-support-messages" data-support-messages aria-live="polite" aria-relevant="additions"></div>
@@ -111,18 +112,37 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
       <form class="fity-support-compose" data-support-compose>
         <label class="visually-hidden" for="fity-support-message">Write your message</label>
         <input class="visually-hidden" id="fity-support-file" type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" data-support-file>
+        <button class="fity-support-emoji-toggle" type="button" data-support-emoji-toggle aria-label="Choose an emoji" aria-expanded="false" aria-controls="fity-support-emoji-picker">☺</button>
+        <textarea id="fity-support-message" name="body" maxlength="2000" rows="2" placeholder="Type your message…"></textarea>
         <label class="fity-support-attach" for="fity-support-file" aria-label="Attach a file" title="Attach a file">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8.5 12.5 6.7-6.7a3 3 0 0 1 4.2 4.2l-8.8 8.8a5 5 0 0 1-7.1-7.1l8.4-8.4"/></svg>
         </label>
-        <textarea id="fity-support-message" name="body" maxlength="2000" rows="2" placeholder="Write a message…"></textarea>
         <button type="submit" aria-label="Send message"><svg aria-hidden="true"><use href="#icon-arrow"></use></svg></button>
       </form>
+      <div class="fity-support-emoji-picker" id="fity-support-emoji-picker" data-support-emoji-picker role="group" aria-label="Choose an emoji" hidden>
+        <button type="button" data-support-emoji="🙂" aria-label="Slightly smiling face">🙂</button>
+        <button type="button" data-support-emoji="😊" aria-label="Smiling face">😊</button>
+        <button type="button" data-support-emoji="😂" aria-label="Face with tears of joy">😂</button>
+        <button type="button" data-support-emoji="❤️" aria-label="Red heart">❤️</button>
+        <button type="button" data-support-emoji="👍" aria-label="Thumbs up">👍</button>
+        <button type="button" data-support-emoji="🙏" aria-label="Folded hands">🙏</button>
+      </div>
       <div class="fity-support-attachment-preview" data-support-attachment-preview hidden>
         <span data-support-attachment-name></span>
         <button type="button" data-support-remove-attachment aria-label="Remove attachment">×</button>
       </div>
-      <small class="fity-support-footnote">Your support conversation and replies stay here in your account.</small>
+      <small class="fity-support-footnote"><a href="{{ url_for('public.privacy_policy') }}">Your privacy is important to us</a><span>•</span><strong>FityStores</strong> — Bei Fity, Fits Poa.</small>
       <button class="fity-support-restart" type="button" data-support-restart hidden>Start another chat</button>
     </div>
+
+    <dialog class="fity-support-close-confirm" data-support-close-confirm aria-labelledby="fity-support-confirm-title">
+      <div class="fity-support-confirm-icon" aria-hidden="true">?</div>
+      <h2 id="fity-support-confirm-title">Leave this conversation?</h2>
+      <p>Your chat will be closed, but you can always start a new one when you need help.</p>
+      <div class="fity-support-confirm-actions">
+        <button type="button" data-support-confirm-cancel>Keep chatting</button>
+        <button type="button" data-support-confirm-leave>Close chat</button>
+      </div>
+    </dialog>
   </section>
 </div>

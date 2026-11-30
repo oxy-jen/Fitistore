@@ -7,6 +7,9 @@
   const launcher = root.querySelector('[data-support-launcher]');
   const panel = root.querySelector('[data-support-panel]');
   const closeButton = root.querySelector('[data-support-close]');
+  const closeConfirm = root.querySelector('[data-support-close-confirm]');
+  const confirmCancelButton = root.querySelector('[data-support-confirm-cancel]');
+  const confirmLeaveButton = root.querySelector('[data-support-confirm-leave]');
   const settingsToggle = root.querySelector('[data-support-settings-toggle]');
   const settingsMenu = root.querySelector('[data-support-settings-menu]');
   const settingsStatus = root.querySelector('[data-support-settings-status]');
@@ -15,6 +18,9 @@
   const notificationsToggle = root.querySelector('[data-support-notifications]');
   const presenceIndicator = root.querySelector('[data-support-presence]');
   const agentName = root.querySelector('[data-support-agent-name]');
+  const agentAvatar = root.querySelector('[data-support-agent-avatar]');
+  const statusPill = root.querySelector('[data-support-status-pill]');
+  const statusLabel = root.querySelector('[data-support-status-label]');
   const topics = root.querySelector('[data-support-topics]');
   const thread = root.querySelector('[data-support-thread]');
   const topicLabel = root.querySelector('[data-support-topic-label]');
@@ -24,6 +30,7 @@
   const form = root.querySelector('[data-support-compose]');
   const textarea = form.querySelector('textarea');
   const loader = root.querySelector('[data-support-loader]');
+  const loaderTitle = root.querySelector('[data-support-loader-title]');
   const error = root.querySelector('[data-support-error]');
   const typing = root.querySelector('[data-support-typing]');
   const botTyping = root.querySelector('[data-support-bot-typing]');
@@ -44,10 +51,13 @@
   const attachmentPreview = root.querySelector('[data-support-attachment-preview]');
   const attachmentName = root.querySelector('[data-support-attachment-name]');
   const removeAttachment = root.querySelector('[data-support-remove-attachment]');
+  const emojiToggle = root.querySelector('[data-support-emoji-toggle]');
+  const emojiPicker = root.querySelector('[data-support-emoji-picker]');
   const firstNameInput = prechatForm.elements.first_name;
   const lastNameInput = prechatForm.elements.last_name;
   const firstMessageInput = prechatForm.elements.body;
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const fallbackAvatar = root.dataset.supportFallbackAvatar;
   const cookieNotice = document.querySelector('[data-cookie-notice]');
   const topicNames = {
     general: 'General help',
@@ -57,6 +67,10 @@
     returns: 'Returns',
     products: 'Products',
   };
+  const isReassuranceMessage = (message) => (
+    message?.sender_name === 'FityStores Assistant'
+    && /^(?:We're still here!|Thank you for waiting!|We appreciate your patience!)/.test(message.body || '')
+  );
   const topicPrompts = {
     general: {
       prompt: 'What would you like help with today?',
@@ -86,6 +100,7 @@
 
   const isAuthenticated = root.dataset.supportAuthenticated === 'true';
   let conversation = null;
+  let waitingSince = null;
   let conversationRestorePromise = null;
   let conversationRestoreComplete = false;
   let selectedTopic = null;
@@ -178,6 +193,7 @@
 
   function setOpen(open) {
     panel.hidden = !open;
+    root.classList.toggle('is-open', open);
     if (!open) {
       settingsMenu.hidden = true;
       settingsToggle.setAttribute('aria-expanded', 'false');
@@ -209,6 +225,9 @@
       ? optimisticMessages.get(message.client_message_id)
       : null;
     if (optimistic) {
+      if (message.sender_type === 'customer' && conversation?.escalation_requested) {
+        waitingSince = message.created_at;
+      }
       optimistic.replaceWith(createMessageElement(message));
       optimisticMessages.delete(message.client_message_id);
       renderedIds.add(message.id);
@@ -217,6 +236,22 @@
     }
     if (renderedIds.has(message.id)) return;
     renderedIds.add(message.id);
+    if (message.sender_type === 'customer' && conversation?.escalation_requested) {
+      waitingSince = message.created_at;
+    }
+    if (isReassuranceMessage(message)) {
+      const start = Date.parse(waitingSince || conversation?.escalation_requested_at || '');
+      const sent = Date.parse(message.created_at);
+      const minutesWaiting = Math.floor((sent - start) / 60000);
+      const reminderMinutes = Math.floor(minutesWaiting / 2) * 2;
+      if (Number.isFinite(start) && Number.isFinite(sent) && reminderMinutes >= 2) {
+        const divider = document.createElement('div');
+        divider.className = 'fity-support-wait-divider';
+        divider.setAttribute('role', 'separator');
+        divider.textContent = `After ${reminderMinutes} minutes`;
+        messages.append(divider);
+      }
+    }
     messages.append(createMessageElement(message));
     scrollArea.scrollTop = scrollArea.scrollHeight;
     if (
@@ -242,8 +277,10 @@
   }
 
   function createMessageElement(message) {
+    const row = document.createElement('div');
+    row.className = `fity-support-message-row${message.sender_type === 'customer' ? ' is-customer' : ''}`;
     const article = document.createElement('article');
-    article.className = `fity-support-message${message.sender_type === 'customer' ? ' is-customer' : ''}`;
+    article.className = 'fity-support-message';
     const sender = document.createElement('strong');
     sender.textContent = message.sender_type === 'customer' ? 'You' : (message.sender_name || 'FityStores Agent');
     const body = document.createElement('p');
@@ -262,7 +299,23 @@
       ? ''
       : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     article.append(sender, body, time);
-    return article;
+    if (message.sender_type !== 'customer') {
+      const avatar = document.createElement('img');
+      avatar.className = 'fity-support-message-avatar';
+      avatar.alt = '';
+      avatar.setAttribute('aria-hidden', 'true');
+      avatar.src = message.is_human_agent
+        ? conversation?.assigned_agent?.profile_image_url || fallbackAvatar
+        : fallbackAvatar;
+      avatar.addEventListener('error', () => {
+        if (avatar.src !== new URL(fallbackAvatar, window.location.href).href) {
+          avatar.src = fallbackAvatar;
+        }
+      }, { once: true });
+      row.append(avatar);
+    }
+    row.append(article);
+    return row;
   }
 
   function appendOptimisticMessage(body, clientMessageId) {
@@ -349,13 +402,22 @@
 
   function updateConversation(next) {
     if (conversation?.id !== next.id) {
+      waitingSince = next.escalation_requested_at || null;
       stopReassurancePolling();
       reassuranceRequestInFlight = false;
       agentResponded = false;
+    } else if (!conversation.escalation_requested && next.escalation_requested) {
+      waitingSince = next.escalation_requested_at || null;
+    } else if (!next.escalation_requested) {
+      waitingSince = null;
     }
     conversation = next;
     topicLabel.textContent = topicNames[next.topic] || 'General help';
-    agentName.textContent = next.assigned || 'FityStores Support';
+    const assignedAgent = next.assigned_agent;
+    agentName.textContent = assignedAgent?.name || next.assigned || 'FityStores Support';
+    const avatarUrl = assignedAgent?.profile_image_url || fallbackAvatar;
+    if (agentAvatar.getAttribute('src') !== avatarUrl) agentAvatar.src = avatarUrl;
+    updateSupportStatus();
     presenceIndicator.classList.toggle('is-assigned', next.status === 'assigned');
     presenceIndicator.setAttribute(
       'aria-label',
@@ -371,6 +433,7 @@
     textarea.disabled = next.status === 'closed';
     form.querySelector('button[type="submit"]').disabled = next.status === 'closed';
     fileInput.disabled = next.status === 'closed';
+    emojiToggle.disabled = next.status === 'closed';
     downloadTranscript.disabled = false;
     if (next.status === 'closed') {
       stopReassurancePolling();
@@ -397,9 +460,12 @@
       quickReplies.replaceChildren();
     }
     if (next.escalation_requested && next.status !== 'closed') {
+      loaderTitle.textContent = next.status === 'assigned'
+        ? `You’re connected with ${assignedAgent?.name || next.assigned || 'customer care'}`
+        : 'Waiting for an agent…';
       loaderMessage.textContent = (
         next.status === 'assigned'
-          ? 'Your conversation is active. A member of our team will be with you shortly.'
+          ? 'A member of our support team will be with you shortly.'
           : 'We’re finding an available customer care agent. Thanks for your patience; '
             + 'we’ll update this chat as soon as someone joins.'
       );
@@ -529,12 +595,22 @@
     agentAvailable = available;
     availability.textContent = socketUnavailable
       ? 'Chat will refresh automatically'
+      : conversation?.status === 'assigned'
+        ? 'Your support agent is here'
       : available
-        ? 'Agent available'
-        : 'We’re here to help';
+        ? 'We’re here to help you'
+        : 'We’ll be right here';
+    updateSupportStatus();
     if (!conversation || conversation.status !== 'assigned') {
       presenceIndicator.classList.toggle('is-available', available);
     }
+  }
+
+  function updateSupportStatus() {
+    const assigned = conversation?.status === 'assigned';
+    const online = assigned || agentAvailable;
+    statusLabel.textContent = assigned ? 'Agent joined' : online ? 'Online' : 'Here to help';
+    statusPill.classList.toggle('is-online', online);
   }
 
   function renderQuickReplies(replies) {
@@ -813,31 +889,31 @@
     } catch (requestError) {
       showError(requestError.message);
     }
+  }
 
-    async function submitConversationRating(event) {
-      event.preventDefault();
-      if (!conversation || conversation.status !== 'closed') return;
-      const submit = ratingForm.querySelector('button[type="submit"]');
-      submit.disabled = true;
-      clearError();
-      try {
-        const formData = new FormData(ratingForm);
-        const data = await request(
-          `/support/conversations/${encodeURIComponent(conversation.id)}/rating`,
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              rating: Number(formData.get('rating')),
-              comment: String(formData.get('comment') || ''),
-            }),
-          },
-        );
-        updateConversation({ ...conversation, customer_rating: data.rating });
-      } catch (requestError) {
-        showError(requestError.message);
-      } finally {
-        submit.disabled = false;
-      }
+  async function submitConversationRating(event) {
+    event.preventDefault();
+    if (!conversation || conversation.status !== 'closed') return;
+    const submit = ratingForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    clearError();
+    try {
+      const formData = new FormData(ratingForm);
+      const data = await request(
+        `/support/conversations/${encodeURIComponent(conversation.id)}/rating`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            rating: Number(formData.get('rating')),
+            comment: String(formData.get('comment') || ''),
+          }),
+        },
+      );
+      updateConversation({ ...conversation, customer_rating: data.rating });
+    } catch (requestError) {
+      showError(requestError.message);
+    } finally {
+      submit.disabled = false;
     }
   }
 
@@ -854,6 +930,7 @@
       });
     }
     conversation = null;
+    waitingSince = null;
     conversationRestoreComplete = true;
     selectedTopic = null;
     cursor = 0;
@@ -872,6 +949,8 @@
     fileInput.value = '';
     attachmentPreview.hidden = true;
     attachmentName.textContent = '';
+    emojiPicker.hidden = true;
+    emojiToggle.setAttribute('aria-expanded', 'false');
     loader.hidden = true;
     restartButton.hidden = true;
     thread.hidden = true;
@@ -1058,12 +1137,56 @@
     }, 1400);
   });
 
-  closeButton.addEventListener('click', leaveConversation);
+  closeButton.addEventListener('click', () => {
+    if (conversation && conversation.status !== 'closed') {
+      closeConfirm.showModal();
+      confirmCancelButton.focus();
+      return;
+    }
+    leaveConversation();
+  });
+  confirmCancelButton.addEventListener('click', () => {
+    closeConfirm.close();
+    closeButton.focus();
+  });
+  confirmLeaveButton.addEventListener('click', () => {
+    closeConfirm.close();
+    leaveConversation();
+  });
   restartButton.addEventListener('click', resetConversationView);
+  emojiToggle.addEventListener('click', () => {
+    emojiPicker.hidden = !emojiPicker.hidden;
+    emojiToggle.setAttribute('aria-expanded', String(!emojiPicker.hidden));
+    if (!emojiPicker.hidden) {
+      emojiPicker.querySelector('button')?.focus();
+    }
+  });
+  emojiPicker.addEventListener('click', (event) => {
+    const choice = event.target.closest('[data-support-emoji]');
+    if (!choice || textarea.disabled) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    textarea.setRangeText(choice.dataset.supportEmoji, start, end, 'end');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    textarea.focus();
+    emojiPicker.hidden = true;
+    emojiToggle.setAttribute('aria-expanded', 'false');
+  });
+  agentAvatar.addEventListener('error', () => {
+    if (agentAvatar.src !== new URL(fallbackAvatar, window.location.href).href) {
+      agentAvatar.src = fallbackAvatar;
+    }
+  }, { once: true });
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !panel.hidden) {
-      if (!settingsMenu.hidden) {
+      if (closeConfirm.open) {
+        return;
+      } else if (!emojiPicker.hidden) {
+        emojiPicker.hidden = true;
+        emojiToggle.setAttribute('aria-expanded', 'false');
+        emojiToggle.focus();
+      } else if (!settingsMenu.hidden) {
         settingsMenu.hidden = true;
         settingsToggle.setAttribute('aria-expanded', 'false');
         settingsToggle.focus();

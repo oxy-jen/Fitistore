@@ -2872,3 +2872,547 @@
   font-weight: 700;
 }
 .fity-support-rating-thanks { margin: 10px 14px; color: #18764b; font-size: 12px; }
+
+.fity-support {
+  --support-red: #df172c;
+  --support-ink: #242938;
+  --support-muted: #737b8d;
+}
+
+.fity-support.is-open .fity-support-launcher {
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(12px);
+}
+
+.fity-support-panel {
+  width: min(360px, calc(100vw - 24px));
+  height: min(570px, calc(100dvh - 28px));
+  max-height: min(570px, calc(100dvh - 28px));
+  min-height: min(430px, calc(100dvh - 28px));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  border: 1px solid #e6e9f1;
+  border-bottom: 3px solid var(--support-red);
+  border-radius: 20px;
+  background: #f7f8fc;
+  box-shadow: 0 22px 65px rgba(28, 36, 55, .25);
+}
+
+.fity-support-header {
+  min-height: 60px;
+  flex-basis: 60px;
+  gap: 7px;
+  padding: 9px 11px;
+  background: linear-gradient(118deg, #f13242, #d9182d 72%, #c9152b);
+}
+
+.fity-support-brand {
+  gap: 8px;
+}
+
+.fity-support-brand > div {
+  gap: 2px;
+}
+
+.fity-support-brand strong {
+  font-size: .84rem;
+}
+
+.fity-support-brand small {
+  font-size: .66rem;
+}
+
+.fity-support-mark {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  overflow: visible;
+  border: 2px solid rgba(255, 255, 255, .86);
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(77, 12, 24, .2);
+}
+
+.fity-support-mark img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.fity-support-mark i {
+  right: -2px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border-color: #df172c;
+}
+
+.fity-support-status-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(106, 0, 20, .2);
+  font-size: .58rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.fity-support-status-pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffc24a;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .12);
+}
+
+.fity-support-status-pill.is-online i {
+  background: #42e28a;
+}
+
+.fity-support-header-actions {
+  gap: 2px;
+}
+
+.fity-support-settings-toggle,
+.fity-support-minimize,
+.fity-support-close {
+  width: 28px;
+  height: 30px;
+  flex-basis: 28px;
+}
+
+.fity-support-settings-toggle {
+  border-color: transparent;
+  background: transparent;
+}
+
+.fity-support-thread {
+  position: relative;
+  padding: 0 11px 9px;
+  background: linear-gradient(180deg, #f8f9fd, #f4f6fb);
+}
+
+.fity-support-thread-meta {
+  min-height: 36px;
+  padding: 0 4px;
+  border-bottom-color: #e7e9f0;
+  color: #6b7282;
+  font-size: .67rem;
+}
+
+.fity-support-loader {
+  min-height: 57px;
+  flex: 0 0 auto;
+  gap: 10px;
+  margin: 7px 0 1px;
+  padding: 9px 12px;
+  border: 1px solid #e8e9f3;
+  border-radius: 15px;
+  color: #51586a;
+  background: linear-gradient(110deg, #fff, #f1f1fb);
+  box-shadow: 0 5px 14px rgba(38, 45, 70, .07);
+}
+
+.fity-support-wait-dots {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 3px;
+}
+
+.fity-support-wait-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--support-red);
+  animation: fity-support-dot 1.15s infinite ease-in-out;
+}
+
+.fity-support-wait-dots i:nth-child(2) {
+  animation-delay: .16s;
+  opacity: .7;
+}
+
+.fity-support-wait-dots i:nth-child(3) {
+  animation-delay: .32s;
+  opacity: .45;
+}
+
+.fity-support-wait-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fity-support-wait-copy strong {
+  color: #303649;
+  font-size: .7rem;
+}
+
+.fity-support-wait-copy small {
+  color: #73798b;
+  font-size: .63rem;
+  line-height: 1.35;
+}
+
+.fity-support-transcript {
+  padding: 7px 2px 3px;
+  scrollbar-color: #c5cad7 transparent;
+}
+
+.fity-support-messages {
+  gap: 8px;
+  padding: 4px 1px 9px;
+}
+
+.fity-support-wait-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 3px 0;
+  color: #777e8e;
+  font-size: .59rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.fity-support-wait-divider::before,
+.fity-support-wait-divider::after {
+  flex: 1;
+  border-top: 1px solid #dfe3ed;
+  content: "";
+}
+
+.fity-support-message-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 6px;
+  align-self: flex-start;
+  animation: fity-support-message-in .2s ease-out both;
+}
+
+.fity-support-message-row.is-customer {
+  justify-content: flex-end;
+  align-self: flex-end;
+}
+
+.fity-support-message-row.is-pending {
+  opacity: .75;
+}
+
+.fity-support-message-avatar {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  margin-bottom: 2px;
+  border: 1px solid #e7e9ef;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 2px 5px rgba(25, 32, 52, .12);
+}
+
+.fity-support-message {
+  max-width: min(88%, 300px);
+  padding: 8px 10px;
+  border: 1px solid #e5e8f0;
+  border-radius: 14px 14px 14px 4px;
+  color: #33394a;
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(32, 40, 62, .06);
+}
+
+.fity-support-message-row.is-customer .fity-support-message {
+  border-color: #d91c31;
+  border-radius: 14px 14px 4px 14px;
+  color: #fff;
+  background: linear-gradient(140deg, #ed3142, #d81930);
+}
+
+.fity-support-message strong {
+  margin-bottom: 3px;
+  color: #d7192e;
+  font-size: .61rem;
+  opacity: 1;
+}
+
+.fity-support-message-row.is-customer .fity-support-message strong,
+.fity-support-message-row.is-customer .fity-support-message time {
+  color: rgba(255, 255, 255, .78);
+}
+
+.fity-support-message p {
+  font-size: .73rem;
+  line-height: 1.42;
+}
+
+.fity-support-message time {
+  margin-top: 4px;
+  color: #9aa0ad;
+  font-size: .57rem;
+}
+
+.fity-support-quick-replies {
+  gap: 6px;
+  padding: 7px 2px 10px;
+}
+
+.fity-support-quick-reply {
+  min-height: 37px;
+  border-color: #e2e5ec;
+  border-radius: 11px;
+  font-size: .72rem;
+}
+
+.fity-support-compose {
+  grid-template-columns: 32px minmax(0, 1fr) 34px 38px;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-color: #e1e4ec;
+  border-radius: 18px;
+  box-shadow: 0 4px 14px rgba(34, 41, 60, .08);
+}
+
+.fity-support-emoji-toggle {
+  grid-column: 1;
+  grid-row: 1;
+  width: 30px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  color: #777e8d !important;
+  background: transparent !important;
+  font-size: 1.25rem !important;
+  line-height: 1;
+}
+
+.fity-support-emoji-toggle:hover:not(:disabled) {
+  color: var(--support-red) !important;
+  background: #fff1f2 !important;
+}
+
+.fity-support-compose textarea {
+  grid-column: 2;
+  min-height: 36px;
+  padding: 8px 2px;
+  font-size: .74rem;
+}
+
+.fity-support-attach {
+  grid-column: 3;
+  width: 32px;
+  height: 34px;
+}
+
+.fity-support-compose button[type="submit"] {
+  grid-column: 4;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  box-shadow: 0 3px 8px rgba(217, 25, 47, .24);
+}
+
+.fity-support-emoji-picker:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  right: 12px;
+  bottom: 69px;
+  display: grid;
+  grid-template-columns: repeat(6, 34px);
+  gap: 3px;
+  padding: 7px;
+  border: 1px solid #e1e4ec;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(29, 37, 58, .18);
+}
+
+.fity-support-emoji-picker button {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1.2rem;
+}
+
+.fity-support-emoji-picker button:hover,
+.fity-support-emoji-picker button:focus-visible {
+  background: #fff0f2;
+  outline: 0;
+}
+
+.fity-support-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 6px 0 0;
+  color: #7d8492;
+  font-size: .59rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.fity-support-footnote a {
+  color: #697184;
+  text-decoration: none;
+}
+
+.fity-support-footnote a:hover {
+  color: var(--support-red);
+  text-decoration: underline;
+}
+
+.fity-support-footnote strong {
+  color: var(--support-red);
+}
+
+.fity-support-close-confirm {
+  width: min(350px, calc(100vw - 34px));
+  padding: 24px;
+  border: 1px solid #eceef3;
+  border-radius: 19px;
+  color: #272d3d;
+  background: #fff;
+  box-shadow: 0 22px 70px rgba(17, 24, 39, .3);
+}
+
+.fity-support-close-confirm::backdrop {
+  background: rgba(24, 29, 43, .48);
+  backdrop-filter: blur(3px);
+}
+
+.fity-support-confirm-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  color: #c8192e;
+  background: #fff0f2;
+  font-weight: 850;
+}
+
+.fity-support-close-confirm h2 {
+  margin: 0 0 7px;
+  font-size: 1rem;
+}
+
+.fity-support-close-confirm p {
+  margin: 0;
+  color: #687083;
+  font-size: .82rem;
+  line-height: 1.5;
+}
+
+.fity-support-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.fity-support-confirm-actions button {
+  min-height: 39px;
+  padding: 8px 12px;
+  border: 1px solid #e0e3eb;
+  border-radius: 10px;
+  color: #42495b;
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 750;
+}
+
+.fity-support-confirm-actions button:last-child {
+  border-color: var(--support-red);
+  color: #fff;
+  background: var(--support-red);
+}
+
+.fity-support-confirm-actions button:hover {
+  filter: brightness(.97);
+}
+
+@keyframes fity-support-message-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 720px) {
+  .fity-support-panel {
+    right: max(8px, env(safe-area-inset-right));
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+    height: min(650px, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height: min(650px, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    min-height: min(420px, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+
+  .fity-support-name-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .fity-support-header {
+    padding-right: 7px;
+    padding-left: 8px;
+  }
+
+  .fity-support-brand {
+    gap: 6px;
+  }
+
+  .fity-support-brand strong {
+    font-size: .76rem;
+  }
+
+  .fity-support-brand small {
+    font-size: .61rem;
+  }
+
+  .fity-support-mark {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .fity-support-status-pill {
+    gap: 3px;
+    padding: 4px 5px;
+    font-size: .53rem;
+  }
+
+  .fity-support-header-actions {
+    gap: 0;
+  }
+
+  .fity-support-settings-toggle,
+  .fity-support-minimize,
+  .fity-support-close {
+    width: 25px;
+    flex-basis: 25px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fity-support-message-row,
+  .fity-support-wait-dots i {
+    animation: none;
+  }
+}
