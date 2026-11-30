@@ -998,6 +998,50 @@ def test_private_notes_and_transfer_stay_out_of_customer_transcript(support_app)
     assert all("Check the payment reference" not in item["body"] for item in customer_messages)
 
 
+def test_support_agent_can_open_initial_chat_email_link_read_only(support_app):
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    conversation_id = _start_chat(customer).json["conversation"]["id"]
+
+    with support_app.app_context():
+        agent = AdminUser(
+            username="read-only-agent",
+            email="read-only-agent@example.com",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            display_name="Read Only Agent",
+        )
+        db.session.add(agent)
+        db.session.commit()
+        agent_id = agent.id
+
+    agent_client = support_app.test_client()
+    _sign_in(agent_client, str(agent_id))
+    assert agent_client.get(
+        f"/admin/support/?conversation={conversation_id}"
+    ).status_code == 200
+    inbox = agent_client.get("/admin/support/api/conversations")
+    assert inbox.status_code == 200
+    assert any(item["id"] == conversation_id for item in inbox.json["conversations"])
+    assert agent_client.get(
+        f"/admin/support/api/conversations/{conversation_id}"
+    ).status_code == 200
+    assert agent_client.get(
+        f"/admin/support/api/conversations/{conversation_id}/messages?after=0"
+    ).status_code == 200
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/claim"
+    ).status_code == 409
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/messages",
+        json={"body": "Reply before escalation.", "client_message_id": str(uuid4())},
+    ).status_code == 409
+    assert agent_client.get(
+        f"/admin/support/api/conversations/{conversation_id}/internal-notes"
+    ).status_code == 404
+
+
 def test_owner_can_grant_and_revoke_support_management_permission(support_app):
     with support_app.app_context():
         owner = db.session.get(AdminUser, 1)

@@ -987,11 +987,7 @@ def admin_conversations():
     if admin.role == "support_agent":
         query = query.filter(or_(
             SupportConversation.assigned_admin_id == admin.id,
-            (
-                (SupportConversation.status == "waiting")
-                & SupportConversation.escalation_requested_at.is_not(None)
-                & SupportConversation.assigned_admin_id.is_(None)
-            ),
+            SupportConversation.assigned_admin_id.is_(None),
         ))
     conversations = query.order_by(
         SupportConversation.last_message_at.desc(),
@@ -1160,6 +1156,8 @@ def conversation_internal_notes(public_id: str):
     admin = _require_support_admin()
     conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
     if not can_access_support_conversation(admin, conversation):
+        abort(404)
+    if admin.role == "support_agent" and not conversation.escalation_requested_at:
         abort(404)
     if request.method == "POST":
         body = " ".join(str((request.get_json(silent=True) or {}).get("body") or "").split())

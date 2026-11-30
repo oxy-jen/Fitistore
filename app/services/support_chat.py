@@ -219,11 +219,7 @@ def can_access_support_conversation(
         admin.role == "support_agent"
         and (
             conversation.assigned_admin_id == admin.id
-            or (
-                conversation.status == "waiting"
-                and conversation.escalation_requested_at is not None
-                and conversation.assigned_admin_id is None
-            )
+            or conversation.assigned_admin_id is None
         )
     )
 
