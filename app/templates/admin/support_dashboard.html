@@ -12,9 +12,9 @@
       <label class="support-agent-status">
         <span>Availability</span>
         <select data-support-agent-status aria-label="Set your support availability">
-          <option value="available">Available</option>
-          <option value="busy">Busy</option>
-          <option value="away" selected>Away</option>
+          <option value="available" {% if availability_status|default('away') == 'available' %}selected{% endif %}>Available</option>
+          <option value="busy" {% if availability_status|default('away') == 'busy' %}selected{% endif %}>Busy</option>
+          <option value="away" {% if availability_status|default('away') == 'away' %}selected{% endif %}>Away</option>
         </select>
       </label>
       <button class="support-admin-refresh" type="button" data-support-admin-refresh>

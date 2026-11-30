@@ -89,7 +89,7 @@ def _agent_status_payload(admin: AdminUser, active_counts: dict, resolved_counts
     presence = db.session.get(SupportAgentPresence, admin.id)
     online = bool(
         presence
-        and presence.status == "available"
+        and presence.status in {"available", "busy"}
         and presence_is_fresh(presence.heartbeat_at)
     )
     return {

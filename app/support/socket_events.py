@@ -121,7 +121,15 @@ def agent_heartbeat(payload):
     ):
         return {"ok": False}
 
-    presence = db.session.get(SupportAgentPresence, admin.id)
+    active_conversations = SupportConversation.query.filter_by(
+        assigned_admin_id=admin.id,
+        status="assigned",
+    ).count()
+    if admin.role == "support_agent" and active_conversations and status != "busy":
+        status = "busy"
+    presence = SupportAgentPresence.query.filter_by(
+        admin_id=admin.id,
+    ).with_for_update().first()
     if not presence:
         presence = SupportAgentPresence(admin_id=admin.id, status=status)
         db.session.add(presence)

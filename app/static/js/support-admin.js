@@ -74,6 +74,9 @@
   let socketRetryAt = 0;
   let messageTimer = null;
   let listRefreshTimer = null;
+  let presenceUpdateRunning = false;
+  let queuedPresenceStatus = null;
+  let agentLeaving = false;
   let typingTimer = null;
   let loadingConversationId = null;
   let agentTyping = false;
@@ -199,12 +202,19 @@
       ].some((value) => String(value || '').toLocaleLowerCase().includes(query));
     });
     const direction = sortSelect.value === 'oldest' ? 1 : -1;
-    return filtered.sort((left, right) => (
-      direction * (
+    return filtered.sort((left, right) => {
+      const leftWaiting = left.status === 'waiting' && left.escalation_requested;
+      const rightWaiting = right.status === 'waiting' && right.escalation_requested;
+      if (leftWaiting !== rightWaiting) return leftWaiting ? -1 : 1;
+      if (leftWaiting && rightWaiting) {
+        return new Date(left.escalation_requested_at || left.created_at).getTime()
+          - new Date(right.escalation_requested_at || right.created_at).getTime();
+      }
+      return direction * (
         new Date(left.last_message_at || left.created_at).getTime()
         - new Date(right.last_message_at || right.created_at).getTime()
-      )
-    ));
+      );
+    });
   }
 
   function updateFilterCounts() {
@@ -385,6 +395,16 @@
         if (updated) updateSelected(updated);
       }
       renderConversationList();
+      if (
+        supportAgentRole
+        && !new URLSearchParams(window.location.search).get('conversation')
+        && (!selected || selected.status === 'closed')
+      ) {
+        const assignedToMe = conversations.find((item) => (
+          item.status === 'assigned' && Number(item.assigned_admin_id) === adminId
+        ));
+        if (assignedToMe) selectConversation(assignedToMe);
+      }
     } catch (requestError) {
       showNotice(requestError.message);
     }
@@ -424,14 +444,53 @@
     });
   }
 
-  function sendHeartbeat() {
-    if (!socket?.connected) return;
-    socket.emit('agent_heartbeat', {
-      status: availability.value,
+  async function sendHeartbeat(status = availability.value) {
+    queuedPresenceStatus = status;
+    if (presenceUpdateRunning || agentLeaving) return;
+    presenceUpdateRunning = true;
+    try {
+      while (queuedPresenceStatus && !agentLeaving) {
+        const requestedStatus = queuedPresenceStatus;
+        queuedPresenceStatus = null;
+        const data = await request('/admin/support/api/agent/presence', {
+          method: 'POST',
+          body: JSON.stringify({ status: requestedStatus }),
+        });
+        availability.value = data.status;
+        if (data.assigned_conversation) {
+          await selectConversation(data.assigned_conversation);
+        }
+        if (data.message) showNotice(data.message);
+        else clearNotice();
+      }
+    } catch (requestError) {
+      showNotice(requestError.message);
+    } finally {
+      presenceUpdateRunning = false;
+    }
+  }
+
+  function markAgentAway() {
+    if (!supportAgentRole || agentLeaving) return;
+    agentLeaving = true;
+    queuedPresenceStatus = null;
+    const payload = new URLSearchParams({
       csrf_token: csrfToken,
-    }, (result) => {
-      if (result?.ok) clearNotice();
+      status: 'away',
+      release_active: 'true',
     });
+    if (!navigator.sendBeacon('/admin/support/api/agent/presence', payload)) {
+      fetch('/admin/support/api/agent/presence', {
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-CSRFToken': csrfToken,
+        },
+        body: payload.toString(),
+      }).catch(() => {});
+    }
   }
 
   function connectSocket() {
@@ -444,7 +503,6 @@
     socket.on('connect', () => {
       socket.emit('join_support_queue', { csrf_token: csrfToken });
       joinSelectedConversation();
-      sendHeartbeat();
       refreshList();
       if (selected) refreshMessages();
       updateMessagePolling();
@@ -516,9 +574,11 @@
     renderConversationList();
     connectSocket();
     joinSelectedConversation();
-    await refreshMessages();
-    await loadInternalNotes();
-    await loadTransferAgents();
+    await Promise.all([
+      refreshMessages(),
+      loadInternalNotes(),
+      loadTransferAgents(),
+    ]);
     updateMessagePolling();
   }
 
@@ -574,7 +634,7 @@
       (data.agents || []).forEach((agent) => {
         const option = document.createElement('option');
         option.value = agent.id;
-        option.textContent = `${agent.name} (${agent.active_conversations}/3 chats)`;
+        option.textContent = `${agent.name} (Available)`;
         transferAgent.append(option);
       });
       transferButton.disabled = transferAgent.options.length <= 1;
@@ -595,7 +655,9 @@
         { method: 'POST', body: JSON.stringify({ agent_id: transferAgent.value }) },
       );
       updateSelected(data.conversation);
+      availability.value = data.agent_status || availability.value;
       await refreshList();
+      if (data.next_conversation) await selectConversation(data.next_conversation);
       await loadTransferAgents();
     } catch (requestError) {
       showNotice(requestError.message);
@@ -743,6 +805,7 @@
     clearNotice();
     try {
       const data = await request(`/admin/support/api/conversations/${encodeURIComponent(selected.id)}/claim`, { method: 'POST' });
+      availability.value = data.agent_status || availability.value;
       updateSelected(data.conversation);
       conversations = conversations.map((item) => item.id === data.conversation.id ? { ...item, ...data.conversation } : item);
       renderConversationList();
@@ -807,7 +870,9 @@
     try {
       const data = await request(`/admin/support/api/conversations/${encodeURIComponent(selected.id)}/close`, { method: 'POST' });
       updateSelected(data.conversation);
+      availability.value = data.agent_status || availability.value;
       await refreshList();
+      if (data.next_conversation) await selectConversation(data.next_conversation);
     } catch (requestError) {
       showNotice(requestError.message);
     } finally {
@@ -935,7 +1000,7 @@
     emojiToggle.setAttribute('aria-expanded', 'false');
   }
 
-  availability.addEventListener('change', sendHeartbeat);
+  availability.addEventListener('change', () => sendHeartbeat(availability.value));
   compose.addEventListener('submit', sendReply);
   searchInput.addEventListener('input', renderConversationList);
   sortSelect.addEventListener('change', renderConversationList);
@@ -1074,6 +1139,7 @@
   });
 
   initializeNotifications();
+  sendHeartbeat(availability.value);
   ensureSocketClient();
   const linkedConversation = new URLSearchParams(window.location.search).get('conversation');
   refreshList().then(async () => {
@@ -1097,4 +1163,5 @@
     refreshList();
   }, 8000);
   window.setInterval(sendHeartbeat, 20000);
+  window.addEventListener('pagehide', markAgentAway);
 })();

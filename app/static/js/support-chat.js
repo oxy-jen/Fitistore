@@ -466,8 +466,8 @@
       loaderMessage.textContent = (
         next.status === 'assigned'
           ? 'A member of our support team will be with you shortly.'
-          : 'We’re finding an available customer care agent. Thanks for your patience; '
-            + 'we’ll update this chat as soon as someone joins.'
+          : 'You’re in the customer care queue. Our team is helping other customers and '
+            + 'will join this chat as soon as someone is available.'
       );
       loader.hidden = agentResponded;
       quickReplies.replaceChildren();

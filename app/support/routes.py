@@ -808,8 +808,8 @@ def customer_request_agent(public_id: str):
         bot_message, bot_created = _store_bot_message(
             conversation,
             (
-                "I’ve notified customer care. Thanks for your patience while we find an "
-                "available agent; we’ll update this chat as soon as someone joins."
+                "You’re in the customer care queue. Our agents are helping other customers "
+                "and will join this chat as soon as someone is available."
             ),
             request_id,
         )
@@ -827,6 +827,17 @@ def customer_request_agent(public_id: str):
         to="support-agents",
         namespace="/support",
     )
+    try:
+        dispatched = _dispatch_waiting_conversations(datetime.utcnow())
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_queue_dispatch_failed conversation_id=%s", conversation.id)
+        dispatched = []
+    for assigned_conversation in dispatched:
+        _emit_assigned_conversation(assigned_conversation)
+    if dispatched:
+        _broadcast_agent_presence(datetime.utcnow())
     return jsonify(
         {
             "conversation": conversation_payload(conversation),
@@ -977,13 +988,267 @@ def _require_support_manager():
     return admin
 
 
+def _set_agent_presence(admin: AdminUser, status: str, now: datetime) -> SupportAgentPresence:
+    presence = db.session.get(SupportAgentPresence, admin.id)
+    if not presence:
+        presence = SupportAgentPresence(admin_id=admin.id, status=status)
+        db.session.add(presence)
+    presence.status = status
+    presence.heartbeat_at = now
+    return presence
+
+
+def _claim_next_waiting_conversation(admin: AdminUser, now: datetime):
+    if admin.role != "support_agent":
+        return None
+    presence = SupportAgentPresence.query.filter_by(admin_id=admin.id).with_for_update().first()
+    if not presence or presence.status != "available" or not presence_is_fresh(presence.heartbeat_at, now=now):
+        return None
+    active_count = SupportConversation.query.filter_by(
+        assigned_admin_id=admin.id,
+        status="assigned",
+    ).count()
+    if active_count:
+        presence.status = "busy"
+        presence.heartbeat_at = now
+        return None
+
+    waiting = SupportConversation.query.filter(
+        SupportConversation.status == "waiting",
+        SupportConversation.escalation_requested_at.is_not(None),
+        SupportConversation.assigned_admin_id.is_(None),
+    ).order_by(
+        SupportConversation.escalation_requested_at.asc(),
+        SupportConversation.id.asc(),
+    ).limit(25).all()
+    for candidate in waiting:
+        result = db.session.execute(
+            update(SupportConversation)
+            .where(
+                SupportConversation.id == candidate.id,
+                SupportConversation.status == "waiting",
+                SupportConversation.assigned_admin_id.is_(None),
+                SupportConversation.escalation_requested_at.is_not(None),
+            )
+            .values(
+                status="assigned",
+                assigned_admin_id=admin.id,
+                updated_at=now,
+            )
+        )
+        if result.rowcount == 1:
+            presence.status = "busy"
+            presence.heartbeat_at = now
+            return SupportConversation.query.populate_existing().filter_by(
+                id=candidate.id
+            ).first()
+    return None
+
+
+def _release_stale_agent_conversations(now: datetime) -> None:
+    stale_agents = SupportAgentPresence.query.join(
+        AdminUser,
+        AdminUser.id == SupportAgentPresence.admin_id,
+    ).filter(
+        AdminUser.role == "support_agent",
+        SupportAgentPresence.status.in_(("available", "busy")),
+        SupportAgentPresence.heartbeat_at < now - PRESENCE_FRESHNESS,
+    ).all()
+    for presence in stale_agents:
+        presence.status = "away"
+        for conversation in SupportConversation.query.filter_by(
+            assigned_admin_id=presence.admin_id,
+            status="assigned",
+        ).all():
+            conversation.assigned_admin_id = None
+            conversation.status = "waiting"
+            conversation.updated_at = now
+
+
+def _dispatch_waiting_conversations(now: datetime) -> list[SupportConversation]:
+    _release_stale_agent_conversations(now)
+    available_agents = SupportAgentPresence.query.join(
+        AdminUser,
+        AdminUser.id == SupportAgentPresence.admin_id,
+    ).filter(
+        AdminUser.role == "support_agent",
+        AdminUser.active.is_(True),
+        SupportAgentPresence.status == "available",
+        SupportAgentPresence.heartbeat_at >= now - PRESENCE_FRESHNESS,
+    ).order_by(
+        SupportAgentPresence.heartbeat_at.asc(),
+        SupportAgentPresence.admin_id.asc(),
+    ).all()
+    assigned = []
+    for presence in available_agents:
+        agent = db.session.get(AdminUser, presence.admin_id)
+        if agent:
+            conversation = _claim_next_waiting_conversation(agent, now)
+            if conversation:
+                assigned.append(conversation)
+    return assigned
+
+
+def _emit_assigned_conversation(conversation: SupportConversation) -> None:
+    payload = conversation_payload(conversation)
+    socketio.emit(
+        "assigned",
+        {"conversation": payload},
+        to=conversation_room(conversation),
+        namespace="/support",
+    )
+    socketio.emit(
+        "queue_update",
+        {"conversation_id": conversation.public_id, "status": "assigned"},
+        to="support-agents",
+        namespace="/support",
+    )
+
+
+def _broadcast_agent_presence(now: datetime) -> None:
+    available = SupportAgentPresence.query.filter(
+        SupportAgentPresence.status == "available",
+        SupportAgentPresence.heartbeat_at >= now - PRESENCE_FRESHNESS,
+    ).count()
+    socketio.emit(
+        "presence",
+        {"available": available > 0},
+        namespace="/support",
+    )
+
+
 @support_admin_bp.get("/")
 def dashboard():
-    if not current_admin():
+    admin = current_admin()
+    if not admin:
         return redirect(
             url_for("support_agents.agent_login", next=request.full_path)
         )
-    return render_template("admin/support_dashboard.html", title="Support inbox")
+    availability_status = "away"
+    initial_conversation = None
+    dispatched = []
+    if admin.role == "support_agent":
+        now = datetime.utcnow()
+        try:
+            active_count = SupportConversation.query.filter_by(
+                assigned_admin_id=admin.id,
+                status="assigned",
+            ).count()
+            availability_status = "busy" if active_count else "available"
+            _set_agent_presence(admin, availability_status, now)
+            if availability_status == "available":
+                dispatched = _dispatch_waiting_conversations(now)
+                initial_conversation = next(
+                    (
+                        conversation for conversation in dispatched
+                        if conversation.assigned_admin_id == admin.id
+                    ),
+                    None,
+                )
+                if initial_conversation:
+                    availability_status = "busy"
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            logger.exception("support_agent_dashboard_presence_failed admin_id=%s", admin.id)
+            abort(503)
+        _broadcast_agent_presence(now)
+        for conversation in dispatched:
+            _emit_assigned_conversation(conversation)
+        if initial_conversation:
+            return redirect(url_for(
+                "support_admin.dashboard",
+                conversation=initial_conversation.public_id,
+            ))
+    return render_template(
+        "admin/support_dashboard.html",
+        title="Support inbox",
+        availability_status=availability_status,
+    )
+
+
+@support_admin_bp.post("/api/agent/presence")
+@login_required
+def update_agent_presence():
+    admin = _require_support_admin()
+    payload = request.get_json(silent=True) or request.form
+    requested_status = str(payload.get("status") or "").strip().lower()
+    release_active = str(payload.get("release_active") or "").lower() in {"1", "true", "yes"}
+    if requested_status not in {"available", "busy", "away"}:
+        return jsonify({"error": "Choose Available, Busy, or Away."}), 400
+    if release_active and (admin.role != "support_agent" or requested_status != "away"):
+        return jsonify({"error": "Only a support agent leaving the inbox can release active chats."}), 400
+    if not allow_support_action(
+        "support_presence",
+        str(admin.id),
+        limit=8,
+        window_minutes=1,
+    ):
+        return jsonify({"error": "Please wait a moment before changing your availability again."}), 429
+
+    now = datetime.utcnow()
+    released = []
+    assigned = None
+    dispatched = []
+    effective_status = requested_status
+    try:
+        presence = _set_agent_presence(admin, requested_status, now)
+        if release_active:
+            released = SupportConversation.query.filter_by(
+                assigned_admin_id=admin.id,
+                status="assigned",
+            ).all()
+            for conversation in released:
+                conversation.assigned_admin_id = None
+                conversation.status = "waiting"
+                conversation.updated_at = now
+        active_count = SupportConversation.query.filter_by(
+            assigned_admin_id=admin.id,
+            status="assigned",
+        ).count()
+        if admin.role == "support_agent" and active_count:
+            effective_status = "busy"
+        presence.status = effective_status
+        presence.heartbeat_at = now
+        dispatched = _dispatch_waiting_conversations(now)
+        if effective_status == "available" and admin.role == "support_agent":
+            assigned = next(
+                (
+                    conversation for conversation in dispatched
+                    if conversation.assigned_admin_id == admin.id
+                ),
+                None,
+            )
+            effective_status = presence.status
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_presence_update_failed admin_id=%s", admin.id)
+        return jsonify({"error": "Your availability could not be updated. Please try again."}), 503
+
+    dispatched_ids = {conversation.public_id for conversation in dispatched}
+    for conversation in released:
+        if conversation.public_id not in dispatched_ids:
+            socketio.emit(
+                "queue_update",
+                {"conversation_id": conversation.public_id, "status": "waiting"},
+                to="support-agents",
+                namespace="/support",
+            )
+    for conversation in dispatched:
+        _emit_assigned_conversation(conversation)
+    _broadcast_agent_presence(now)
+
+    response = {"status": effective_status, "released_conversations": len(released)}
+    if assigned:
+        response["assigned_conversation"] = conversation_payload(assigned)
+    if (
+        requested_status in {"available", "away"}
+        and effective_status == "busy"
+        and not assigned
+    ):
+        response["message"] = "Finish or transfer your active conversation before changing your status."
+    return jsonify(response)
 
 
 @support_admin_bp.get("/api/conversations")
@@ -1139,7 +1404,7 @@ def available_agents():
             presence
             and presence.status == "available"
             and presence_is_fresh(presence.heartbeat_at)
-            and active_counts.get(agent.id, 0) < 3
+            and active_counts.get(agent.id, 0) == 0
             and (actor.role != "support_agent" or agent.id != actor.id)
         ):
             eligible.append(
@@ -1243,11 +1508,12 @@ def transfer_conversation(public_id: str):
     ).first()
     if not target:
         return jsonify({"error": "That support agent is unavailable."}), 409
-    presence = SupportAgentPresence.query.filter_by(
-        admin_id=target.id,
-        status="available",
-    ).first()
-    if not presence or not presence_is_fresh(presence.heartbeat_at):
+    presence = SupportAgentPresence.query.filter_by(admin_id=target.id).with_for_update().first()
+    if (
+        not presence
+        or presence.status != "available"
+        or not presence_is_fresh(presence.heartbeat_at)
+    ):
         return jsonify({"error": "Choose an agent who is currently available."}), 409
     conversation = SupportConversation.query.with_for_update().filter_by(
         public_id=public_id
@@ -1269,13 +1535,29 @@ def transfer_conversation(public_id: str):
         assigned_admin_id=target.id,
         status="assigned",
     ).count()
-    if active_conversations >= 3:
-        return jsonify({"error": "That agent already has three active conversations."}), 409
+    if active_conversations:
+        return jsonify({"error": "That agent is already handling a conversation."}), 409
 
     previous_admin_id = conversation.assigned_admin_id
+    now = datetime.utcnow()
     conversation.assigned_admin_id = target.id
     conversation.status = "assigned"
-    conversation.updated_at = datetime.utcnow()
+    conversation.updated_at = now
+    presence.status = "busy"
+    presence.heartbeat_at = now
+    previous_agent_status = None
+    next_conversation = None
+    if actor.role == "support_agent":
+        remaining = SupportConversation.query.filter_by(
+            assigned_admin_id=actor.id,
+            status="assigned",
+        ).count()
+        previous_agent_status = "busy" if remaining else "available"
+        _set_agent_presence(actor, previous_agent_status, now)
+        if previous_agent_status == "available":
+            next_conversation = _claim_next_waiting_conversation(actor, now)
+            if next_conversation:
+                previous_agent_status = "busy"
     db.session.add(
         SupportAuditEvent(
             actor_admin_id=actor.id,
@@ -1285,25 +1567,25 @@ def transfer_conversation(public_id: str):
         )
     )
     try:
+        dispatched = _dispatch_waiting_conversations(now)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
         logger.exception("support_conversation_transfer_failed conversation_id=%s", conversation.id)
         return jsonify({"error": "The conversation could not be transferred."}), 503
     result = conversation_payload(conversation)
-    socketio.emit(
-        "assigned",
-        {"conversation": result},
-        to=conversation_room(conversation),
-        namespace="/support",
-    )
-    socketio.emit(
-        "queue_update",
-        {"conversation_id": conversation.public_id, "status": "assigned"},
-        to="support-agents",
-        namespace="/support",
-    )
-    return jsonify({"conversation": result})
+    _emit_assigned_conversation(conversation)
+    for assigned_conversation in dispatched:
+        _emit_assigned_conversation(assigned_conversation)
+    if next_conversation:
+        _emit_assigned_conversation(next_conversation)
+    _broadcast_agent_presence(now)
+    response = {"conversation": result}
+    if previous_agent_status:
+        response["agent_status"] = previous_agent_status
+    if next_conversation:
+        response["next_conversation"] = conversation_payload(next_conversation)
+    return jsonify(response)
 
 
 @support_admin_bp.post("/api/conversations/<public_id>/claim")
@@ -1325,18 +1607,27 @@ def claim_conversation(public_id: str):
         ).first()
         if not locked_agent:
             abort(403)
-        presence = SupportAgentPresence.query.filter_by(
-            admin_id=admin.id,
-            status="available",
-        ).first()
+        presence = SupportAgentPresence.query.filter_by(admin_id=admin.id).with_for_update().first()
         if not presence or not presence_is_fresh(presence.heartbeat_at):
             return jsonify({"error": "Set your status to available before claiming a chat."}), 409
         active_conversations = SupportConversation.query.filter_by(
             assigned_admin_id=admin.id,
             status="assigned",
         ).count()
-        if active_conversations >= 3:
-            return jsonify({"error": "You already have three active conversations."}), 409
+        if active_conversations:
+            return jsonify({"error": "Finish your current conversation before claiming another."}), 409
+        if presence.status != "available":
+            return jsonify({"error": "Set your status to available before claiming a chat."}), 409
+        next_waiting = SupportConversation.query.filter(
+            SupportConversation.status == "waiting",
+            SupportConversation.escalation_requested_at.is_not(None),
+            SupportConversation.assigned_admin_id.is_(None),
+        ).order_by(
+            SupportConversation.escalation_requested_at.asc(),
+            SupportConversation.id.asc(),
+        ).first()
+        if next_waiting and next_waiting.id != conversation.id:
+            return jsonify({"error": "Please take the oldest customer waiting in the queue first."}), 409
     now = datetime.utcnow()
     result = db.session.execute(
         update(SupportConversation)
@@ -1352,9 +1643,13 @@ def claim_conversation(public_id: str):
             updated_at=now,
         )
     )
-    db.session.commit()
     if result.rowcount != 1:
+        db.session.rollback()
         return jsonify({"error": "Another agent claimed this conversation first."}), 409
+    if admin.role == "support_agent":
+        presence.status = "busy"
+        presence.heartbeat_at = now
+    db.session.commit()
     conversation = db.session.get(SupportConversation, conversation.id)
     payload = conversation_payload(conversation)
     socketio.emit(
@@ -1369,7 +1664,10 @@ def claim_conversation(public_id: str):
         to="support-agents",
         namespace="/support",
     )
-    return jsonify({"conversation": payload})
+    response = {"conversation": payload}
+    if admin.role == "support_agent":
+        response["agent_status"] = "busy"
+    return jsonify(response)
 
 
 @support_admin_bp.post("/api/conversations/<public_id>/messages")
@@ -1462,9 +1760,29 @@ def close_conversation(public_id: str):
         and conversation.assigned_admin_id != admin.id
     ):
         return jsonify({"error": "Only the assigned agent can close this conversation."}), 403
+    now = datetime.utcnow()
+    agent_status = None
+    next_conversation = None
     conversation.status = "closed"
-    conversation.updated_at = datetime.utcnow()
-    db.session.commit()
+    conversation.updated_at = now
+    if admin.role == "support_agent":
+        active_count = SupportConversation.query.filter_by(
+            assigned_admin_id=admin.id,
+            status="assigned",
+        ).count()
+        agent_status = "busy" if active_count else "available"
+        _set_agent_presence(admin, agent_status, now)
+        if agent_status == "available":
+            next_conversation = _claim_next_waiting_conversation(admin, now)
+            if next_conversation:
+                agent_status = "busy"
+    try:
+        dispatched = _dispatch_waiting_conversations(now)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_conversation_close_failed conversation_id=%s", conversation.id)
+        return jsonify({"error": "The conversation could not be closed. Please try again."}), 503
     payload = conversation_payload(conversation)
     socketio.emit(
         "closed",
@@ -1478,7 +1796,17 @@ def close_conversation(public_id: str):
         to="support-agents",
         namespace="/support",
     )
-    return jsonify({"conversation": payload})
+    for assigned_conversation in dispatched:
+        _emit_assigned_conversation(assigned_conversation)
+    if next_conversation:
+        _emit_assigned_conversation(next_conversation)
+    _broadcast_agent_presence(now)
+    response = {"conversation": payload}
+    if agent_status:
+        response["agent_status"] = agent_status
+    if next_conversation:
+        response["next_conversation"] = conversation_payload(next_conversation)
+    return jsonify(response)
 
 
 @support_admin_bp.get("/api/presence")
@@ -1493,7 +1821,10 @@ def agent_presence():
                 {
                     "username": row.admin.username,
                     "status": row.status,
-                    "online": presence_is_fresh(row.heartbeat_at, now=now),
+                    "online": (
+                        row.status in {"available", "busy"}
+                        and presence_is_fresh(row.heartbeat_at, now=now)
+                    ),
                 }
                 for row in agents
             ]

@@ -294,7 +294,7 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
     assert escalated.status_code == 201
     assert escalated.json["conversation"]["escalation_requested"] is True
     assert escalated.json["conversation"]["escalation_requested_at"]
-    assert "Thanks for your patience" in escalated.json["bot_message"]["body"]
+    assert "customer care queue" in escalated.json["bot_message"]["body"].lower()
     with support_app.app_context():
         conversation = SupportConversation.query.filter_by(public_id=conversation_id).one()
         assert conversation.escalation_requested_at is not None
@@ -1411,6 +1411,91 @@ def test_agent_can_claim_waiting_conversation(support_app):
     assert response.status_code == 200
     assert response.json["conversation"]["status"] == "assigned"
     assert response.json["conversation"]["assigned"] == "support-owner"
+
+
+def test_agent_presence_claims_queue_and_releases_chat_on_leave(support_app):
+    from app.models import SupportAgentPresence, SupportConversation
+
+    waiting_ids = []
+    for email in ("queue-one@example.test", "queue-two@example.test"):
+        customer = support_app.test_client()
+        _sign_in_customer(customer, support_app, email=email)
+        conversation_id = _start_chat(customer).json["conversation"]["id"]
+        escalation = customer.post(f"/support/conversations/{conversation_id}/escalate")
+        assert escalation.status_code == 201
+        assert "queue" in escalation.json["bot_message"]["body"].lower()
+        waiting_ids.append(conversation_id)
+
+    with support_app.app_context():
+        agent = AdminUser(
+            username="queue-agent",
+            email="queue-agent@example.test",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            display_name="Queue Agent",
+            email_verified_at=datetime.utcnow(),
+        )
+        db.session.add(agent)
+        db.session.flush()
+        agent_id = agent.id
+        db.session.add(
+            SupportAgentPresence(
+                admin_id=agent_id,
+                status="away",
+                heartbeat_at=datetime.utcnow(),
+            )
+        )
+        db.session.commit()
+
+    agent_client = support_app.test_client()
+    _sign_in(agent_client, str(agent_id))
+    dashboard = agent_client.get("/admin/support/")
+    assert dashboard.status_code == 302
+    assert f"conversation={waiting_ids[0]}" in dashboard.location
+
+    dashboard = agent_client.get(dashboard.location)
+    assert dashboard.status_code == 200
+    assert b'value="busy" selected' in dashboard.data
+    cannot_accept_another = agent_client.post(
+        "/admin/support/api/agent/presence",
+        json={"status": "available"},
+    )
+    assert cannot_accept_another.status_code == 200
+    assert cannot_accept_another.json["status"] == "busy"
+    assert cannot_accept_another.json["message"]
+
+    closed = agent_client.post(
+        f"/admin/support/api/conversations/{waiting_ids[0]}/close"
+    )
+    assert closed.status_code == 200
+    assert closed.json["agent_status"] == "busy"
+    assert closed.json["next_conversation"]["id"] == waiting_ids[1]
+
+    left = agent_client.post(
+        "/admin/support/api/agent/presence",
+        data={
+            "status": "away",
+            "release_active": "true",
+        },
+    )
+    assert left.status_code == 200
+    assert left.json["status"] == "away"
+    assert left.json["released_conversations"] == 1
+    with support_app.app_context():
+        presence = db.session.get(SupportAgentPresence, agent_id)
+        released = SupportConversation.query.filter_by(public_id=waiting_ids[1]).one()
+        assert presence.status == "away"
+        assert released.status == "waiting"
+        assert released.assigned_admin_id is None
+
+    available = agent_client.post(
+        "/admin/support/api/agent/presence",
+        json={"status": "available"},
+    )
+    assert available.status_code == 200
+    assert available.json["status"] == "busy"
+    assert available.json["assigned_conversation"]["id"] == waiting_ids[1]
 
 
 def test_email_notification_failure_does_not_discard_support_chat(support_app, monkeypatch):
