@@ -854,10 +854,7 @@ def dashboard():
 @login_required
 def admin_conversations():
     _require_support_admin()
-    conversations = SupportConversation.query.filter(
-        SupportConversation.status != "closed",
-    ).order_by(
-        SupportConversation.status.asc(),
+    conversations = SupportConversation.query.order_by(
         SupportConversation.last_message_at.desc(),
     ).options(
         selectinload(SupportConversation.account),

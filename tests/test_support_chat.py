@@ -318,7 +318,32 @@ def test_customer_can_finish_self_service_without_agent(support_app):
     assert "Glad I could help" in resolved.json["bot_message"]["body"]
     admin = support_app.test_client()
     _sign_in(admin, "1")
-    assert admin.get("/admin/support/api/conversations").json["conversations"] == []
+    conversations = admin.get("/admin/support/api/conversations").json["conversations"]
+    assert len(conversations) == 1
+    assert conversations[0]["id"] == conversation_id
+    assert conversations[0]["status"] == "closed"
+
+
+def test_admin_inbox_keeps_previous_conversations_after_customer_starts_a_new_chat(support_app):
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    previous = _start_chat(customer, body="I need help with an order.")
+    previous_id = previous.json["conversation"]["id"]
+    assert customer.post(
+        f"/support/conversations/{previous_id}/resolve"
+    ).status_code == 201
+
+    current = _start_chat(customer, body="I have another question.")
+    current_id = current.json["conversation"]["id"]
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+
+    response = admin.get("/admin/support/api/conversations")
+    conversations = {item["id"]: item for item in response.json["conversations"]}
+
+    assert response.status_code == 200
+    assert conversations[previous_id]["status"] == "closed"
+    assert conversations[current_id]["status"] == "waiting"
 
 
 def test_customer_can_leave_agent_chat_and_start_a_fresh_conversation(support_app):
@@ -599,8 +624,10 @@ def test_admin_email_deep_link_can_load_closed_conversation(support_app):
     admin = support_app.test_client()
     _sign_in(admin, "1")
     response = admin.get(f"/admin/support/api/conversations/{conversation_id}")
+    inbox = admin.get("/admin/support/api/conversations")
 
     assert response.status_code == 200
+    assert any(item["id"] == conversation_id for item in inbox.json["conversations"])
     conversation = response.json["conversation"]
     assert conversation["id"] == conversation_id
     assert conversation["status"] == "closed"

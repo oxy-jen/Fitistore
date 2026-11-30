@@ -158,6 +158,7 @@
   }
 
   function statusLabel(conversation) {
+    if (conversation.status === 'closed') return 'Closed';
     if (conversation.status === 'assigned') return `Assigned to ${conversation.assigned || 'an agent'}`;
     if (conversation.escalation_requested) return 'Needs agent';
     return 'Self-service';
@@ -171,6 +172,7 @@
       if (selectedFilter === 'assigned' && conversation.status !== 'assigned') return false;
       if (selectedFilter === 'self-service'
           && !(conversation.status === 'waiting' && !conversation.escalation_requested)) return false;
+      if (selectedFilter === 'closed' && conversation.status !== 'closed') return false;
       if (!query) return true;
       const lastMessage = conversation.last_message?.body || '';
       return [
@@ -195,6 +197,7 @@
       'needs-agent': conversations.filter((item) => item.status === 'waiting' && item.escalation_requested).length,
       assigned: conversations.filter((item) => item.status === 'assigned').length,
       'self-service': conversations.filter((item) => item.status === 'waiting' && !item.escalation_requested).length,
+      closed: conversations.filter((item) => item.status === 'closed').length,
     };
     Object.entries(counts).forEach(([key, count]) => {
       const counter = root.querySelector(`[data-support-admin-filter-count="${key}"]`);

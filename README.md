@@ -176,11 +176,12 @@ Do not run `init-db` against production PostgreSQL. It is reserved for local SQL
 Only signed-in customers can open a support conversation; names are collected
 for the chat without changing the account profile.
 Staff use the admin-only inbox at `/admin/support/`; replies and conversation
-history are persisted in the application database. A fast, scripted FityStores
-assistant guides customers through common order, payment, delivery, return,
-and product questions. Customer care is notified after the first message;
-customers can request an agent only if the self-service flow does not resolve
-their question.
+history are persisted in the application database. The inbox includes closed
+conversations in a separate filter, and email links open their conversation
+directly. A fast, scripted FityStores assistant guides customers through common
+order, payment, delivery, return, and product questions. Customer care is
+notified after the first message; customers can request an agent only if the
+self-service flow does not resolve their question.
 Visitors can create or access an account using the existing email verification
 flow (Google sign-in remains available). Category-specific suggested questions
 help customers describe their request. Names are saved on the support
