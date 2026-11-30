@@ -2947,15 +2947,25 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-brand > div {
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 2px;
 }
 
 .fity-support-brand strong {
   font-size: .84rem;
+  line-height: 1.15;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .fity-support-brand small {
   font-size: .66rem;
+  line-height: 1.2;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .fity-support-mark {
@@ -2984,7 +2994,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-status-pill {
-  display: inline-flex;
+  display: none;
   flex: 0 0 auto;
   align-items: center;
   gap: 5px;
@@ -3209,13 +3219,18 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-compose {
-  grid-template-columns: 32px minmax(0, 1fr) 34px 38px;
+  grid-template-columns: 32px minmax(0, 1fr) 32px 38px;
   align-items: center;
-  gap: 4px;
-  padding: 5px 6px;
-  border-color: #e1e4ec;
-  border-radius: 18px;
-  box-shadow: 0 4px 14px rgba(34, 41, 60, .08);
+  gap: 5px;
+  padding: 6px 8px;
+  border-color: #dfe3e8;
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+.fity-support-compose:focus-within {
+  border-color: #c9cfd9;
+  box-shadow: 0 0 0 3px rgba(229, 35, 53, .08);
 }
 
 .fity-support-emoji-toggle {
@@ -3237,9 +3252,15 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 
 .fity-support-compose textarea {
   grid-column: 2;
-  min-height: 36px;
-  padding: 8px 2px;
-  font-size: .74rem;
+  min-height: 40px;
+  max-height: 112px;
+  padding: 9px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: .86rem;
+  line-height: 1.4;
 }
 
 .fity-support-attach {
@@ -3415,23 +3436,17 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .fity-support-brand strong {
-    font-size: .76rem;
+    font-size: .8rem;
   }
 
   .fity-support-brand small {
-    font-size: .61rem;
+    font-size: .64rem;
   }
 
   .fity-support-mark {
     width: 32px;
     height: 32px;
     flex-basis: 32px;
-  }
-
-  .fity-support-status-pill {
-    gap: 3px;
-    padding: 4px 5px;
-    font-size: .53rem;
   }
 
   .fity-support-header-actions {
