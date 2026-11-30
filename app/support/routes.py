@@ -972,10 +972,11 @@ def _require_support_manager():
 
 
 @support_admin_bp.get("/")
-@login_required
 def dashboard():
     if not current_admin():
-        return redirect(url_for("admin.login", next=request.full_path))
+        return redirect(
+            url_for("support_agents.agent_login", next=request.full_path)
+        )
     return render_template("admin/support_dashboard.html", title="Support inbox")
 
 

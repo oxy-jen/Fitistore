@@ -1588,6 +1588,11 @@ def login():
             else next_url or url_for("admin.dashboard")
         )
         return redirect(destination)
+    if next_url and (
+        parsed_next.path == "/admin/support"
+        or parsed_next.path.startswith("/admin/support/")
+    ):
+        return redirect(url_for("support_agents.agent_login", next=next_url))
     if request.method == "POST":
         login_identifier = request.form.get("username", "").strip()
         user = AdminUser.query.filter(
@@ -1601,10 +1606,14 @@ def login():
         elif (
             user
             and user.active
+            and (user.role != "support_agent" or user.deleted_at is None)
             and check_password_hash(user.password_hash, request.form.get("password", ""))
         ):
             user.failed_logins = 0
             db.session.commit()
+            if user.role == "support_agent":
+                flash("Support team members sign in at /support.", "info")
+                return redirect(url_for("support_agents.agent_login"))
             login_user(user)
             destination = (
                 url_for("support_admin.dashboard")
@@ -1622,9 +1631,17 @@ def login():
 @admin_bp.post("/logout")
 @login_required
 def logout():
+    is_support_agent = (
+        isinstance(current_user._get_current_object(), AdminUser)
+        and current_user.role == "support_agent"
+    )
     logout_user()
     flash("You have signed out.", "success")
-    return redirect(url_for("admin.login"))
+    return redirect(
+        url_for("support_agents.agent_login")
+        if is_support_agent
+        else url_for("admin.login")
+    )
 
 @admin_bp.route("/")
 @login_required

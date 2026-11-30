@@ -5,9 +5,10 @@ import logging
 import re
 from datetime import datetime, timedelta
 from secrets import token_urlsafe
+from urllib.parse import urlparse
 
 from email_validator import EmailNotValidError, validate_email
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
@@ -118,7 +119,7 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
     db.session.flush()
     base_url = (current_app.config.get("PUBLIC_BASE_URL") or "https://fitystore.top").rstrip("/")
     invitation_url = base_url + url_for("support_agents.accept_invitation", token=token)
-    login_url = base_url + url_for("admin.login")
+    login_url = base_url + url_for("support_agents.agent_login")
     dashboard_url = base_url + url_for("support_admin.dashboard")
     from html import escape
 
@@ -139,7 +140,7 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
             "<p>This single-use link expires in 48 hours.</p>"
             "<p>Your account is limited to a focused Support Inbox dashboard and cannot access "
             "store management or unrelated admin pages.</p>"
-            f'<p>After activation, <a href="{safe_login_url}">sign in with your username and password</a>. '
+            f'<p>After activation, <a href="{safe_login_url}">sign in at /support with your username and password</a>. '
             f'Your <a href="{safe_dashboard_url}">Support Inbox dashboard</a> shows all customer conversations. '
             "Chats assigned to another agent are read-only; claim a waiting chat before replying.</p>"
             "<p>Use Profile in your dashboard to upload a JPEG, PNG, or WEBP profile image "
@@ -153,7 +154,7 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
             "This single-use link expires in 48 hours.\n\n"
             "Your account is limited to a focused Support Inbox dashboard. You cannot access "
             "store management or unrelated admin pages.\n"
-            f"After activation, sign in with your username and password: {login_url}\n"
+            f"After activation, sign in at /support with your username and password: {login_url}\n"
             f"Your Support Inbox dashboard: {dashboard_url}\n"
             "The inbox shows all customer conversations. Chats assigned to another agent are "
             "read-only; claim a waiting chat before replying.\n\n"
@@ -163,6 +164,64 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
         commit=False,
     )
     return invitation, email
+
+
+def _safe_support_next(value: str) -> str:
+    parsed = urlparse(value)
+    if (
+        not value.startswith("/")
+        or value.startswith("//")
+        or parsed.scheme
+        or parsed.netloc
+        or parsed.path not in {"/admin/support", "/admin/support/"}
+        or "\\" in parsed.path
+        or any(part in {".", ".."} for part in parsed.path.split("/"))
+    ):
+        return url_for("support_admin.dashboard")
+    return value
+
+
+@support_agents_public_bp.get("", strict_slashes=False)
+def support_portal():
+    return redirect(url_for("support_agents.agent_login"))
+
+
+@support_agents_public_bp.route("/login", methods=["GET", "POST"])
+def agent_login():
+    next_url = _safe_support_next((request.values.get("next") or "").strip())
+    admin = current_admin()
+    if admin and admin.role in {"owner", "admin", "support_agent"}:
+        return redirect(next_url)
+
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        user = AdminUser.query.filter(
+            func.lower(AdminUser.username) == username
+        ).first()
+        if user and user.failed_logins >= 8:
+            flash("Too many failed login attempts. Reset the password from the server.", "error")
+        elif (
+            user
+            and user.active
+            and user.deleted_at is None
+            and user.role in {"owner", "admin", "support_agent"}
+            and check_password_hash(user.password_hash, request.form.get("password", ""))
+        ):
+            user.failed_logins = 0
+            db.session.commit()
+            login_user(user)
+            return redirect(next_url)
+        else:
+            if user:
+                user.failed_logins += 1
+                db.session.commit()
+            flash("Invalid username or password.", "error")
+
+    return render_template(
+        "admin/support_agent_login.html",
+        title="Support team sign in",
+        next_url=next_url,
+    )
 
 
 def _dispatch_invitation(app, email_id: int) -> None:
@@ -410,8 +469,11 @@ def accept_invitation(token: str):
                 error = "Your account could not be activated. Please try again."
             else:
                 logout_user()
-                login_user(agent)
-                return redirect(url_for("support_admin.dashboard"))
+                flash(
+                    "Your support account is active. Sign in with your username and password.",
+                    "success",
+                )
+                return redirect(url_for("support_agents.agent_login"))
 
     return render_template(
         "admin/support_agent_invitation.html",

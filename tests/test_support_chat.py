@@ -896,6 +896,7 @@ def test_support_agent_invitation_username_login_and_activation(support_app, mon
         ).group(1)
         agent_id = agent.id
         assert "Your login username is: amina.wanjiku" in email.text_body
+        assert "sign in at /support" in email.text_body
         assert "focused Support Inbox dashboard" in email.text_body
         assert "cannot access store management or unrelated admin pages" in email.text_body
         assert "Chats assigned to another agent are read-only" in email.text_body
@@ -913,7 +914,29 @@ def test_support_agent_invitation_username_login_and_activation(support_app, mon
         },
     )
     assert activated.status_code == 302
-    assert activated.headers["Location"] == "/admin/support/"
+    assert activated.headers["Location"] == "/support/login"
+    dashboard_redirect = agent_client.get("/admin/support/")
+    assert dashboard_redirect.status_code == 302
+    assert dashboard_redirect.headers["Location"].startswith("/support/login?next=")
+    assert agent_client.get("/support").headers["Location"] == "/support/login"
+    login_page = agent_client.get("/support/login")
+    assert login_page.status_code == 200
+    assert b"Support team sign in" in login_page.data
+    assert b"site-header" not in login_page.data
+    unsafe_next = agent_client.get("/support/login?next=https%3A%2F%2Fexample.com")
+    assert b'name="next" value="/admin/support/"' in unsafe_next.data
+    invalid_login = agent_client.post(
+        "/support/login",
+        data={"username": "amina.wanjiku", "password": "wrong-password"},
+    )
+    assert invalid_login.status_code == 200
+    assert b"Invalid username or password." in invalid_login.data
+    signed_in = agent_client.post(
+        "/support/login",
+        data={"username": "AMINA.WANJIKU", "password": "a-secure-agent-password"},
+    )
+    assert signed_in.status_code == 302
+    assert signed_in.headers["Location"] == "/admin/support/"
     dashboard = agent_client.get("/admin/support/")
     assert dashboard.status_code == 200
     assert b"site-header" not in dashboard.data
@@ -977,12 +1000,20 @@ def test_support_agent_invitation_username_login_and_activation(support_app, mon
     )
     assert password_change.status_code == 200
 
-    email_login = support_app.test_client().post(
+    email_login = support_app.test_client()
+    admin_portal_login = email_login.post(
         "/admin/login",
         data={"username": "AMINA.WANJIKU", "password": "another-secure-agent-password"},
     )
-    assert email_login.status_code == 302
-    assert email_login.headers["Location"] == "/admin/support/"
+    assert admin_portal_login.status_code == 302
+    assert admin_portal_login.headers["Location"] == "/support/login"
+    assert email_login.get("/admin/support/").status_code == 302
+    support_portal_login = email_login.post(
+        "/support/login",
+        data={"username": "AMINA.WANJIKU", "password": "another-secure-agent-password"},
+    )
+    assert support_portal_login.status_code == 302
+    assert support_portal_login.headers["Location"] == "/admin/support/"
     with support_app.app_context():
         activated_agent = db.session.get(AdminUser, agent_id)
         assert activated_agent.active is True
