@@ -674,10 +674,17 @@
       const formData = new FormData();
       formData.append('image', file);
       try {
-        await request('/admin/support/api/agent/profile-image', {
+        const result = await request('/admin/support/api/agent/profile-image', {
           method: 'POST',
           body: formData,
         });
+        const profileAvatar = root.querySelector('[data-support-admin-profile-avatar]');
+        if (profileAvatar && result.profile_image_url) {
+          const image = document.createElement('img');
+          image.src = result.profile_image_url;
+          image.alt = '';
+          profileAvatar.replaceChildren(image);
+        }
         profileImage.value = '';
         showNotice('Your profile image was updated.');
       } catch (requestError) {

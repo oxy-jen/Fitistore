@@ -23,7 +23,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
-from sqlalchemy import func, or_, update
+from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
@@ -984,17 +984,12 @@ def dashboard():
 def admin_conversations():
     admin = _require_support_admin()
     query = SupportConversation.query
-    if admin.role == "support_agent":
-        query = query.filter(or_(
-            SupportConversation.assigned_admin_id == admin.id,
-            SupportConversation.assigned_admin_id.is_(None),
-        ))
     conversations = query.order_by(
         SupportConversation.last_message_at.desc(),
     ).options(
         selectinload(SupportConversation.account),
         selectinload(SupportConversation.assigned_admin),
-    ).limit(100).all()
+    ).all()
     if not conversations:
         return jsonify({"conversations": []})
 
@@ -1157,7 +1152,16 @@ def conversation_internal_notes(public_id: str):
     conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
     if not can_access_support_conversation(admin, conversation):
         abort(404)
-    if admin.role == "support_agent" and not conversation.escalation_requested_at:
+    if admin.role == "support_agent" and not (
+        conversation.escalation_requested_at
+        and (
+            conversation.assigned_admin_id == admin.id
+            or (
+                conversation.assigned_admin_id is None
+                and conversation.status == "waiting"
+            )
+        )
+    ):
         abort(404)
     if request.method == "POST":
         body = " ".join(str((request.get_json(silent=True) or {}).get("body") or "").split())

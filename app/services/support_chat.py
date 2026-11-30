@@ -215,13 +215,7 @@ def can_access_support_conversation(
         return False
     if admin.role in {"owner", "admin"}:
         return True
-    return bool(
-        admin.role == "support_agent"
-        and (
-            conversation.assigned_admin_id == admin.id
-            or conversation.assigned_admin_id is None
-        )
-    )
+    return admin.role == "support_agent"
 
 
 def conversation_room(conversation: SupportConversation) -> str:

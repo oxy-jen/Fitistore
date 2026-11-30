@@ -849,7 +849,7 @@ def test_support_launcher_is_present_on_storefront_only(support_client):
     assert admin_page.status_code in {302, 401}
 
 
-def test_support_agent_invitation_username_login_and_activation(support_app):
+def test_support_agent_invitation_username_login_and_activation(support_app, monkeypatch):
     from app.models import EmailMessage, SupportAgentInvitation
 
     manager = support_app.test_client()
@@ -880,6 +880,9 @@ def test_support_agent_invitation_username_login_and_activation(support_app):
     )
     assert duplicate_username.status_code == 409
     assert manager.get("/admin/support/team").status_code == 200
+    owner_dashboard = manager.get("/admin/support/")
+    assert b"site-header" in owner_dashboard.data
+    assert b"Admin dashboard" in owner_dashboard.data
 
     with support_app.app_context():
         agent = AdminUser.query.filter_by(email="amina@example.com").one()
@@ -893,6 +896,10 @@ def test_support_agent_invitation_username_login_and_activation(support_app):
         ).group(1)
         agent_id = agent.id
         assert "Your login username is: amina.wanjiku" in email.text_body
+        assert "focused Support Inbox dashboard" in email.text_body
+        assert "cannot access store management or unrelated admin pages" in email.text_body
+        assert "Chats assigned to another agent are read-only" in email.text_body
+        assert "request a display-name change for manager approval" in email.text_body
 
     agent_client = support_app.test_client()
     invitation_page = agent_client.get(f"/support/agent-invitations/{token}")
@@ -907,7 +914,14 @@ def test_support_agent_invitation_username_login_and_activation(support_app):
     )
     assert activated.status_code == 302
     assert activated.headers["Location"] == "/admin/support/"
-    assert agent_client.get("/admin/support/").status_code == 200
+    dashboard = agent_client.get("/admin/support/")
+    assert dashboard.status_code == 200
+    assert b"site-header" not in dashboard.data
+    assert b"enhanced-footer" not in dashboard.data
+    assert b"Admin dashboard" not in dashboard.data
+    assert b"Sign out" in dashboard.data
+    assert b"data-support-profile-image-upload" in dashboard.data
+    assert b"data-support-name-request-value" in dashboard.data
     assert agent_client.get("/admin/").status_code == 403
     assert agent_client.get("/admin/design-studio").status_code == 403
     assert agent_client.get("/admin/support/team").status_code == 403
@@ -915,6 +929,26 @@ def test_support_agent_invitation_username_login_and_activation(support_app):
         f"/admin/support/api/agents/{agent_id}"
     ).status_code == 403
     assert agent_client.get(f"/support/agent-invitations/{token}").status_code == 410
+    from PIL import Image
+    import app.support.agent_management as agent_management
+
+    monkeypatch.setattr(
+        agent_management,
+        "upload_image_bytes",
+        lambda *_args, **_kwargs: {"secure_url": "https://images.example.test/agent.png"},
+    )
+    image = BytesIO()
+    Image.new("RGB", (1, 1), color="red").save(image, format="PNG")
+    image.seek(0)
+    uploaded_image = agent_client.post(
+        "/admin/support/api/agent/profile-image",
+        data={"image": (image, "agent.png")},
+        content_type="multipart/form-data",
+    )
+    assert uploaded_image.status_code == 200
+    assert uploaded_image.json["profile_image_url"] == "https://images.example.test/agent.png"
+    updated_dashboard = agent_client.get("/admin/support/")
+    assert b"https://images.example.test/agent.png" in updated_dashboard.data
     profile = agent_client.patch(
         "/admin/support/api/agent/profile",
         json={"biography": "Helps with payment and delivery questions.", "display_name": "Changed"},
@@ -1155,9 +1189,19 @@ def test_private_notes_and_transfer_stay_out_of_customer_transcript(support_app)
 
 
 def test_support_agent_can_open_initial_chat_email_link_read_only(support_app):
+    from app.models import SupportConversation
+
     customer = support_app.test_client()
     _sign_in_customer(customer, support_app)
     conversation_id = _start_chat(customer).json["conversation"]["id"]
+
+    assigned_customer = support_app.test_client()
+    _sign_in_customer(
+        assigned_customer,
+        support_app,
+        email="assigned-customer@example.test",
+    )
+    assigned_conversation_id = _start_chat(assigned_customer).json["conversation"]["id"]
 
     with support_app.app_context():
         agent = AdminUser(
@@ -1168,7 +1212,22 @@ def test_support_agent_can_open_initial_chat_email_link_read_only(support_app):
             active=True,
             display_name="Read Only Agent",
         )
-        db.session.add(agent)
+        assigned_agent = AdminUser(
+            username="assigned-agent",
+            email="assigned-agent@example.com",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            display_name="Assigned Agent",
+        )
+        db.session.add_all([agent, assigned_agent])
+        db.session.flush()
+        assigned_conversation = SupportConversation.query.filter_by(
+            public_id=assigned_conversation_id
+        ).one()
+        assigned_conversation.assigned_admin_id = assigned_agent.id
+        assigned_conversation.status = "assigned"
+        assigned_conversation.escalation_requested_at = datetime.utcnow()
         db.session.commit()
         agent_id = agent.id
 
@@ -1179,7 +1238,9 @@ def test_support_agent_can_open_initial_chat_email_link_read_only(support_app):
     ).status_code == 200
     inbox = agent_client.get("/admin/support/api/conversations")
     assert inbox.status_code == 200
-    assert any(item["id"] == conversation_id for item in inbox.json["conversations"])
+    inbox_ids = {item["id"] for item in inbox.json["conversations"]}
+    assert conversation_id in inbox_ids
+    assert assigned_conversation_id in inbox_ids
     assert agent_client.get(
         f"/admin/support/api/conversations/{conversation_id}"
     ).status_code == 200
@@ -1195,6 +1256,29 @@ def test_support_agent_can_open_initial_chat_email_link_read_only(support_app):
     ).status_code == 409
     assert agent_client.get(
         f"/admin/support/api/conversations/{conversation_id}/internal-notes"
+    ).status_code == 404
+    assert agent_client.get(
+        f"/admin/support/api/conversations/{assigned_conversation_id}"
+    ).status_code == 200
+    assert agent_client.get(
+        f"/admin/support/api/conversations/{assigned_conversation_id}/messages?after=0"
+    ).status_code == 200
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{assigned_conversation_id}/messages",
+        json={"body": "Reply to another agent's chat.", "client_message_id": str(uuid4())},
+    ).status_code == 409
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{assigned_conversation_id}/claim"
+    ).status_code == 409
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{assigned_conversation_id}/close"
+    ).status_code == 403
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{assigned_conversation_id}/transfer",
+        json={"agent_id": 1},
+    ).status_code == 403
+    assert agent_client.get(
+        f"/admin/support/api/conversations/{assigned_conversation_id}/internal-notes"
     ).status_code == 404
 
 

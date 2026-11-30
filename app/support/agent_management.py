@@ -116,14 +116,16 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
     )
     db.session.add(invitation)
     db.session.flush()
-    invitation_url = (
-        (current_app.config.get("PUBLIC_BASE_URL") or "https://fitystore.top").rstrip("/")
-        + url_for("support_agents.accept_invitation", token=token)
-    )
+    base_url = (current_app.config.get("PUBLIC_BASE_URL") or "https://fitystore.top").rstrip("/")
+    invitation_url = base_url + url_for("support_agents.accept_invitation", token=token)
+    login_url = base_url + url_for("admin.login")
+    dashboard_url = base_url + url_for("support_admin.dashboard")
     from html import escape
 
     safe_name = escape(admin_user.display_name or admin_user.username)
     safe_url = escape(invitation_url, quote=True)
+    safe_login_url = escape(login_url, quote=True)
+    safe_dashboard_url = escape(dashboard_url, quote=True)
     email = queue_email(
         admin_user.email,
         "You’re invited to join FityStores Support",
@@ -135,13 +137,28 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
             f"<p>Your login username is <strong>{escape(admin_user.username)}</strong>.</p>"
             f'<p><a href="{safe_url}">Accept your invitation and set your password</a></p>'
             "<p>This single-use link expires in 48 hours.</p>"
+            "<p>Your account is limited to a focused Support Inbox dashboard and cannot access "
+            "store management or unrelated admin pages.</p>"
+            f'<p>After activation, <a href="{safe_login_url}">sign in with your username and password</a>. '
+            f'Your <a href="{safe_dashboard_url}">Support Inbox dashboard</a> shows all customer conversations. '
+            "Chats assigned to another agent are read-only; claim a waiting chat before replying.</p>"
+            "<p>Use Profile in your dashboard to upload a JPEG, PNG, or WEBP profile image "
+            "(up to 2 MB), or request a display-name change for manager approval.</p>"
         ),
         text_body=(
             f"Hello {admin_user.display_name or admin_user.username},\n\n"
             "You have been invited to join the FityStores customer-support team.\n"
             f"Your login username is: {admin_user.username}\n"
             f"Accept your invitation and set your password: {invitation_url}\n\n"
-            "This single-use link expires in 48 hours."
+            "This single-use link expires in 48 hours.\n\n"
+            "Your account is limited to a focused Support Inbox dashboard. You cannot access "
+            "store management or unrelated admin pages.\n"
+            f"After activation, sign in with your username and password: {login_url}\n"
+            f"Your Support Inbox dashboard: {dashboard_url}\n"
+            "The inbox shows all customer conversations. Chats assigned to another agent are "
+            "read-only; claim a waiting chat before replying.\n\n"
+            "Use Profile in your dashboard to upload a JPEG, PNG, or WEBP profile image "
+            "(up to 2 MB), or request a display-name change for manager approval."
         ),
         commit=False,
     )

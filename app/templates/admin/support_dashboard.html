@@ -34,10 +34,12 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 13h4l2 3h4l2-3h4"/></svg>
         <span>Inbox</span>
       </button>
+      {% if current_user.role != 'support_agent' %}
       <a class="support-admin-rail-link" href="{{ url_for('admin.dashboard') }}" title="Admin dashboard" aria-label="Admin dashboard">
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
         <span>Admin</span>
       </a>
+      {% endif %}
       {% if current_user.role == 'owner' or (current_user.role == 'admin' and current_user.can_manage_support_agents) %}
       <a class="support-admin-rail-link" href="{{ url_for('support_team.team_dashboard') }}" title="Support team" aria-label="Support team">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 20a6 6 0 0 1 12 0M15 15a5 5 0 0 1 6 5"/></svg>
@@ -49,7 +51,18 @@
         <span>Status</span>
       </button>
       <div class="support-admin-rail-spacer"></div>
-      <span class="support-admin-rail-user" title="{{ current_user.username }}">{{ (current_user.username or 'A')[:1]|upper }}</span>
+      {% if current_user.role == 'support_agent' %}
+      <form class="support-admin-rail-signout" method="post" action="{{ url_for('admin.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="support-admin-rail-link" type="submit" title="Sign out" aria-label="Sign out">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M21 3v18"/></svg>
+          <span>Sign out</span>
+        </button>
+      </form>
+      {% endif %}
+      <span class="support-admin-rail-user" data-support-admin-profile-avatar title="{{ current_user.username }}" aria-label="Profile image">
+        {% if current_user.profile_image_url %}<img src="{{ current_user.profile_image_url }}" alt="">{% else %}{{ (current_user.username or 'A')[:1]|upper }}{% endif %}
+      </span>
     </nav>
 
     <aside class="support-admin-list" aria-label="Support conversations">

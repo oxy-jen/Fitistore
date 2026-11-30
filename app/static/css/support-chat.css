@@ -1593,6 +1593,11 @@
   grid-template-columns: 58px minmax(270px, 300px) minmax(0, 1fr) 260px;
 }
 
+body.focused-support-agent .support-admin-page .support-admin-layout,
+body.focused-support-agent .support-admin-page .support-admin-layout.has-details {
+  height: min(760px, calc(100dvh - 135px));
+}
+
 .support-admin-rail {
   display: flex;
   min-width: 0;
@@ -1660,6 +1665,12 @@
   flex: 1;
 }
 
+.support-admin-rail-signout {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+
 .support-admin-rail-user {
   display: grid;
   width: 33px;
@@ -1673,6 +1684,13 @@
   box-shadow: 0 0 0 1px #e4e8ee;
   font-size: .8rem;
   font-weight: 850;
+}
+
+.support-admin-rail-user img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .support-admin-page .support-admin-list {
@@ -2601,6 +2619,11 @@
     min-height: 500px;
   }
 
+  body.focused-support-agent .support-admin-page .support-admin-layout,
+  body.focused-support-agent .support-admin-page .support-admin-layout.has-details {
+    height: calc(100dvh - 125px);
+  }
+
   .support-admin-rail {
     flex-direction: row;
     justify-content: flex-start;
@@ -2638,6 +2661,10 @@
 
   .support-admin-rail-spacer {
     flex: 1;
+  }
+
+  .support-admin-rail-signout {
+    width: auto;
   }
 
   .support-admin-rail-user {
