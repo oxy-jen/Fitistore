@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from datetime import datetime, timedelta
 from secrets import token_urlsafe
 
@@ -131,12 +132,14 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
         html_body=(
             f"<p>Hello {safe_name},</p>"
             "<p>You have been invited to join the FityStores customer-support team.</p>"
+            f"<p>Your login username is <strong>{escape(admin_user.username)}</strong>.</p>"
             f'<p><a href="{safe_url}">Accept your invitation and set your password</a></p>'
             "<p>This single-use link expires in 48 hours.</p>"
         ),
         text_body=(
             f"Hello {admin_user.display_name or admin_user.username},\n\n"
             "You have been invited to join the FityStores customer-support team.\n"
+            f"Your login username is: {admin_user.username}\n"
             f"Accept your invitation and set your password: {invitation_url}\n\n"
             "This single-use link expires in 48 hours."
         ),
@@ -217,6 +220,7 @@ def list_agents():
                 {
                     "id": invitation.id,
                     "email": invitation.admin_user.email,
+                    "username": invitation.admin_user.username,
                     "display_name": invitation.admin_user.display_name,
                     "expires_at": invitation.expires_at.isoformat() + "Z",
                 }
@@ -258,9 +262,16 @@ def invite_agent():
     inviter = _require_support_manager()
     payload = request.get_json(silent=True) or {}
     name = _normalized_name(payload.get("name"))
+    username = str(payload.get("username") or "").strip().lower()
     raw_email = str(payload.get("email") or "").strip()
-    if not name or not raw_email:
-        return jsonify({"error": "Enter the agent’s full name and email address."}), 400
+    if not name or not username or not raw_email:
+        return jsonify({"error": "Enter the agent’s full name, login username, and email address."}), 400
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,79}", username):
+        return jsonify(
+            {"error": "Use a 3–80 character username with letters, numbers, dots, underscores, or hyphens."}
+        ), 400
+    if AdminUser.query.filter(func.lower(AdminUser.username) == username).first():
+        return jsonify({"error": "That login username is already in use."}), 409
     try:
         email = validate_email(raw_email, check_deliverability=False).normalized.lower()
     except EmailNotValidError:
@@ -268,11 +279,8 @@ def invite_agent():
     if AdminUser.query.filter(func.lower(AdminUser.email) == email).first():
         return jsonify({"error": "An account already uses this email address."}), 409
 
-    invite_username = "agent-" + token_urlsafe(8).replace("-", "").replace("_", "")[:10]
-    while AdminUser.query.filter_by(username=invite_username).first():
-        invite_username = "agent-" + token_urlsafe(8).replace("-", "").replace("_", "")[:10]
     admin_user = AdminUser(
-        username=invite_username,
+        username=username,
         password_hash=generate_password_hash(token_urlsafe(32)),
         email=email,
         role="support_agent",
@@ -303,6 +311,7 @@ def invite_agent():
         {
             "agent": {
                 "id": admin_user.id,
+                "username": admin_user.username,
                 "email": admin_user.email,
                 "display_name": admin_user.display_name,
                 "active": admin_user.active,

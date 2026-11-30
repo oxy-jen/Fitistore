@@ -845,7 +845,7 @@ def test_support_launcher_is_present_on_storefront_only(support_client):
     assert admin_page.status_code in {302, 401}
 
 
-def test_support_agent_invitation_activation_and_restricted_email_login(support_app):
+def test_support_agent_invitation_username_login_and_activation(support_app):
     from app.models import EmailMessage, SupportAgentInvitation
 
     manager = support_app.test_client()
@@ -858,9 +858,23 @@ def test_support_agent_invitation_activation_and_restricted_email_login(support_
 
     invited = manager.post(
         "/admin/support/api/agents/invitations",
-        json={"name": "Amina Wanjiku", "email": "amina@example.com"},
+        json={
+            "name": "Amina Wanjiku",
+            "username": "Amina.Wanjiku",
+            "email": "amina@example.com",
+        },
     )
     assert invited.status_code == 201, invited.json
+    assert invited.json["agent"]["username"] == "amina.wanjiku"
+    duplicate_username = manager.post(
+        "/admin/support/api/agents/invitations",
+        json={
+            "name": "Another Agent",
+            "username": "AMINA.WANJIKU",
+            "email": "another-agent@example.com",
+        },
+    )
+    assert duplicate_username.status_code == 409
     assert manager.get("/admin/support/team").status_code == 200
 
     with support_app.app_context():
@@ -874,10 +888,12 @@ def test_support_agent_invitation_activation_and_restricted_email_login(support_
             email.text_body,
         ).group(1)
         agent_id = agent.id
+        assert "Your login username is: amina.wanjiku" in email.text_body
 
     agent_client = support_app.test_client()
     invitation_page = agent_client.get(f"/support/agent-invitations/{token}")
     assert invitation_page.status_code == 200
+    assert b"amina.wanjiku" in invitation_page.data
     activated = agent_client.post(
         f"/support/agent-invitations/{token}",
         data={
@@ -922,7 +938,7 @@ def test_support_agent_invitation_activation_and_restricted_email_login(support_
 
     email_login = support_app.test_client().post(
         "/admin/login",
-        data={"username": "amina@example.com", "password": "another-secure-agent-password"},
+        data={"username": "AMINA.WANJIKU", "password": "another-secure-agent-password"},
     )
     assert email_login.status_code == 302
     assert email_login.headers["Location"] == "/admin/support/"

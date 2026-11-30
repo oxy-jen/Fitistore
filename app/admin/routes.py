@@ -1592,7 +1592,7 @@ def login():
         login_identifier = request.form.get("username", "").strip()
         user = AdminUser.query.filter(
             or_(
-                AdminUser.username == login_identifier,
+                func.lower(AdminUser.username) == login_identifier.lower(),
                 func.lower(AdminUser.email) == login_identifier.lower(),
             )
         ).first()

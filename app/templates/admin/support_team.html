@@ -38,8 +38,8 @@
     </div>
     <div class="support-team-table-wrap">
       <table class="support-team-table">
-        <thead><tr><th>Agent</th><th>Email</th><th>Expires</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
-        <tbody data-invitation-list><tr><td colspan="4">Loading invitations…</td></tr></tbody>
+        <thead><tr><th>Agent</th><th>Login username</th><th>Email</th><th>Expires</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody data-invitation-list><tr><td colspan="5">Loading invitations…</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -76,13 +76,14 @@
       <button class="support-team-dialog-close" type="button" data-invite-close aria-label="Close">×</button>
       <p class="eyebrow">NEW TEAM MEMBER</p>
       <h2 id="invite-agent-title">Invite a support agent</h2>
-      <p>The agent will receive an email with a secure link to activate their account.</p>
+      <p>Choose the username the agent will use to sign in. They will set their password from the emailed activation link.</p>
       <label>Name<input name="name" maxlength="100" autocomplete="name" required></label>
+      <label>Login username<input name="username" minlength="3" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,79}" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
       <label>Email address<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
       <button class="support-team-primary" type="submit">Send invitation</button>
     </form>
   </dialog>
 </main>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/support-team.css') }}?v=support-team-20261130-v1">
-<script src="{{ url_for('static', filename='js/support-team.js') }}?v=support-team-20261130-v1" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/support-team.css') }}?v=support-team-20261130-v2">
+<script src="{{ url_for('static', filename='js/support-team.js') }}?v=support-team-20261130-v2" defer></script>
 {% endblock %}

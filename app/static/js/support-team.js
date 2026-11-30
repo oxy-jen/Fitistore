@@ -88,6 +88,7 @@
       identity.append(
         node('h3', 'support-team-agent-name', agent.display_name),
         node('p', 'support-team-agent-email', agent.email || agent.username),
+        node('p', 'support-team-agent-email', `Login username: ${agent.username}`),
       );
       top.append(avatar, identity);
       card.append(top);
@@ -126,7 +127,7 @@
     if (!invitations.length) {
       const row = node('tr');
       row.append(node('td', '', 'No active pending invitations.'));
-      row.firstElementChild.colSpan = 4;
+      row.firstElementChild.colSpan = 5;
       invitationList.append(row);
       return;
     }
@@ -134,6 +135,7 @@
       const row = node('tr');
       row.append(
         node('td', '', invitation.display_name || 'Support agent'),
+        node('td', '', invitation.username),
         node('td', '', invitation.email),
         node('td', '', formatDate(invitation.expires_at)),
       );
@@ -218,7 +220,7 @@
           method: 'POST',
           body: JSON.stringify({}),
         });
-        successMessage = 'A new invitation email has been queued.';
+        successMessage = 'A new invitation was created. Email delivery starts automatically.';
       } else if (action === 'revoke-invitation') {
         await request(`/admin/support/api/invitations/${id}/revoke`, {
           method: 'POST',
@@ -273,7 +275,7 @@
       });
       inviteForm.reset();
       dialog.close();
-      showNotice('Invitation email queued successfully.');
+      showNotice('Invitation created. Email delivery starts automatically.');
       await loadTeam();
     } catch (error) {
       showNotice(error.message);

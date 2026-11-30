@@ -229,9 +229,11 @@ that account to Super Admin, and adds support roles, agent invitations,
 profiles, internal notes, ratings, and audit records without replacing
 conversations or other business data. It does not run at application startup.
 Super Admins can invite agents from **Support inbox → Team**; agents activate
-from their emailed link and sign in through the existing admin login with their
-invitation email. Support-agent accounts are limited to the support inbox and
-support profile routes, not general admin or Design Studio pages.
+from their emailed link after the administrator assigns their login username.
+Agents choose their password during activation and can sign in through the
+existing admin login using that username (or their invitation email).
+Support-agent accounts are limited to the support inbox and support profile
+routes, not general admin or Design Studio pages.
 
 The migration rejects Render SQLite databases and requires the configured
 PostgreSQL database. The live Render start command must use one Gunicorn `gthread` worker with a

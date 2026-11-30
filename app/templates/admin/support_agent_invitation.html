@@ -6,7 +6,7 @@
     <p class="eyebrow">FITYSTORES SUPPORT</p>
     {% if invitation %}
     <h1>Join the support team</h1>
-    <p>Hello {{ invitation.admin_user.display_name }}. Set a password to activate your support-agent account.</p>
+    <p>Hello {{ invitation.admin_user.display_name }}. Your admin-assigned login username is <strong>{{ invitation.admin_user.username }}</strong>. Set a password to activate your support-agent account.</p>
     {% else %}
     <h1>Invitation unavailable</h1>
     <p>{{ error }}</p>
