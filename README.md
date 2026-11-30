@@ -140,7 +140,7 @@ Keep these values private. Do not commit them to GitHub or paste them into issue
 Set the Render Start Command to:
 
 ```bash
-gunicorn wsgi:app
+gunicorn --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 50 wsgi:app
 ```
 
 Do not use `flask --app manage init-db && gunicorn wsgi:app` in production. `init-db` is only for local SQLite setup. The `wsgi:app` web entry point initializes the Media Showcase feature at web-server startup. Flask CLI commands use `manage:app` and skip that web-only initializer. It creates only missing showcase tables and indexes under a PostgreSQL advisory lock, without seeding or resetting production data.
@@ -240,11 +240,12 @@ historical transcripts and audit records. Re-run the support-platform migration
 after deploying this schema addition.
 
 The migration rejects Render SQLite databases and requires the configured
-PostgreSQL database. The live Render start command must use one Gunicorn `gthread` worker with a
-bounded thread pool for Socket.IO WebSockets. Inbox and message history fall
-back to database-backed polling if WebSockets are unavailable; live typing and
-presence updates require WebSockets. Confirm the current Render command and
-worker count before enabling the live chat.
+PostgreSQL database. Keep the Render web service on the single Gunicorn
+`gthread` worker and bounded thread pool shown above: the Socket.IO server uses
+in-process sessions and rooms, so multiple workers would break live events.
+The chat clients establish Socket.IO over polling first and upgrade to
+WebSockets when available. Message history also has a one-second HTTP polling
+fallback, so messages remain visible if the WebSocket upgrade is unavailable.
 
 To migrate legacy local image files that are still present on the machine running the command, run this explicit one-off command after the schema migration:
 

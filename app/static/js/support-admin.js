@@ -433,7 +433,7 @@
     if (!selected || socket?.connected) return;
     messageTimer = window.setInterval(() => {
       if (selected && !socket?.connected) refreshMessages();
-    }, 4000);
+    }, 1000);
   }
 
   function joinSelectedConversation() {
@@ -496,7 +496,7 @@
   function connectSocket() {
     if (!window.io || socket) return;
     socket = window.io('/support', {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
       reconnection: true,
       timeout: 8000,
     });
@@ -523,7 +523,6 @@
       scheduleListRefresh();
     });
     socket.on('disconnect', () => {
-      showNotice('Support chat is reconnecting. The inbox will keep refreshing.');
       updateMessagePolling();
     });
   }
@@ -543,7 +542,7 @@
       socketClientLoading = false;
       if (!window.io) {
         socketRetryAt = Date.now() + 30000;
-        showNotice('Live updates are unavailable; the inbox will keep refreshing.');
+        updateMessagePolling();
         return;
       }
       connectSocket();
@@ -551,7 +550,7 @@
     script.onerror = () => {
       socketClientLoading = false;
       socketRetryAt = Date.now() + 30000;
-      showNotice('Live updates are unavailable; the inbox will keep refreshing.');
+      updateMessagePolling();
     };
     document.head.append(script);
   }
@@ -1161,7 +1160,7 @@
   window.setInterval(() => {
     if (!socket?.connected) ensureSocketClient();
     refreshList();
-  }, 8000);
+  }, 2000);
   window.setInterval(sendHeartbeat, 20000);
   window.addEventListener('pagehide', markAgentAway);
 })();

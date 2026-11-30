@@ -500,7 +500,7 @@
     if (!conversation || panel.hidden || socket?.connected) return;
     messageTimer = window.setInterval(() => {
       if (conversation && !panel.hidden && !socket?.connected) refreshMessages();
-    }, 2500);
+    }, 1000);
   }
 
   function joinConversation() {
@@ -516,7 +516,7 @@
   function connectSocket() {
     if (!window.io || socket) return;
     socket = window.io('/support', {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
       reconnection: true,
       timeout: 8000,
     });
