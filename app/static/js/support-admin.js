@@ -479,7 +479,7 @@
     socketClientLoading = true;
     const script = document.createElement('script');
     script.src = 'https://cdn.socket.io/4.8.1/socket.io.min.js';
-    script.integrity = 'sha384-mkQ3/7FUtcGyoppY6bz/PORYgOqOl7/aSUMn2ymDOJcapfS6PHqxhRTMh1RR0Q6+';
+    script.integrity = 'sha384-mkQ3/7FUtcGyoppY6bz/PORYoGqOl7/aSUMn2ymDOJcapfS6PHqxhRTMh1RR0Q6+';
     script.crossOrigin = 'anonymous';
     script.onload = () => {
       socketClientLoading = false;
