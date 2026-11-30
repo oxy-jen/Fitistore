@@ -8,6 +8,7 @@
       <h1>Support inbox</h1>
     </div>
     <div class="support-admin-top-actions">
+      <button class="support-admin-refresh" type="button" data-support-profile-open>Profile</button>
       <label class="support-agent-status">
         <span>Availability</span>
         <select data-support-agent-status aria-label="Set your support availability">
@@ -24,7 +25,7 @@
   </header>
   <p class="fity-support-error support-admin-notice" data-support-admin-notice role="status" hidden></p>
 
-  <div class="support-admin-layout" data-support-admin data-support-admin-name="{{ current_user.username }}">
+  <div class="support-admin-layout" data-support-admin data-support-admin-id="{{ current_user.id }}" data-support-admin-role="{{ current_user.role }}">
     <nav class="support-admin-rail" aria-label="Support desk">
       <div class="support-admin-rail-brand" aria-label="FityStores support">
         <img src="{{ url_for('static', filename='images/mainLogo-160.png') }}" alt="">
@@ -37,6 +38,12 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
         <span>Admin</span>
       </a>
+      {% if current_user.role == 'owner' or (current_user.role == 'admin' and current_user.can_manage_support_agents) %}
+      <a class="support-admin-rail-link" href="{{ url_for('support_team.team_dashboard') }}" title="Support team" aria-label="Support team">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 20a6 6 0 0 1 12 0M15 15a5 5 0 0 1 6 5"/></svg>
+        <span>Team</span>
+      </a>
+      {% endif %}
       <button class="support-admin-rail-link" type="button" data-support-admin-focus-availability title="Set availability" aria-label="Set availability">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
         <span>Status</span>
@@ -102,6 +109,11 @@
             <div class="support-admin-more-menu" id="support-admin-more-menu" data-support-admin-more-menu hidden>
               <button type="button" data-support-admin-copy-link>Copy conversation link</button>
               <button type="button" data-support-admin-download>Download transcript</button>
+              <label class="support-admin-transfer-control" data-support-admin-transfer-control hidden>
+                <span>Transfer to agent</span>
+                <select data-support-admin-transfer-agent aria-label="Select an agent to transfer this conversation to"></select>
+                <button type="button" data-support-admin-transfer>Transfer conversation</button>
+              </label>
               <button type="button" data-support-admin-close hidden>Close conversation</button>
             </div>
           </div>
@@ -111,6 +123,15 @@
           <button class="btn primary" type="button" data-support-admin-claim>Claim chat</button>
         </div>
         <div class="support-admin-messages" data-support-admin-messages aria-live="polite" aria-relevant="additions"></div>
+        <section class="support-admin-internal-notes" data-support-admin-notes aria-label="Private agent notes">
+          <h3>Private notes <span>Only visible to the support team</span></h3>
+          <div class="support-admin-internal-note-list" data-support-admin-note-list aria-live="polite"></div>
+          <form data-support-admin-note-form>
+            <label class="visually-hidden" for="support-admin-note">Add a private note</label>
+            <textarea id="support-admin-note" maxlength="2000" rows="2" placeholder="Add a note for the support team…"></textarea>
+            <button type="submit">Add note</button>
+          </form>
+        </section>
         <p class="support-admin-typing" data-support-admin-typing hidden><span class="fity-support-dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer is typing…</p>
         <form class="support-admin-compose" data-support-admin-compose hidden>
           <div class="support-admin-compose-tools">
@@ -158,4 +179,39 @@
     </aside>
   </div>
 </div>
+<dialog class="support-admin-profile-dialog" data-support-profile-dialog aria-labelledby="support-profile-title">
+  <form class="support-admin-profile-form" data-support-profile-form>
+    <button class="support-admin-profile-close" type="button" data-support-profile-close aria-label="Close profile">×</button>
+    <p class="eyebrow">YOUR ACCOUNT</p>
+    <h2 id="support-profile-title">Support profile</h2>
+    <p data-support-profile-email></p>
+    <label>Display name<input name="display_name" maxlength="100" data-support-profile-name required {% if current_user.role == 'support_agent' %}readonly{% endif %}></label>
+    <label>Biography<textarea name="biography" maxlength="500" rows="3" data-support-profile-bio></textarea></label>
+    {% if current_user.role == 'support_agent' %}
+    <label>Requested display name<input maxlength="100" data-support-name-request-value></label>
+    <button class="support-admin-profile-secondary" type="button" data-support-name-request>Request a display-name change</button>
+    {% endif %}
+    <label>Profile image<input type="file" accept="image/jpeg,image/png,image/webp" data-support-profile-image></label>
+    <button class="support-admin-profile-secondary" type="button" data-support-profile-image-upload>Upload image</button>
+    <hr>
+    <h3>Change password</h3>
+    <label>Current password<input type="password" autocomplete="current-password" data-support-current-password></label>
+    <label>New password<input type="password" minlength="12" autocomplete="new-password" data-support-new-password></label>
+    <label>Confirm new password<input type="password" minlength="12" autocomplete="new-password" data-support-password-confirmation></label>
+    <button class="support-admin-profile-secondary" type="button" data-support-password-change>Update password</button>
+    <button class="btn primary" type="submit">Save profile</button>
+  </form>
+</dialog>
+<style>
+  .support-admin-profile-dialog { width: min(460px, calc(100% - 24px)); max-height: 90dvh; padding: 0; border: 0; border-radius: 16px; box-shadow: 0 24px 70px rgba(20, 27, 40, .25); }
+  .support-admin-profile-dialog::backdrop { background: rgba(15, 20, 31, .48); }
+  .support-admin-profile-form { position: relative; display: grid; gap: 12px; overflow-y: auto; padding: 24px; }
+  .support-admin-profile-form h2, .support-admin-profile-form h3 { margin: 0; }
+  .support-admin-profile-form > p:not(.eyebrow) { margin: 0; color: #70798b; font-size: 13px; }
+  .support-admin-profile-form label { display: grid; gap: 6px; color: #344054; font-size: 13px; font-weight: 650; }
+  .support-admin-profile-form input, .support-admin-profile-form textarea { width: 100%; padding: 10px; border: 1px solid #d6dae2; border-radius: 9px; font: inherit; }
+  .support-admin-profile-form hr { width: 100%; border: 0; border-top: 1px solid #e8ebf0; }
+  .support-admin-profile-close { position: absolute; top: 10px; right: 12px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #f3f4f6; font-size: 23px; cursor: pointer; }
+  .support-admin-profile-secondary { min-height: 38px; padding: 8px 11px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; font: inherit; cursor: pointer; }
+</style>
 {% endblock %}

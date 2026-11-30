@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block content %}
+<main class="support-invitation-page">
+  <section class="support-invitation-card">
+    <p class="eyebrow">FITYSTORES SUPPORT</p>
+    {% if invitation %}
+    <h1>Join the support team</h1>
+    <p>Hello {{ invitation.admin_user.display_name }}. Set a password to activate your support-agent account.</p>
+    {% else %}
+    <h1>Invitation unavailable</h1>
+    <p>{{ error }}</p>
+    <a class="btn primary" href="{{ url_for('admin.login') }}">Go to sign in</a>
+    {% endif %}
+    {% if invitation %}
+    <form method="post" class="support-invitation-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>
+        <span>Email address</span>
+        <input type="email" value="{{ invitation.admin_user.email }}" readonly>
+      </label>
+      <label>
+        <span>Password</span>
+        <input type="password" name="password" minlength="12" autocomplete="new-password" required>
+      </label>
+      <label>
+        <span>Confirm password</span>
+        <input type="password" name="password_confirmation" minlength="12" autocomplete="new-password" required>
+      </label>
+      {% if error %}<p class="support-invitation-error" role="alert">{{ error }}</p>{% endif %}
+      <button class="btn primary" type="submit">Activate support account</button>
+    </form>
+    {% endif %}
+  </section>
+</main>
+<style>
+  .support-invitation-page { min-height: 65vh; display: grid; place-items: center; padding: 32px 16px; }
+  .support-invitation-card { width: min(100%, 460px); padding: 28px; border: 1px solid #e8eaf0; border-radius: 20px; background: #fff; box-shadow: 0 18px 55px rgba(30, 42, 68, .1); }
+  .support-invitation-card h1 { margin: 0 0 10px; }
+  .support-invitation-card > p:not(.eyebrow) { color: #647084; line-height: 1.6; }
+  .support-invitation-form { display: grid; gap: 16px; margin-top: 24px; }
+  .support-invitation-form label { display: grid; gap: 7px; color: #344054; font-weight: 650; }
+  .support-invitation-form input { width: 100%; padding: 12px; border: 1px solid #d6dae2; border-radius: 10px; }
+  .support-invitation-form button { min-height: 46px; }
+  .support-invitation-error { margin: 0; color: #b42332; }
+</style>
+{% endblock %}

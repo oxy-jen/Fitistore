@@ -160,6 +160,7 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
     from .admin.design_studio import design_public_bp, design_studio_bp
     from .customer.routes import customer_bp
     from .support.routes import support_admin_bp, support_bp
+    from .support.agent_management import support_agents_public_bp, support_team_bp
     from .support import socket_events as _support_socket_events
     app.register_blueprint(customer_bp)
     app.register_blueprint(public_bp)
@@ -168,6 +169,8 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
     app.register_blueprint(design_public_bp)
     app.register_blueprint(support_bp)
     app.register_blueprint(support_admin_bp)
+    app.register_blueprint(support_agents_public_bp)
+    app.register_blueprint(support_team_bp)
 
     register_cli(app)
     register_errors(app)
@@ -635,6 +638,164 @@ def register_cli(app: Flask):
                 "the schema transaction was rolled back where supported."
             ) from None
         click.echo("Support chat schema is ready. Existing customer and order records were not changed.")
+
+    @app.cli.command("migrate-support-platform-schema")
+    @click.option("--confirmation", default="", help="Type APPLY SUPPORT PLATFORM MIGRATION.")
+    @click.option("--backup-confirmation", default="", help="Type I HAVE A VERIFIED RESTORABLE BACKUP.")
+    def migrate_support_platform_schema(confirmation, backup_confirmation):
+        """Add support roles, agent lifecycle, notes, ratings, and audit tables."""
+        from sqlalchemy import inspect, text
+        from sqlalchemy.exc import SQLAlchemyError
+        from .models import (
+            AdminUser,
+            SupportAgentInvitation,
+            SupportAgentNameChangeRequest,
+            SupportAuditEvent,
+            SupportConversation,
+            SupportInternalNote,
+        )
+
+        if (confirmation != "APPLY SUPPORT PLATFORM MIGRATION"
+                or backup_confirmation != "I HAVE A VERIFIED RESTORABLE BACKUP"):
+            raise click.ClickException(
+                "Exact migration and verified-backup confirmations are required; no schema changes were made."
+            )
+        dialect = database_dialect_name()
+        if dialect not in {"sqlite", "postgresql", "postgres"}:
+            raise click.ClickException(
+                f"Unsupported database dialect for support platform migration: {dialect}."
+            )
+        if os.environ.get("RENDER", "").lower() == "true" and dialect not in {"postgresql", "postgres"}:
+            raise click.ClickException(
+                "Render support platform migration requires the configured PostgreSQL DATABASE_URL; "
+                "no schema changes were made."
+            )
+
+        required_tables = {"admin_user", "support_conversation"}
+        new_models = (
+            SupportAgentInvitation,
+            SupportAgentNameChangeRequest,
+            SupportInternalNote,
+            SupportAuditEvent,
+        )
+        try:
+            with db.engine.begin() as connection:
+                inspector = inspect(connection)
+                existing_tables = set(inspector.get_table_names())
+                missing = required_tables - existing_tables
+                if missing:
+                    raise click.ClickException(
+                        "Required table(s) are missing: " + ", ".join(sorted(missing))
+                    )
+                owner_exists = connection.execute(
+                    text("SELECT 1 FROM admin_user WHERE username = 'owner' LIMIT 1")
+                ).first()
+                if not owner_exists:
+                    raise click.ClickException(
+                        "The confirmed Super Admin account 'owner' was not found; no schema changes were made."
+                    )
+
+                if dialect in {"postgresql", "postgres"}:
+                    locked = connection.execute(
+                        text("SELECT pg_try_advisory_xact_lock(724930121)")
+                    ).scalar_one()
+                    if not locked:
+                        raise click.ClickException(
+                            "Another support platform migration is running; no schema changes were made."
+                        )
+                    migration_path = (
+                        Path(__file__).resolve().parent.parent
+                        / "migrations"
+                        / "20261130_support_platform_postgresql.sql"
+                    )
+                    for statement in (
+                        item.strip()
+                        for item in migration_path.read_text(encoding="utf-8").split(";")
+                        if item.strip()
+                    ):
+                        connection.execute(text(statement))
+                    connection.execute(
+                        text("UPDATE admin_user SET role = 'owner' WHERE username = 'owner'")
+                    )
+                    check_names = {
+                        item["name"]
+                        for item in inspect(connection).get_check_constraints("admin_user")
+                    }
+                    if "ck_admin_user_support_role" not in check_names:
+                        connection.execute(text(
+                            "ALTER TABLE admin_user ADD CONSTRAINT ck_admin_user_support_role "
+                            "CHECK (role IN ('owner', 'admin', 'support_agent'))"
+                        ))
+                else:
+                    column_migrations = {
+                        "admin_user": {
+                            "email": "VARCHAR(254)",
+                            "role": "VARCHAR(20) NOT NULL DEFAULT 'admin' "
+                                    "CHECK (role IN ('owner', 'admin', 'support_agent'))",
+                            "active": "BOOLEAN NOT NULL DEFAULT 1",
+                            "can_manage_support_agents": "BOOLEAN NOT NULL DEFAULT 0",
+                            "display_name": "VARCHAR(100) NOT NULL DEFAULT ''",
+                            "biography": "VARCHAR(500) NOT NULL DEFAULT ''",
+                            "profile_image_url": "VARCHAR(500) NOT NULL DEFAULT ''",
+                            "email_verified_at": "DATETIME",
+                        },
+                        "support_conversation": {
+                            "customer_rating": "INTEGER",
+                            "customer_rating_comment": "VARCHAR(1000) NOT NULL DEFAULT ''",
+                            "customer_rated_at": "DATETIME",
+                        },
+                    }
+                    for table_name, columns in column_migrations.items():
+                        existing_columns = {
+                            column["name"]
+                            for column in inspect(connection).get_columns(table_name)
+                        }
+                        for column_name, declaration in columns.items():
+                            if column_name not in existing_columns:
+                                connection.execute(text(
+                                    f"ALTER TABLE {table_name} ADD COLUMN "
+                                    f"{column_name} {declaration}"
+                                ))
+                    connection.execute(text(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS uq_admin_user_email "
+                        "ON admin_user (email)"
+                    ))
+                    connection.execute(
+                        text("UPDATE admin_user SET role = 'owner' WHERE username = 'owner'")
+                    )
+                    for model in new_models:
+                        model.__table__.create(bind=connection, checkfirst=True)
+
+                inspector = inspect(connection)
+                actual_tables = set(inspector.get_table_names())
+                incomplete = [model.__tablename__ for model in new_models
+                              if model.__tablename__ not in actual_tables]
+                user_columns = {
+                    column["name"] for column in inspector.get_columns("admin_user")
+                }
+                conversation_columns = {
+                    column["name"]
+                    for column in inspector.get_columns("support_conversation")
+                }
+                if "role" not in user_columns or "email" not in user_columns:
+                    incomplete.append("admin_user (missing role/email)")
+                if "customer_rating" not in conversation_columns:
+                    incomplete.append("support_conversation (missing customer_rating)")
+                if incomplete:
+                    raise click.ClickException(
+                        "Support platform schema is incomplete: " + "; ".join(incomplete)
+                    )
+        except click.ClickException:
+            raise
+        except (SQLAlchemyError, OSError) as exc:
+            app.logger.exception("Support platform schema migration failed.")
+            raise click.ClickException(
+                f"Support platform migration failed ({type(exc).__name__}); "
+                "the schema transaction was rolled back where supported."
+            ) from None
+        click.echo(
+            "Support platform schema is ready. Existing customer, order, and conversation data were preserved."
+        )
 
 
     @app.cli.command("run-marketing-automation")

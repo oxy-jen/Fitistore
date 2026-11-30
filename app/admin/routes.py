@@ -1094,6 +1094,13 @@ def require_admin_identity():
     ):
         from flask import abort
         abort(403)
+    if (
+        request.endpoint not in {"admin.login", "admin.logout"}
+        and isinstance(current_user._get_current_object(), AdminUser)
+        and current_user.role == "support_agent"
+    ):
+        from flask import abort
+        abort(403)
 
 IMAGE_SIGNATURES = {
     "jpg": (b"\xff\xd8\xff",),
@@ -1575,16 +1582,36 @@ def login():
     ):
         next_url = ""
     if isinstance(current_user._get_current_object(), AdminUser):
-        return redirect(next_url or url_for("admin.dashboard"))
+        destination = (
+            url_for("support_admin.dashboard")
+            if current_user.role == "support_agent"
+            else next_url or url_for("admin.dashboard")
+        )
+        return redirect(destination)
     if request.method == "POST":
-        user = AdminUser.query.filter_by(username=request.form.get("username", "").strip()).first()
+        login_identifier = request.form.get("username", "").strip()
+        user = AdminUser.query.filter(
+            or_(
+                AdminUser.username == login_identifier,
+                func.lower(AdminUser.email) == login_identifier.lower(),
+            )
+        ).first()
         if user and user.failed_logins >= 8:
             flash("Too many failed login attempts. Reset the password from the server.", "error")
-        elif user and check_password_hash(user.password_hash, request.form.get("password", "")):
+        elif (
+            user
+            and user.active
+            and check_password_hash(user.password_hash, request.form.get("password", ""))
+        ):
             user.failed_logins = 0
             db.session.commit()
             login_user(user)
-            return redirect(next_url or url_for("admin.dashboard"))
+            destination = (
+                url_for("support_admin.dashboard")
+                if user.role == "support_agent"
+                else next_url or url_for("admin.dashboard")
+            )
+            return redirect(destination)
         else:
             if user:
                 user.failed_logins += 1

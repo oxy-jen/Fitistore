@@ -1,0 +1,694 @@
+from __future__ import annotations
+
+import hashlib
+import logging
+from datetime import datetime, timedelta
+from secrets import token_urlsafe
+
+from email_validator import EmailNotValidError, validate_email
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user, login_required, login_user, logout_user
+from sqlalchemy import func
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import selectinload
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from app.extensions import db, socketio
+from app.models import (
+    AdminUser,
+    SupportAgentInvitation,
+    SupportAgentNameChangeRequest,
+    SupportAgentPresence,
+    SupportAuditEvent,
+    SupportConversation,
+)
+from app.services.customer_mail import queue_email
+from app.services.product_images import ImageStorageError, upload_image_bytes
+from app.services.support_chat import current_admin, presence_is_fresh
+
+logger = logging.getLogger(__name__)
+support_team_bp = Blueprint("support_team", __name__, url_prefix="/admin/support")
+support_agents_public_bp = Blueprint("support_agents", __name__, url_prefix="/support")
+INVITATION_LIFETIME = timedelta(hours=48)
+PROFILE_IMAGE_LIMIT = 2 * 1024 * 1024
+
+
+def _require_support_user() -> AdminUser:
+    admin = current_admin()
+    if not admin or admin.role not in {"owner", "admin", "support_agent"}:
+        abort(403)
+    return admin
+
+
+def _require_support_manager() -> AdminUser:
+    admin = _require_support_user()
+    if admin.role != "owner" and not (
+        admin.role == "admin" and admin.can_manage_support_agents
+    ):
+        abort(403)
+    return admin
+
+
+def _require_owner() -> AdminUser:
+    admin = _require_support_user()
+    if admin.role != "owner":
+        abort(403)
+    return admin
+
+
+def _normalized_name(value: object, *, limit: int = 100) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def _audit(
+    event_type: str,
+    *,
+    actor: AdminUser,
+    target: AdminUser | None = None,
+    details: str = "",
+) -> None:
+    db.session.add(
+        SupportAuditEvent(
+            actor_admin_id=actor.id,
+            target_admin_id=target.id if target else None,
+            event_type=event_type,
+            details=details[:1000],
+        )
+    )
+
+
+def _agent_status_payload(admin: AdminUser, active_counts: dict, resolved_counts: dict, ratings: dict) -> dict:
+    presence = db.session.get(SupportAgentPresence, admin.id)
+    online = bool(
+        presence
+        and presence.status == "available"
+        and presence_is_fresh(presence.heartbeat_at)
+    )
+    return {
+        "id": admin.id,
+        "username": admin.username,
+        "email": admin.email,
+        "display_name": admin.display_name or admin.username,
+        "biography": admin.biography,
+        "profile_image_url": admin.profile_image_url,
+        "active": admin.active,
+        "activated": admin.email_verified_at is not None,
+        "status": (
+            presence.status
+            if presence and (presence.status != "available" or online)
+            else "away"
+        ),
+        "online": online,
+        "active_conversations": active_counts.get(admin.id, 0),
+        "resolved_conversations": resolved_counts.get(admin.id, 0),
+        "average_rating": ratings.get(admin.id),
+    }
+
+
+def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
+    token = token_urlsafe(32)
+    invitation = SupportAgentInvitation(
+        admin_user_id=admin_user.id,
+        invited_by_admin_id=inviter.id,
+        token_hash=hashlib.sha256(token.encode("utf-8")).hexdigest(),
+        expires_at=datetime.utcnow() + INVITATION_LIFETIME,
+    )
+    db.session.add(invitation)
+    db.session.flush()
+    invitation_url = (
+        (current_app.config.get("PUBLIC_BASE_URL") or "https://fitystore.top").rstrip("/")
+        + url_for("support_agents.accept_invitation", token=token)
+    )
+    from html import escape
+
+    safe_name = escape(admin_user.display_name or admin_user.username)
+    safe_url = escape(invitation_url, quote=True)
+    email = queue_email(
+        admin_user.email,
+        "You’re invited to join FityStores Support",
+        "support_agent_invitation",
+        f"support_agent_invitation:{invitation.id}",
+        html_body=(
+            f"<p>Hello {safe_name},</p>"
+            "<p>You have been invited to join the FityStores customer-support team.</p>"
+            f'<p><a href="{safe_url}">Accept your invitation and set your password</a></p>'
+            "<p>This single-use link expires in 48 hours.</p>"
+        ),
+        text_body=(
+            f"Hello {admin_user.display_name or admin_user.username},\n\n"
+            "You have been invited to join the FityStores customer-support team.\n"
+            f"Accept your invitation and set your password: {invitation_url}\n\n"
+            "This single-use link expires in 48 hours."
+        ),
+        commit=False,
+    )
+    return invitation, email
+
+
+def _dispatch_invitation(app, email_id: int) -> None:
+    from app.support.routes import _dispatch_support_notice
+
+    _dispatch_support_notice(app, email_id)
+
+
+@support_team_bp.get("/team")
+@login_required
+def team_dashboard():
+    _require_support_manager()
+    return render_template("admin/support_team.html", title="Support team")
+
+
+@support_team_bp.get("/api/agents")
+@login_required
+def list_agents():
+    _require_support_manager()
+    agents = AdminUser.query.filter_by(role="support_agent").order_by(
+        AdminUser.display_name.asc(),
+        AdminUser.username.asc(),
+    ).all()
+    active_rows = db.session.query(
+        SupportConversation.assigned_admin_id,
+        func.count(SupportConversation.id),
+    ).filter(
+        SupportConversation.status == "assigned",
+        SupportConversation.assigned_admin_id.is_not(None),
+    ).group_by(SupportConversation.assigned_admin_id).all()
+    resolved_rows = db.session.query(
+        SupportConversation.assigned_admin_id,
+        func.count(SupportConversation.id),
+    ).filter(
+        SupportConversation.status == "closed",
+        SupportConversation.assigned_admin_id.is_not(None),
+    ).group_by(SupportConversation.assigned_admin_id).all()
+    rating_rows = db.session.query(
+        SupportConversation.assigned_admin_id,
+        func.avg(SupportConversation.customer_rating),
+    ).filter(
+        SupportConversation.customer_rating.is_not(None),
+        SupportConversation.assigned_admin_id.is_not(None),
+    ).group_by(SupportConversation.assigned_admin_id).all()
+    active_counts = dict(active_rows)
+    resolved_counts = dict(resolved_rows)
+    ratings = {
+        admin_id: round(float(value), 2)
+        for admin_id, value in rating_rows
+        if value is not None
+    }
+    now = datetime.utcnow()
+    invitations = SupportAgentInvitation.query.options(
+        selectinload(SupportAgentInvitation.admin_user)
+    ).filter(
+        SupportAgentInvitation.accepted_at.is_(None),
+        SupportAgentInvitation.revoked_at.is_(None),
+        SupportAgentInvitation.expires_at > now,
+    ).order_by(SupportAgentInvitation.created_at.desc()).all()
+    pending_changes = SupportAgentNameChangeRequest.query.options(
+        selectinload(SupportAgentNameChangeRequest.admin_user)
+    ).filter_by(status="pending").order_by(
+        SupportAgentNameChangeRequest.created_at.asc()
+    ).all()
+    return jsonify(
+        {
+            "agents": [
+                _agent_status_payload(agent, active_counts, resolved_counts, ratings)
+                for agent in agents
+            ],
+            "invitations": [
+                {
+                    "id": invitation.id,
+                    "email": invitation.admin_user.email,
+                    "display_name": invitation.admin_user.display_name,
+                    "expires_at": invitation.expires_at.isoformat() + "Z",
+                }
+                for invitation in invitations
+            ],
+            "name_change_requests": [
+                {
+                    "id": change.id,
+                    "agent_id": change.admin_user_id,
+                    "agent_name": change.admin_user.display_name,
+                    "current_name": change.current_name,
+                    "requested_name": change.requested_name,
+                    "created_at": change.created_at.isoformat() + "Z",
+                }
+                for change in pending_changes
+            ],
+            "administrators": [
+                {
+                    "id": admin.id,
+                    "name": admin.display_name or admin.username,
+                    "username": admin.username,
+                    "can_manage_support_agents": admin.can_manage_support_agents,
+                }
+                for admin in (
+                    AdminUser.query.filter_by(role="admin")
+                    .order_by(AdminUser.username.asc())
+                    .all()
+                    if current_user.role == "owner"
+                    else []
+                )
+            ],
+        }
+    )
+
+
+@support_team_bp.post("/api/agents/invitations")
+@login_required
+def invite_agent():
+    inviter = _require_support_manager()
+    payload = request.get_json(silent=True) or {}
+    name = _normalized_name(payload.get("name"))
+    raw_email = str(payload.get("email") or "").strip()
+    if not name or not raw_email:
+        return jsonify({"error": "Enter the agent’s full name and email address."}), 400
+    try:
+        email = validate_email(raw_email, check_deliverability=False).normalized.lower()
+    except EmailNotValidError:
+        return jsonify({"error": "Enter a valid email address."}), 400
+    if AdminUser.query.filter(func.lower(AdminUser.email) == email).first():
+        return jsonify({"error": "An account already uses this email address."}), 409
+
+    invite_username = "agent-" + token_urlsafe(8).replace("-", "").replace("_", "")[:10]
+    while AdminUser.query.filter_by(username=invite_username).first():
+        invite_username = "agent-" + token_urlsafe(8).replace("-", "").replace("_", "")[:10]
+    admin_user = AdminUser(
+        username=invite_username,
+        password_hash=generate_password_hash(token_urlsafe(32)),
+        email=email,
+        role="support_agent",
+        active=False,
+        display_name=name,
+    )
+    try:
+        db.session.add(admin_user)
+        db.session.flush()
+        invitation, queued_email = _new_invitation(admin_user, inviter)
+        _audit("agent_invited", actor=inviter, target=admin_user)
+        db.session.commit()
+    except (SQLAlchemyError, ValueError):
+        db.session.rollback()
+        logger.exception("support_agent_invitation_failed")
+        return jsonify({"error": "The agent invitation could not be queued. Please try again."}), 503
+
+    if queued_email.status == "queued":
+        try:
+            socketio.start_background_task(
+                _dispatch_invitation,
+                current_app._get_current_object(),
+                queued_email.id,
+            )
+        except Exception:
+            logger.exception("support_agent_invitation_dispatch_start_failed invitation_id=%s", invitation.id)
+    return jsonify(
+        {
+            "agent": {
+                "id": admin_user.id,
+                "email": admin_user.email,
+                "display_name": admin_user.display_name,
+                "active": admin_user.active,
+            },
+            "invitation": {
+                "id": invitation.id,
+                "status": queued_email.status,
+                "expires_at": invitation.expires_at.isoformat() + "Z",
+            },
+        }
+    ), 201
+
+
+@support_agents_public_bp.route("/agent-invitations/<token>", methods=["GET", "POST"])
+def accept_invitation(token: str):
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    invitation = SupportAgentInvitation.query.with_for_update().filter_by(
+        token_hash=token_hash
+    ).first_or_404()
+    now = datetime.utcnow()
+    if (
+        invitation.accepted_at
+        or invitation.revoked_at
+        or invitation.expires_at <= now
+        or invitation.admin_user.active
+        or invitation.admin_user.role != "support_agent"
+    ):
+        return render_template(
+            "admin/support_agent_invitation.html",
+            title="Support invitation",
+            invitation=None,
+            error="This invitation has expired or has already been used.",
+        ), 410
+
+    error = ""
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        confirmation = request.form.get("password_confirmation", "")
+        if len(password) < 12:
+            error = "Choose a password with at least 12 characters."
+        elif password != confirmation:
+            error = "The password confirmation does not match."
+        else:
+            agent = invitation.admin_user
+            agent.password_hash = generate_password_hash(password)
+            agent.active = True
+            agent.email_verified_at = now
+            invitation.accepted_at = now
+            _audit("agent_invitation_accepted", actor=agent, target=agent)
+            try:
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                logger.exception("support_agent_activation_failed invitation_id=%s", invitation.id)
+                error = "Your account could not be activated. Please try again."
+            else:
+                logout_user()
+                login_user(agent)
+                return redirect(url_for("support_admin.dashboard"))
+
+    return render_template(
+        "admin/support_agent_invitation.html",
+        title="Join FityStores Support",
+        invitation=invitation,
+        error=error,
+    )
+
+
+@support_team_bp.post("/api/agents/<int:agent_id>/resend-invitation")
+@login_required
+def resend_agent_invitation(agent_id: int):
+    inviter = _require_support_manager()
+    agent = AdminUser.query.filter_by(id=agent_id, role="support_agent").first_or_404()
+    if agent.active:
+        return jsonify({"error": "This agent has already activated their account."}), 409
+    if agent.email_verified_at:
+        return jsonify({"error": "This account was already activated. Reactivate it instead."}), 409
+    now = datetime.utcnow()
+    try:
+        for invitation in SupportAgentInvitation.query.filter_by(
+            admin_user_id=agent.id,
+            accepted_at=None,
+            revoked_at=None,
+        ).all():
+            invitation.revoked_at = now
+        invitation, queued_email = _new_invitation(agent, inviter)
+        _audit("agent_invitation_resent", actor=inviter, target=agent)
+        db.session.commit()
+    except (SQLAlchemyError, ValueError):
+        db.session.rollback()
+        logger.exception("support_agent_invitation_resend_failed agent_id=%s", agent.id)
+        return jsonify({"error": "The invitation could not be resent. Please try again."}), 503
+    if queued_email.status == "queued":
+        try:
+            socketio.start_background_task(
+                _dispatch_invitation,
+                current_app._get_current_object(),
+                queued_email.id,
+            )
+        except Exception:
+            logger.exception("support_agent_invitation_dispatch_start_failed invitation_id=%s", invitation.id)
+    return jsonify({"status": queued_email.status, "expires_at": invitation.expires_at.isoformat() + "Z"})
+
+
+@support_team_bp.post("/api/invitations/<int:invitation_id>/revoke")
+@login_required
+def revoke_agent_invitation(invitation_id: int):
+    actor = _require_support_manager()
+    invitation = SupportAgentInvitation.query.filter_by(
+        id=invitation_id,
+        accepted_at=None,
+        revoked_at=None,
+    ).first_or_404()
+    if invitation.admin_user.role != "support_agent":
+        abort(404)
+    invitation.revoked_at = datetime.utcnow()
+    _audit("agent_invitation_revoked", actor=actor, target=invitation.admin_user)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_invitation_revocation_failed invitation_id=%s", invitation_id)
+        return jsonify({"error": "The invitation could not be revoked."}), 503
+    return jsonify({"status": "revoked"})
+
+
+@support_team_bp.post("/api/agents/<int:agent_id>/active")
+@login_required
+def set_agent_active(agent_id: int):
+    actor = _require_support_manager()
+    agent = AdminUser.query.filter_by(id=agent_id, role="support_agent").first_or_404()
+    payload = request.get_json(silent=True) or {}
+    active = payload.get("active")
+    if not isinstance(active, bool):
+        return jsonify({"error": "Choose whether this agent account should be active."}), 400
+    if agent.active == active:
+        return jsonify({"agent": {"id": agent.id, "active": agent.active}})
+    try:
+        agent.active = active
+        released_conversations = []
+        if not active:
+            presence = db.session.get(SupportAgentPresence, agent.id)
+            if presence:
+                presence.status = "away"
+                presence.heartbeat_at = datetime.utcnow()
+            assigned = SupportConversation.query.filter_by(
+                assigned_admin_id=agent.id,
+                status="assigned",
+            ).all()
+            for conversation in assigned:
+                conversation.assigned_admin_id = None
+                conversation.status = "waiting"
+                conversation.updated_at = datetime.utcnow()
+            released_conversations = assigned
+        _audit(
+            "agent_activated" if active else "agent_deactivated",
+            actor=actor,
+            target=agent,
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_status_update_failed agent_id=%s", agent.id)
+        return jsonify({"error": "The agent status could not be updated."}), 503
+    for conversation in released_conversations:
+        socketio.emit(
+            "queue_update",
+            {"conversation_id": conversation.public_id, "status": "waiting"},
+            to="support-agents",
+            namespace="/support",
+        )
+    return jsonify({"agent": {"id": agent.id, "active": agent.active}})
+
+
+@support_team_bp.post("/api/agents/<int:agent_id>/name-change-requests/<int:request_id>")
+@login_required
+def review_agent_name_change(agent_id: int, request_id: int):
+    actor = _require_support_manager()
+    name_change = SupportAgentNameChangeRequest.query.filter_by(
+        id=request_id,
+        admin_user_id=agent_id,
+        status="pending",
+    ).first_or_404()
+    decision = str((request.get_json(silent=True) or {}).get("decision") or "").lower()
+    if decision not in {"approved", "rejected"}:
+        return jsonify({"error": "Choose approve or reject."}), 400
+    agent = name_change.admin_user
+    try:
+        name_change.status = decision
+        name_change.reviewed_by_admin_id = actor.id
+        name_change.reviewed_at = datetime.utcnow()
+        if decision == "approved":
+            agent.display_name = name_change.requested_name
+        _audit(
+            "agent_name_change_" + decision,
+            actor=actor,
+            target=agent,
+            details=name_change.requested_name,
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_name_change_review_failed request_id=%s", request_id)
+        return jsonify({"error": "The name-change request could not be reviewed."}), 503
+    return jsonify({"status": name_change.status, "display_name": agent.display_name})
+
+
+@support_team_bp.post("/api/admins/<int:admin_id>/support-management")
+@login_required
+def set_support_management_permission(admin_id: int):
+    actor = _require_owner()
+    admin = AdminUser.query.filter_by(id=admin_id, role="admin").first_or_404()
+    allowed = (request.get_json(silent=True) or {}).get("allowed")
+    if not isinstance(allowed, bool):
+        return jsonify({"error": "Choose whether this administrator can manage support agents."}), 400
+    admin.can_manage_support_agents = allowed
+    _audit(
+        "support_management_permission_changed",
+        actor=actor,
+        target=admin,
+        details=str(allowed).lower(),
+    )
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_management_permission_update_failed admin_id=%s", admin.id)
+        return jsonify({"error": "The administrator permission could not be updated."}), 503
+    return jsonify({"admin_id": admin.id, "allowed": admin.can_manage_support_agents})
+
+
+@support_team_bp.get("/api/agent/profile")
+@login_required
+def agent_profile():
+    admin = _require_support_user()
+    presence = db.session.get(SupportAgentPresence, admin.id)
+    return jsonify(
+        {
+            "id": admin.id,
+            "username": admin.username,
+            "email": admin.email,
+            "role": admin.role,
+            "display_name": admin.display_name or admin.username,
+            "biography": admin.biography,
+            "profile_image_url": admin.profile_image_url,
+            "can_manage_support_agents": admin.can_manage_support_agents,
+            "status": presence.status if presence else "away",
+        }
+    )
+
+
+@support_team_bp.patch("/api/agent/profile")
+@login_required
+def update_agent_profile():
+    admin = _require_support_user()
+    payload = request.get_json(silent=True) or {}
+    biography = " ".join(str(payload.get("biography") or "").split())[:500]
+    admin.biography = biography
+    if admin.role != "support_agent" and "display_name" in payload:
+        display_name = _normalized_name(payload.get("display_name"))
+        if not display_name:
+            return jsonify({"error": "Enter a display name."}), 400
+        admin.display_name = display_name
+    try:
+        _audit("agent_profile_updated", actor=admin, target=admin)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_profile_update_failed admin_id=%s", admin.id)
+        return jsonify({"error": "Your profile could not be updated."}), 503
+    return jsonify(
+        {
+            "display_name": admin.display_name or admin.username,
+            "biography": admin.biography,
+        }
+    )
+
+
+@support_team_bp.post("/api/agent/profile-image")
+@login_required
+def upload_agent_profile_image():
+    admin = _require_support_user()
+    uploaded = request.files.get("image")
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "Choose a profile image to upload."}), 400
+    image_data = uploaded.stream.read(PROFILE_IMAGE_LIMIT + 1)
+    if not image_data or len(image_data) > PROFILE_IMAGE_LIMIT:
+        return jsonify({"error": "Profile images must be smaller than 2 MB."}), 413
+    try:
+        from PIL import Image
+        from io import BytesIO
+
+        with Image.open(BytesIO(image_data)) as image:
+            if image.format not in {"JPEG", "PNG", "WEBP"}:
+                return jsonify({"error": "Upload a JPEG, PNG, or WEBP profile image."}), 400
+            image.verify()
+        result = upload_image_bytes(
+            image_data,
+            f"fity/support-agents/agent-{admin.id}",
+            overwrite=True,
+        )
+    except (OSError, ValueError):
+        return jsonify({"error": "The selected file is not a valid supported image."}), 400
+    except ImageStorageError:
+        logger.exception("support_agent_profile_image_upload_failed admin_id=%s", admin.id)
+        return jsonify({"error": "Profile image storage is unavailable. Please try again."}), 503
+    admin.profile_image_url = str(result.get("secure_url") or "")
+    if not admin.profile_image_url:
+        return jsonify({"error": "The profile image could not be stored."}), 503
+    try:
+        _audit("agent_profile_image_updated", actor=admin, target=admin)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_profile_image_save_failed admin_id=%s", admin.id)
+        return jsonify({"error": "Your profile image could not be saved."}), 503
+    return jsonify({"profile_image_url": admin.profile_image_url})
+
+
+@support_team_bp.post("/api/agent/name-change-requests")
+@login_required
+def request_agent_name_change():
+    actor = _require_support_user()
+    if actor.role != "support_agent":
+        return jsonify({"error": "Only support agents need name-change approval."}), 409
+    admin = AdminUser.query.with_for_update().filter_by(
+        id=actor.id,
+        active=True,
+        role="support_agent",
+    ).first_or_404()
+    requested_name = _normalized_name(
+        (request.get_json(silent=True) or {}).get("requested_name")
+    )
+    if not requested_name:
+        return jsonify({"error": "Enter the name you would like to request."}), 400
+    current_name = admin.display_name or admin.username
+    if requested_name == current_name:
+        return jsonify({"error": "The requested name is already assigned to your profile."}), 409
+    pending = SupportAgentNameChangeRequest.query.filter_by(
+        admin_user_id=admin.id,
+        status="pending",
+    ).first()
+    if pending:
+        return jsonify({"error": "You already have a pending name-change request."}), 409
+    name_change = SupportAgentNameChangeRequest(
+        admin_user_id=admin.id,
+        current_name=current_name,
+        requested_name=requested_name,
+    )
+    try:
+        db.session.add(name_change)
+        db.session.flush()
+        _audit(
+            "agent_name_change_requested",
+            actor=admin,
+            target=admin,
+            details=requested_name,
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_name_change_request_failed admin_id=%s", admin.id)
+        return jsonify({"error": "Your name-change request could not be saved."}), 503
+    return jsonify({"request_id": name_change.id, "status": name_change.status}), 201
+
+
+@support_team_bp.post("/api/agent/password")
+@login_required
+def change_agent_password():
+    admin = _require_support_user()
+    payload = request.get_json(silent=True) or {}
+    current_password = str(payload.get("current_password") or "")
+    new_password = str(payload.get("new_password") or "")
+    confirmation = str(payload.get("password_confirmation") or "")
+    if not check_password_hash(admin.password_hash, current_password):
+        return jsonify({"error": "The current password is incorrect."}), 403
+    if len(new_password) < 12:
+        return jsonify({"error": "Choose a password with at least 12 characters."}), 400
+    if new_password != confirmation:
+        return jsonify({"error": "The password confirmation does not match."}), 400
+    admin.password_hash = generate_password_hash(new_password)
+    try:
+        _audit("agent_password_changed", actor=admin, target=admin)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_password_change_failed admin_id=%s", admin.id)
+        return jsonify({"error": "Your password could not be changed."}), 503
+    return jsonify({"status": "updated"})

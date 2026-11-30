@@ -14,13 +14,14 @@ TRANSACTIONAL_EMAIL_KINDS = frozenset({
     "order_status", "order_processing", "ready_for_collection", "order_dispatched",
     "order_cancellation", "order_completed", "refund_confirmation",
     "restock_notification", "review_request", "marketing_confirm", "support_request",
+    "support_agent_invitation",
     # Email Studio only emits these for unchanged, code-defined order notices.
     "studio_order_confirmation", "studio_thank_you", "studio_order_status",
 })
 
 ACCOUNT_SECURITY_EMAIL_KINDS = frozenset({
     "verify_email", "verify_code", "login_code", "reset_password",
-    "welcome", "account_security", "unsubscribe_confirmation",
+    "welcome", "account_security", "unsubscribe_confirmation", "support_agent_invitation",
 })
 
 ORDER_LIFECYCLE_EMAIL_KINDS = frozenset({

@@ -14,7 +14,23 @@ class AdminUser(UserMixin, TimestampMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
+    email = db.Column(db.String(254), unique=True, nullable=True, index=True)
+    role = db.Column(db.String(20), nullable=False, default="admin", server_default="admin")
+    active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    can_manage_support_agents = db.Column(
+        db.Boolean, nullable=False, default=False, server_default=db.false()
+    )
+    display_name = db.Column(db.String(100), nullable=False, default="", server_default="")
+    biography = db.Column(db.String(500), nullable=False, default="", server_default="")
+    profile_image_url = db.Column(db.String(500), nullable=False, default="", server_default="")
+    email_verified_at = db.Column(db.DateTime)
     failed_logins = db.Column(db.Integer, default=0, nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('owner', 'admin', 'support_agent')",
+            name="ck_admin_user_support_role",
+        ),
+    )
 
     @property
     def is_admin(self):
@@ -27,7 +43,8 @@ def load_user(user_id):
         if str(user_id).startswith("customer:"):
             account = CustomerAccount.query.get(int(str(user_id).split(":", 1)[1]))
             return account if account and account.active else None
-        return AdminUser.query.get(int(user_id))
+        admin = AdminUser.query.get(int(user_id))
+        return admin if admin and admin.active else None
     except (ValueError, TypeError):
         return None
 
@@ -895,6 +912,9 @@ class SupportConversation(TimestampMixin, db.Model):
     customer_last_name = db.Column(db.String(80), nullable=False, default="")
     escalation_requested_at = db.Column(db.DateTime, nullable=True)
     last_message_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    customer_rating = db.Column(db.Integer)
+    customer_rating_comment = db.Column(db.String(1000), nullable=False, default="")
+    customer_rated_at = db.Column(db.DateTime)
     account = db.relationship("CustomerAccount")
     assigned_admin = db.relationship("AdminUser")
     messages = db.relationship(
@@ -919,6 +939,10 @@ class SupportConversation(TimestampMixin, db.Model):
         CheckConstraint(
             "notification_status IN ('not_configured', 'queued', 'failed')",
             name="ck_support_conversation_notification_status",
+        ),
+        CheckConstraint(
+            "customer_rating IS NULL OR customer_rating BETWEEN 1 AND 5",
+            name="ck_support_conversation_customer_rating",
         ),
         Index("ix_support_conversation_queue", "status", "created_at"),
         Index("ix_support_conversation_account_status", "account_id", "status"),
@@ -1022,6 +1046,103 @@ class SupportAgentPresence(db.Model):
         ),
         Index("ix_support_agent_presence_heartbeat", "heartbeat_at"),
     )
+
+
+class SupportAgentInvitation(TimestampMixin, db.Model):
+    __tablename__ = "support_agent_invitation"
+    id = db.Column(db.Integer, primary_key=True)
+    admin_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("admin_user.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    invited_by_admin_id = db.Column(
+        db.Integer,
+        db.ForeignKey("admin_user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    accepted_at = db.Column(db.DateTime)
+    revoked_at = db.Column(db.DateTime)
+    admin_user = db.relationship("AdminUser", foreign_keys=[admin_user_id])
+    invited_by_admin = db.relationship("AdminUser", foreign_keys=[invited_by_admin_id])
+
+
+class SupportAgentNameChangeRequest(TimestampMixin, db.Model):
+    __tablename__ = "support_agent_name_change_request"
+    id = db.Column(db.Integer, primary_key=True)
+    admin_user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("admin_user.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    current_name = db.Column(db.String(100), nullable=False)
+    requested_name = db.Column(db.String(100), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="pending")
+    reviewed_by_admin_id = db.Column(
+        db.Integer,
+        db.ForeignKey("admin_user.id", ondelete="SET NULL"),
+    )
+    reviewed_at = db.Column(db.DateTime)
+    admin_user = db.relationship("AdminUser", foreign_keys=[admin_user_id])
+    reviewed_by_admin = db.relationship("AdminUser", foreign_keys=[reviewed_by_admin_id])
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected')",
+            name="ck_support_agent_name_change_status",
+        ),
+    )
+
+
+class SupportInternalNote(db.Model):
+    __tablename__ = "support_internal_note"
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_conversation.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    author_admin_id = db.Column(
+        db.Integer,
+        db.ForeignKey("admin_user.id", ondelete="SET NULL"),
+    )
+    author_name = db.Column(db.String(100), nullable=False)
+    body = db.Column(db.String(2000), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    conversation = db.relationship("SupportConversation")
+    author_admin = db.relationship("AdminUser")
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(body)) BETWEEN 1 AND 2000",
+            name="ck_support_internal_note_body_length",
+        ),
+    )
+
+
+class SupportAuditEvent(db.Model):
+    __tablename__ = "support_audit_event"
+    id = db.Column(db.Integer, primary_key=True)
+    actor_admin_id = db.Column(
+        db.Integer,
+        db.ForeignKey("admin_user.id", ondelete="SET NULL"),
+    )
+    target_admin_id = db.Column(
+        db.Integer,
+        db.ForeignKey("admin_user.id", ondelete="SET NULL"),
+    )
+    conversation_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_conversation.id", ondelete="SET NULL"),
+    )
+    event_type = db.Column(db.String(40), nullable=False)
+    details = db.Column(db.String(1000), nullable=False, default="")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    actor_admin = db.relationship("AdminUser", foreign_keys=[actor_admin_id])
+    target_admin = db.relationship("AdminUser", foreign_keys=[target_admin_id])
 
 
 class EmailMessage(TimestampMixin, db.Model):

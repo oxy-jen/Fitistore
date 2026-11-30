@@ -12,6 +12,7 @@ from app.models import SupportAgentPresence, SupportConversation
 from app.services.support_chat import (
     PRESENCE_FRESHNESS,
     allow_support_action,
+    can_access_support_conversation,
     conversation_payload,
     conversation_room,
     current_admin,
@@ -43,7 +44,8 @@ def join_conversation(payload):
     conversation = SupportConversation.query.filter_by(public_id=public_id).first()
     if not conversation:
         return {"ok": False}
-    if not current_admin() and not owns_conversation(conversation):
+    admin = current_admin()
+    if not can_access_support_conversation(admin, conversation) and not owns_conversation(conversation):
         return {"ok": False}
     join_room(conversation_room(conversation))
     return {"ok": True, "conversation": conversation_payload(conversation)}
@@ -68,7 +70,12 @@ def typing(payload):
         return {"ok": False}
     admin = current_admin()
     if admin:
-        if conversation.assigned_admin_id != admin.id:
+        if (
+            admin.role == "support_agent"
+            and conversation.assigned_admin_id != admin.id
+        ):
+            return {"ok": False}
+        if admin.role not in {"owner", "admin", "support_agent"}:
             return {"ok": False}
         identity = f"agent:{admin.id}"
         sender_type = "agent"

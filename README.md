@@ -214,6 +214,25 @@ Re-run the same command after deploying later support-chat schema additions;
 it adds any missing chat-name or agent-escalation columns and the private
 attachment table without replacing existing conversations.
 
+The multi-agent support extension has a separate additive migration. Run it
+after the support-chat schema is ready, only after confirming the target
+database and a verified restorable backup:
+
+```bash
+python -m flask --app manage:app migrate-support-platform-schema \
+  --confirmation "APPLY SUPPORT PLATFORM MIGRATION" \
+  --backup-confirmation "I HAVE A VERIFIED RESTORABLE BACKUP"
+```
+
+The migration requires the existing administrator username `owner`, promotes
+that account to Super Admin, and adds support roles, agent invitations,
+profiles, internal notes, ratings, and audit records without replacing
+conversations or other business data. It does not run at application startup.
+Super Admins can invite agents from **Support inbox → Team**; agents activate
+from their emailed link and sign in through the existing admin login with their
+invitation email. Support-agent accounts are limited to the support inbox and
+support profile routes, not general admin or Design Studio pages.
+
 The migration rejects Render SQLite databases and requires the configured
 PostgreSQL database. The live Render start command must use one Gunicorn `gthread` worker with a
 bounded thread pool for Socket.IO WebSockets. Inbox and message history fall

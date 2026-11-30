@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import re
 from io import BytesIO
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -300,6 +301,119 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
         ).count() >= 3
         assert EmailMessage.query.filter_by(kind="support_request").count() == 1
     assert len(admin.get("/admin/support/api/conversations").json["conversations"]) == 1
+
+
+def test_waiting_reassurance_is_delayed_idempotent_and_resets_after_customer_message(support_app):
+    from app.models import SupportConversation, SupportMessage
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(customer, body="I need help with an order.")
+    conversation_id = started.json["conversation"]["id"]
+    assert customer.post(
+        f"/support/conversations/{conversation_id}/escalate"
+    ).status_code == 201
+
+    before_due = customer.post(
+        f"/support/conversations/{conversation_id}/reassurance"
+    )
+    assert before_due.status_code == 200
+    assert before_due.json["active"] is True
+    assert before_due.json["message"] is None
+
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(
+            public_id=conversation_id
+        ).one()
+        conversation_pk = conversation.id
+        conversation.escalation_requested_at = datetime.utcnow() - timedelta(minutes=3)
+        latest_customer_message = SupportMessage.query.filter_by(
+            conversation_id=conversation.id,
+            sender_type="customer",
+        ).order_by(SupportMessage.id.desc()).first()
+        latest_customer_message.created_at = conversation.escalation_requested_at
+        db.session.commit()
+
+    first = customer.post(
+        f"/support/conversations/{conversation_id}/reassurance"
+    )
+    repeated = customer.post(
+        f"/support/conversations/{conversation_id}/reassurance"
+    )
+    assert first.status_code == repeated.status_code == 200
+    assert first.json["message"]["id"] == repeated.json["message"]["id"]
+    assert first.json["message"]["body"].startswith("We're still here!")
+    with support_app.app_context():
+        assert SupportMessage.query.filter_by(
+            conversation_id=conversation_pk,
+            client_message_id=first.json["message"]["client_message_id"],
+        ).count() == 1
+
+    customer_message = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={
+            "body": "Just checking in.",
+            "client_message_id": str(uuid4()),
+        },
+    )
+    assert customer_message.status_code == 201
+    reset = customer.post(
+        f"/support/conversations/{conversation_id}/reassurance"
+    )
+    assert reset.status_code == 200
+    assert reset.json["active"] is True
+    assert reset.json["message"] is None
+
+
+def test_waiting_reassurance_continues_after_claim_and_stops_after_agent_reply(support_app):
+    from app.models import SupportConversation, SupportMessage
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(customer, body="I need help with an order.")
+    conversation_id = started.json["conversation"]["id"]
+    assert customer.post(
+        f"/support/conversations/{conversation_id}/escalate"
+    ).status_code == 201
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(
+            public_id=conversation_id
+        ).one()
+        conversation.escalation_requested_at = datetime.utcnow() - timedelta(minutes=3)
+        latest_customer_message = SupportMessage.query.filter_by(
+            conversation_id=conversation.id,
+            sender_type="customer",
+        ).order_by(SupportMessage.id.desc()).first()
+        latest_customer_message.created_at = conversation.escalation_requested_at
+        db.session.commit()
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    assert admin.post(
+        f"/admin/support/api/conversations/{conversation_id}/claim"
+    ).status_code == 200
+    while_claimed = customer.post(
+        f"/support/conversations/{conversation_id}/reassurance"
+    )
+    assert while_claimed.status_code == 200
+    assert while_claimed.json["active"] is True
+    assert while_claimed.json["message"] is not None
+
+    reply = admin.post(
+        f"/admin/support/api/conversations/{conversation_id}/messages",
+        json={
+            "body": "A member of our team is here to help.",
+            "client_message_id": str(uuid4()),
+        },
+    )
+    assert reply.status_code == 201
+    after_reply = customer.post(
+        f"/support/conversations/{conversation_id}/reassurance"
+    )
+    assert after_reply.status_code == 200
+    assert after_reply.json["active"] is False
+    assert after_reply.json["agent_responded"] is True
+    assert after_reply.json["message"] is None
 
 
 def test_customer_can_finish_self_service_without_agent(support_app):
@@ -731,6 +845,220 @@ def test_support_launcher_is_present_on_storefront_only(support_client):
     assert admin_page.status_code in {302, 401}
 
 
+def test_support_agent_invitation_activation_and_restricted_email_login(support_app):
+    from app.models import EmailMessage, SupportAgentInvitation
+
+    manager = support_app.test_client()
+    _sign_in(manager, "1")
+    with support_app.app_context():
+        owner = db.session.get(AdminUser, 1)
+        owner.role = "owner"
+        owner.email = "owner@example.com"
+        db.session.commit()
+
+    invited = manager.post(
+        "/admin/support/api/agents/invitations",
+        json={"name": "Amina Wanjiku", "email": "amina@example.com"},
+    )
+    assert invited.status_code == 201, invited.json
+    assert manager.get("/admin/support/team").status_code == 200
+
+    with support_app.app_context():
+        agent = AdminUser.query.filter_by(email="amina@example.com").one()
+        invitation = SupportAgentInvitation.query.filter_by(admin_user_id=agent.id).one()
+        email = EmailMessage.query.filter_by(
+            idempotency_key=f"support_agent_invitation:{invitation.id}"
+        ).one()
+        token = re.search(
+            r"/agent-invitations/([A-Za-z0-9_-]+)",
+            email.text_body,
+        ).group(1)
+        agent_id = agent.id
+
+    agent_client = support_app.test_client()
+    invitation_page = agent_client.get(f"/support/agent-invitations/{token}")
+    assert invitation_page.status_code == 200
+    activated = agent_client.post(
+        f"/support/agent-invitations/{token}",
+        data={
+            "password": "a-secure-agent-password",
+            "password_confirmation": "a-secure-agent-password",
+        },
+    )
+    assert activated.status_code == 302
+    assert activated.headers["Location"] == "/admin/support/"
+    assert agent_client.get("/admin/support/").status_code == 200
+    assert agent_client.get("/admin/").status_code == 403
+    assert agent_client.get("/admin/design-studio").status_code == 403
+    assert agent_client.get("/admin/support/team").status_code == 403
+    assert agent_client.get(f"/support/agent-invitations/{token}").status_code == 410
+    profile = agent_client.patch(
+        "/admin/support/api/agent/profile",
+        json={"biography": "Helps with payment and delivery questions.", "display_name": "Changed"},
+    )
+    assert profile.status_code == 200
+    assert profile.json["display_name"] == "Amina Wanjiku"
+    requested_name = agent_client.post(
+        "/admin/support/api/agent/name-change-requests",
+        json={"requested_name": "Amina Support"},
+    )
+    assert requested_name.status_code == 201
+    changes = manager.get("/admin/support/api/agents").json["name_change_requests"]
+    reviewed = manager.post(
+        f"/admin/support/api/agents/{agent_id}/name-change-requests/{changes[0]['id']}",
+        json={"decision": "approved"},
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json["display_name"] == "Amina Support"
+    password_change = agent_client.post(
+        "/admin/support/api/agent/password",
+        json={
+            "current_password": "a-secure-agent-password",
+            "new_password": "another-secure-agent-password",
+            "password_confirmation": "another-secure-agent-password",
+        },
+    )
+    assert password_change.status_code == 200
+
+    email_login = support_app.test_client().post(
+        "/admin/login",
+        data={"username": "amina@example.com", "password": "another-secure-agent-password"},
+    )
+    assert email_login.status_code == 302
+    assert email_login.headers["Location"] == "/admin/support/"
+    with support_app.app_context():
+        activated_agent = db.session.get(AdminUser, agent_id)
+        assert activated_agent.active is True
+        assert activated_agent.email_verified_at is not None
+
+
+def test_private_notes_and_transfer_stay_out_of_customer_transcript(support_app):
+    from app.models import SupportAgentPresence, SupportConversation
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    conversation_id = _start_chat(customer).json["conversation"]["id"]
+    assert customer.post(f"/support/conversations/{conversation_id}/escalate").status_code == 201
+
+    with support_app.app_context():
+        first = AdminUser(
+            username="agent-one",
+            email="agent-one@example.test",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            display_name="Agent One",
+        )
+        second = AdminUser(
+            username="agent-two",
+            email="agent-two@example.test",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            display_name="Agent Two",
+        )
+        db.session.add_all([first, second])
+        db.session.flush()
+        first_id, second_id = first.id, second.id
+        now = datetime.utcnow()
+        db.session.add_all(
+            [
+                SupportAgentPresence(admin_id=first_id, status="available", heartbeat_at=now),
+                SupportAgentPresence(admin_id=second_id, status="available", heartbeat_at=now),
+            ]
+        )
+        db.session.commit()
+
+    agent = support_app.test_client()
+    _sign_in(agent, str(first_id))
+    claimed = agent.post(f"/admin/support/api/conversations/{conversation_id}/claim")
+    assert claimed.status_code == 200
+    added_note = agent.post(
+        f"/admin/support/api/conversations/{conversation_id}/internal-notes",
+        json={"body": "Check the payment reference before replying."},
+    )
+    assert added_note.status_code == 201
+    assert agent.get(
+        f"/admin/support/api/conversations/{conversation_id}/internal-notes"
+    ).json["notes"][0]["body"] == "Check the payment reference before replying."
+
+    transfer = agent.post(
+        f"/admin/support/api/conversations/{conversation_id}/transfer",
+        json={"agent_id": second_id},
+    )
+    assert transfer.status_code == 200
+    assert transfer.json["conversation"]["assigned"] == "Agent Two"
+    assert agent.get(
+        f"/admin/support/api/conversations/{conversation_id}/internal-notes"
+    ).status_code == 404
+
+    customer_messages = customer.get(
+        f"/support/conversations/{conversation_id}/messages"
+    ).json["messages"]
+    assert all("Check the payment reference" not in item["body"] for item in customer_messages)
+
+
+def test_owner_can_grant_and_revoke_support_management_permission(support_app):
+    with support_app.app_context():
+        owner = db.session.get(AdminUser, 1)
+        owner.role = "owner"
+        manager = AdminUser(
+            username="support-manager",
+            password_hash=generate_password_hash("test-password"),
+            role="admin",
+        )
+        db.session.add(manager)
+        db.session.commit()
+        manager_id = manager.id
+
+    manager_client = support_app.test_client()
+    _sign_in(manager_client, str(manager_id))
+    assert manager_client.get("/admin/support/team").status_code == 403
+
+    owner_client = support_app.test_client()
+    _sign_in(owner_client, "1")
+    grant = owner_client.post(
+        f"/admin/support/api/admins/{manager_id}/support-management",
+        json={"allowed": True},
+    )
+    assert grant.status_code == 200
+    assert manager_client.get("/admin/support/team").status_code == 200
+
+    revoke = owner_client.post(
+        f"/admin/support/api/admins/{manager_id}/support-management",
+        json={"allowed": False},
+    )
+    assert revoke.status_code == 200
+    assert manager_client.get("/admin/support/team").status_code == 403
+
+
+def test_customer_can_rate_closed_agent_conversation_only_once(support_app):
+    from app.models import SupportConversation
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    conversation_id = _start_chat(customer).json["conversation"]["id"]
+    assert customer.post(f"/support/conversations/{conversation_id}/escalate").status_code == 201
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    assert admin.post(f"/admin/support/api/conversations/{conversation_id}/claim").status_code == 200
+    assert admin.post(f"/admin/support/api/conversations/{conversation_id}/close").status_code == 200
+    rating = customer.post(
+        f"/support/conversations/{conversation_id}/rating",
+        json={"rating": 5, "comment": "Quick and helpful."},
+    )
+    assert rating.status_code == 201
+    assert rating.json["rating"] == 5
+    assert customer.post(
+        f"/support/conversations/{conversation_id}/rating",
+        json={"rating": 4},
+    ).status_code == 409
+
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(public_id=conversation_id).one()
+        assert conversation.customer_rating == 5
+        assert conversation.customer_rating_comment == "Quick and helpful."
 def test_agent_can_claim_waiting_conversation(support_app):
     client = support_app.test_client()
     _sign_in_customer(client, support_app)

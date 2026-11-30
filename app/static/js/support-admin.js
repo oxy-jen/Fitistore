@@ -33,6 +33,20 @@
   const notificationsToggle = root.querySelector('[data-support-admin-notifications]');
   const menuToggle = root.querySelector('[data-support-admin-menu-toggle]');
   const moreMenu = root.querySelector('[data-support-admin-more-menu]');
+  const transferControl = root.querySelector('[data-support-admin-transfer-control]');
+  const transferAgent = root.querySelector('[data-support-admin-transfer-agent]');
+  const transferButton = root.querySelector('[data-support-admin-transfer]');
+  const notesPanel = root.querySelector('[data-support-admin-notes]');
+  const noteList = root.querySelector('[data-support-admin-note-list]');
+  const noteForm = root.querySelector('[data-support-admin-note-form]');
+  const noteTextarea = noteForm.querySelector('textarea');
+  const profileDialog = root.parentElement.querySelector('[data-support-profile-dialog]');
+  const profileForm = root.parentElement.querySelector('[data-support-profile-form]');
+  const profileName = root.parentElement.querySelector('[data-support-profile-name]');
+  const profileBio = root.parentElement.querySelector('[data-support-profile-bio]');
+  const profileEmail = root.parentElement.querySelector('[data-support-profile-email]');
+  const profileImage = root.parentElement.querySelector('[data-support-profile-image]');
+  const supportAgentRole = root.dataset.supportAdminRole === 'support_agent';
   const downloadButton = root.querySelector('[data-support-admin-download]');
   const copyLinkButton = root.querySelector('[data-support-admin-copy-link]');
   const emojiToggle = root.querySelector('[data-support-admin-emoji-toggle]');
@@ -40,7 +54,7 @@
   const detailsClose = root.querySelector('[data-support-admin-details-close]');
   const mobileBack = root.querySelector('[data-support-admin-mobile-back]');
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
-  const adminName = root.dataset.supportAdminName;
+  const adminId = Number(root.dataset.supportAdminId);
   const topicNames = {
     general: 'General help',
     orders: 'Orders',
@@ -221,7 +235,8 @@
     detailsEmail.textContent = customerEmail || 'Email unavailable';
     if (customerEmail) detailsEmail.href = `mailto:${customerEmail}`;
     else detailsEmail.removeAttribute('href');
-    const assignedToMe = conversation.assigned === adminName;
+    const assignedToMe = Number(conversation.assigned_admin_id) === adminId;
+    const isManager = root.dataset.supportAdminRole !== 'support_agent';
     const isWaiting = conversation.status === 'waiting' && conversation.escalation_requested;
     status.textContent = conversation.status === 'assigned'
       ? `Assigned to ${conversation.assigned || 'an agent'}`
@@ -231,8 +246,16 @@
           ? 'Waiting for an agent'
           : 'Customer is using self-service';
     claimBanner.hidden = !isWaiting;
-    closeButton.hidden = !assignedToMe;
-    compose.hidden = !assignedToMe || conversation.status === 'closed';
+    closeButton.hidden = (!assignedToMe && !isManager) || conversation.status === 'closed';
+    compose.hidden = (!assignedToMe && !isManager) || conversation.status === 'closed';
+    const canViewNotes = assignedToMe || isManager || isWaiting;
+    notesPanel.hidden = !conversation.escalation_requested || !canViewNotes;
+    if (notesPanel.hidden) renderInternalNotes([]);
+    transferControl.hidden = (
+      !conversation.escalation_requested
+      || conversation.status === 'closed'
+      || (!assignedToMe && !isManager)
+    );
     liveDot.classList.toggle('is-online', conversation.status === 'assigned');
     liveDot.classList.toggle('is-closed', conversation.status === 'closed');
     detailsToggle.disabled = false;
@@ -480,6 +503,7 @@
     cursor = 0;
     renderedIds.clear();
     messages.replaceChildren();
+    renderInternalNotes([]);
     empty.hidden = true;
     active.hidden = false;
     updateSelected(conversation);
@@ -487,7 +511,201 @@
     connectSocket();
     joinSelectedConversation();
     await refreshMessages();
+    await loadInternalNotes();
+    await loadTransferAgents();
     updateMessagePolling();
+  }
+
+  function renderInternalNotes(notes) {
+    noteList.replaceChildren();
+    if (!notes.length) {
+      const emptyNote = document.createElement('p');
+      emptyNote.className = 'support-admin-note-empty';
+      emptyNote.textContent = 'No private notes yet.';
+      noteList.append(emptyNote);
+      return;
+    }
+    notes.forEach((note) => {
+      const article = document.createElement('article');
+      article.className = 'support-admin-internal-note';
+      const author = document.createElement('strong');
+      author.textContent = `${note.author_name} · ${new Date(note.created_at).toLocaleString()}`;
+      const body = document.createElement('p');
+      body.textContent = note.body;
+      article.append(author, body);
+      noteList.append(article);
+    });
+  }
+
+  async function loadInternalNotes() {
+    if (!selected?.escalation_requested) {
+      renderInternalNotes([]);
+      return;
+    }
+    const conversationId = selected.id;
+    try {
+      const data = await request(
+        `/admin/support/api/conversations/${encodeURIComponent(conversationId)}/internal-notes`,
+      );
+      if (selected?.id === conversationId) renderInternalNotes(data.notes || []);
+    } catch (requestError) {
+      showNotice(requestError.message);
+    }
+  }
+
+  async function loadTransferAgents() {
+    transferAgent.replaceChildren();
+    transferButton.disabled = true;
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Choose an available agent';
+    transferAgent.append(placeholder);
+    if (!selected?.escalation_requested || selected.status === 'closed') return;
+    const conversationId = selected.id;
+    try {
+      const data = await request('/admin/support/api/agents/available');
+      if (selected?.id !== conversationId) return;
+      (data.agents || []).forEach((agent) => {
+        const option = document.createElement('option');
+        option.value = agent.id;
+        option.textContent = `${agent.name} (${agent.active_conversations}/3 chats)`;
+        transferAgent.append(option);
+      });
+      transferButton.disabled = transferAgent.options.length <= 1;
+    } catch (requestError) {
+      showNotice(requestError.message);
+    }
+  }
+
+  async function transferConversation() {
+    if (!selected || !transferAgent.value) {
+      showNotice('Choose an available agent to receive this conversation.');
+      return;
+    }
+    transferButton.disabled = true;
+    try {
+      const data = await request(
+        `/admin/support/api/conversations/${encodeURIComponent(selected.id)}/transfer`,
+        { method: 'POST', body: JSON.stringify({ agent_id: transferAgent.value }) },
+      );
+      updateSelected(data.conversation);
+      await refreshList();
+      await loadTransferAgents();
+    } catch (requestError) {
+      showNotice(requestError.message);
+      await loadTransferAgents();
+    } finally {
+      transferButton.disabled = false;
+    }
+  }
+
+  async function addInternalNote(event) {
+    event.preventDefault();
+    if (!selected) return;
+    const body = noteTextarea.value.trim();
+    if (!body) return;
+    const submit = noteForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await request(
+        `/admin/support/api/conversations/${encodeURIComponent(selected.id)}/internal-notes`,
+        { method: 'POST', body: JSON.stringify({ body }) },
+      );
+      noteTextarea.value = '';
+      await loadInternalNotes();
+    } catch (requestError) {
+      showNotice(requestError.message);
+    } finally {
+      submit.disabled = false;
+    }
+
+    async function loadProfile() {
+      try {
+        const data = await request('/admin/support/api/agent/profile');
+        profileName.value = data.display_name || '';
+        profileBio.value = data.biography || '';
+        profileEmail.textContent = data.email || data.username;
+      } catch (requestError) {
+        showNotice(requestError.message);
+      }
+    }
+
+    async function saveProfile(event) {
+      event.preventDefault();
+      const payload = { biography: profileBio.value };
+      if (!supportAgentRole) payload.display_name = profileName.value;
+      try {
+        const data = await request('/admin/support/api/agent/profile', {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        profileName.value = data.display_name || profileName.value;
+        profileBio.value = data.biography || '';
+        showNotice('Your profile was saved.');
+      } catch (requestError) {
+        showNotice(requestError.message);
+      }
+    }
+
+    async function requestNameChange() {
+      const requestedName = root.parentElement.querySelector('[data-support-name-request-value]');
+      if (!requestedName?.value.trim()) {
+        showNotice('Enter the display name you would like to request.');
+        return;
+      }
+      try {
+        await request('/admin/support/api/agent/name-change-requests', {
+          method: 'POST',
+          body: JSON.stringify({ requested_name: requestedName.value }),
+        });
+        requestedName.value = '';
+        showNotice('Your display-name request was sent for approval.');
+      } catch (requestError) {
+        showNotice(requestError.message);
+      }
+    }
+
+    async function uploadProfileImage() {
+      const file = profileImage.files?.[0];
+      if (!file) {
+        showNotice('Choose a JPEG, PNG, or WEBP image first.');
+        return;
+      }
+      const formData = new FormData();
+      formData.append('image', file);
+      try {
+        await request('/admin/support/api/agent/profile-image', {
+          method: 'POST',
+          body: formData,
+        });
+        profileImage.value = '';
+        showNotice('Your profile image was updated.');
+      } catch (requestError) {
+        showNotice(requestError.message);
+      }
+    }
+
+    async function changePassword() {
+      const currentPassword = root.parentElement.querySelector('[data-support-current-password]');
+      const newPassword = root.parentElement.querySelector('[data-support-new-password]');
+      const confirmation = root.parentElement.querySelector('[data-support-password-confirmation]');
+      try {
+        await request('/admin/support/api/agent/password', {
+          method: 'POST',
+          body: JSON.stringify({
+            current_password: currentPassword.value,
+            new_password: newPassword.value,
+            password_confirmation: confirmation.value,
+          }),
+        });
+        currentPassword.value = '';
+        newPassword.value = '';
+        confirmation.value = '';
+        showNotice('Your password was updated.');
+      } catch (requestError) {
+        showNotice(requestError.message);
+      }
+    }
   }
 
   async function claimConversation() {
@@ -500,6 +718,7 @@
       conversations = conversations.map((item) => item.id === data.conversation.id ? { ...item, ...data.conversation } : item);
       renderConversationList();
       await refreshList();
+      await loadTransferAgents();
     } catch (requestError) {
       showNotice(requestError.message);
       await refreshList();
@@ -771,6 +990,17 @@
   });
   claimButton.addEventListener('click', claimConversation);
   closeButton.addEventListener('click', closeConversation);
+  transferButton.addEventListener('click', transferConversation);
+  noteForm.addEventListener('submit', addInternalNote);
+  root.parentElement.querySelector('[data-support-profile-open]').addEventListener('click', () => {
+    profileDialog.showModal();
+    loadProfile();
+  });
+  root.parentElement.querySelector('[data-support-profile-close]').addEventListener('click', () => profileDialog.close());
+  profileForm.addEventListener('submit', saveProfile);
+  root.parentElement.querySelector('[data-support-name-request]')?.addEventListener('click', requestNameChange);
+  root.parentElement.querySelector('[data-support-profile-image-upload]').addEventListener('click', uploadProfileImage);
+  root.parentElement.querySelector('[data-support-password-change]').addEventListener('click', changePassword);
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const target = event.target;

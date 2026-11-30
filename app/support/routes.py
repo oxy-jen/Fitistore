@@ -4,7 +4,7 @@ import logging
 import re
 from io import BytesIO
 from html import escape as escape_html
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from secrets import token_urlsafe
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -23,7 +23,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
-from sqlalchemy import func, update
+from sqlalchemy import func, or_, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
@@ -34,7 +34,9 @@ from app.models import (
     EmailMessage,
     SupportAttachment,
     SupportAgentPresence,
+    SupportAuditEvent,
     SupportConversation,
+    SupportInternalNote,
     SupportMessage,
 )
 from app.services.customer_mail import deliver_email, queue_email
@@ -42,6 +44,7 @@ from app.services.support_chat import (
     PRESENCE_FRESHNESS,
     SUPPORT_TOPICS,
     allow_support_action,
+    can_access_support_conversation,
     conversation_payload,
     conversation_room,
     current_admin,
@@ -58,6 +61,15 @@ support_bp = Blueprint("support", __name__, url_prefix="/support")
 support_admin_bp = Blueprint("support_admin", __name__, url_prefix="/admin/support")
 _MESSAGE_ID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
 _SUPPORT_ATTACHMENT_MAX_BYTES = 3 * 1024 * 1024
+_SUPPORT_WAIT_INTERVAL = timedelta(minutes=2)
+_SUPPORT_WAIT_MESSAGES = (
+    "We're still here! Our support team is taking a little longer to respond. "
+    "Thank you for your patience. We'll be with you shortly!",
+    "Thank you for waiting! We haven't forgotten about you. Your conversation is "
+    "still active, and we're working to assist you.",
+    "We appreciate your patience! Please stay with us. A member of our team will "
+    "respond as soon as possible.",
+)
 _SUPPORT_ATTACHMENT_TYPES = {
     ".csv": ("text/csv", None),
     ".jpeg": ("image/jpeg", b"\xff\xd8\xff"),
@@ -527,6 +539,86 @@ def customer_messages(public_id: str):
     )
 
 
+@support_bp.post("/conversations/<public_id>/reassurance")
+def customer_waiting_reassurance(public_id: str):
+    conversation = SupportConversation.query.with_for_update().filter_by(
+        public_id=public_id
+    ).first()
+    if not conversation or not owns_conversation(conversation):
+        abort(404)
+
+    if conversation.status == "closed" or not conversation.escalation_requested_at:
+        return jsonify({"active": False, "agent_responded": False, "message": None})
+
+    try:
+        agent_response = SupportMessage.query.filter(
+            SupportMessage.conversation_id == conversation.id,
+            SupportMessage.sender_type == "agent",
+            SupportMessage.sender_admin_id.is_not(None),
+        ).first()
+        if agent_response:
+            return jsonify({"active": False, "agent_responded": True, "message": None})
+
+        latest_customer_message = SupportMessage.query.filter(
+            SupportMessage.conversation_id == conversation.id,
+            SupportMessage.sender_type == "customer",
+            SupportMessage.created_at >= conversation.escalation_requested_at,
+        ).order_by(
+            SupportMessage.id.desc()
+        ).first()
+        waiting_since = (
+            latest_customer_message.created_at
+            if latest_customer_message
+            else conversation.escalation_requested_at
+        )
+        interval_index = int(
+            (datetime.utcnow() - waiting_since).total_seconds()
+            // _SUPPORT_WAIT_INTERVAL.total_seconds()
+        )
+        if interval_index < 1:
+            return jsonify({"active": True, "agent_responded": False, "message": None})
+
+        waiting_message = _SUPPORT_WAIT_MESSAGES[
+            (interval_index - 1) % len(_SUPPORT_WAIT_MESSAGES)
+        ]
+        namespace = uuid5(NAMESPACE_URL, str(current_app.secret_key))
+        client_message_id = str(uuid5(
+            namespace,
+            (
+                f"support-wait-reassurance:{conversation.public_id}:"
+                f"{latest_customer_message.id if latest_customer_message else 0}:"
+                f"{interval_index}"
+            ),
+        ))
+        message, created = _store_message(
+            conversation,
+            waiting_message,
+            client_message_id,
+            sender_type="agent",
+            sender_name="FityStores Assistant",
+        )
+        if not message:
+            logger.error(
+                "support_wait_reassurance_id_conflict conversation_id=%s",
+                conversation.id,
+            )
+            return jsonify({"error": "A waiting update could not be saved."}), 503
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_wait_reassurance_failed conversation_id=%s", conversation.id)
+        return jsonify({"error": "A waiting update could not be saved."}), 503
+
+    if created:
+        _emit_message(conversation, message)
+    return jsonify(
+        {
+            "active": True,
+            "agent_responded": False,
+            "message": message_payload(message),
+        }
+    )
+
+
 @support_bp.get("/conversations/<public_id>/transcript")
 def customer_transcript(public_id: str):
     conversation = _find_owned_conversation(public_id)
@@ -835,9 +927,46 @@ def customer_leave_conversation(public_id: str):
     return jsonify({"conversation": conversation_payload(conversation)})
 
 
+@support_bp.post("/conversations/<public_id>/rating")
+def customer_rate_conversation(public_id: str):
+    if not current_customer():
+        return jsonify({"error": "Sign in with your FityStores account to rate support."}), 401
+    conversation = SupportConversation.query.with_for_update().filter_by(
+        public_id=public_id
+    ).first()
+    if not conversation or not owns_conversation(conversation):
+        abort(404)
+    if conversation.status != "closed":
+        return jsonify({"error": "You can rate this conversation after it is closed."}), 409
+    payload = request.get_json(silent=True) or {}
+    rating = payload.get("rating")
+    if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
+        return jsonify({"error": "Choose a rating from 1 to 5."}), 400
+    comment = " ".join(str(payload.get("comment") or "").split())[:1000]
+    if conversation.customer_rated_at:
+        return jsonify({"error": "This conversation has already been rated."}), 409
+    conversation.customer_rating = rating
+    conversation.customer_rating_comment = comment
+    conversation.customer_rated_at = datetime.utcnow()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_conversation_rating_failed conversation_id=%s", conversation.id)
+        return jsonify({"error": "Your rating could not be saved. Please try again."}), 503
+    return jsonify({"rating": conversation.customer_rating}), 201
+
+
 def _require_support_admin():
     admin = current_admin()
-    if not admin:
+    if not admin or admin.role not in {"owner", "admin", "support_agent"}:
+        abort(403)
+    return admin
+
+
+def _require_support_manager():
+    admin = _require_support_admin()
+    if admin.role not in {"owner", "admin"}:
         abort(403)
     return admin
 
@@ -853,8 +982,18 @@ def dashboard():
 @support_admin_bp.get("/api/conversations")
 @login_required
 def admin_conversations():
-    _require_support_admin()
-    conversations = SupportConversation.query.order_by(
+    admin = _require_support_admin()
+    query = SupportConversation.query
+    if admin.role == "support_agent":
+        query = query.filter(or_(
+            SupportConversation.assigned_admin_id == admin.id,
+            (
+                (SupportConversation.status == "waiting")
+                & SupportConversation.escalation_requested_at.is_not(None)
+                & SupportConversation.assigned_admin_id.is_(None)
+            ),
+        ))
+    conversations = query.order_by(
         SupportConversation.last_message_at.desc(),
     ).options(
         selectinload(SupportConversation.account),
@@ -914,11 +1053,13 @@ def admin_conversations():
 @support_admin_bp.get("/api/conversations/<public_id>")
 @login_required
 def admin_conversation_detail(public_id: str):
-    _require_support_admin()
+    admin = _require_support_admin()
     conversation = SupportConversation.query.options(
         selectinload(SupportConversation.account),
         selectinload(SupportConversation.assigned_admin),
     ).filter_by(public_id=public_id).first_or_404()
+    if not can_access_support_conversation(admin, conversation):
+        abort(404)
     last_message = SupportMessage.query.filter_by(
         conversation_id=conversation.id
     ).options(
@@ -945,8 +1086,10 @@ def admin_conversation_detail(public_id: str):
 @support_admin_bp.get("/api/conversations/<public_id>/messages")
 @login_required
 def admin_messages(public_id: str):
-    _require_support_admin()
+    admin = _require_support_admin()
     conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
+    if not can_access_support_conversation(admin, conversation):
+        abort(404)
     try:
         after_id = max(0, int(request.args.get("after", "0")))
     except (TypeError, ValueError):
@@ -968,9 +1111,190 @@ def admin_messages(public_id: str):
 @support_admin_bp.get("/api/conversations/<public_id>/transcript")
 @login_required
 def admin_transcript(public_id: str):
-    _require_support_admin()
+    admin = _require_support_admin()
     conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
+    if not can_access_support_conversation(admin, conversation):
+        abort(404)
     return _support_transcript_response(conversation)
+
+
+@support_admin_bp.get("/api/agents/available")
+@login_required
+def available_agents():
+    actor = _require_support_admin()
+    agents = AdminUser.query.filter_by(role="support_agent", active=True).order_by(
+        AdminUser.display_name.asc(),
+        AdminUser.username.asc(),
+    ).all()
+    active_rows = db.session.query(
+        SupportConversation.assigned_admin_id,
+        func.count(SupportConversation.id),
+    ).filter(
+        SupportConversation.status == "assigned",
+        SupportConversation.assigned_admin_id.is_not(None),
+    ).group_by(SupportConversation.assigned_admin_id).all()
+    active_counts = dict(active_rows)
+    eligible = []
+    for agent in agents:
+        presence = db.session.get(SupportAgentPresence, agent.id)
+        if (
+            presence
+            and presence.status == "available"
+            and presence_is_fresh(presence.heartbeat_at)
+            and active_counts.get(agent.id, 0) < 3
+            and (actor.role != "support_agent" or agent.id != actor.id)
+        ):
+            eligible.append(
+                {
+                    "id": agent.id,
+                    "name": agent.display_name or agent.username,
+                    "active_conversations": active_counts.get(agent.id, 0),
+                }
+            )
+    return jsonify({"agents": eligible})
+
+
+@support_admin_bp.route("/api/conversations/<public_id>/internal-notes", methods=["GET", "POST"])
+@login_required
+def conversation_internal_notes(public_id: str):
+    admin = _require_support_admin()
+    conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
+    if not can_access_support_conversation(admin, conversation):
+        abort(404)
+    if request.method == "POST":
+        body = " ".join(str((request.get_json(silent=True) or {}).get("body") or "").split())
+        if not body or len(body) > 2000:
+            return jsonify({"error": "Internal notes must contain 1–2000 characters."}), 400
+        note = SupportInternalNote(
+            conversation_id=conversation.id,
+            author_admin_id=admin.id,
+            author_name=admin.display_name or admin.username,
+            body=body,
+        )
+        try:
+            db.session.add(note)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            logger.exception("support_internal_note_create_failed conversation_id=%s", conversation.id)
+            return jsonify({"error": "The internal note could not be saved."}), 503
+        return jsonify(
+            {
+                "note": {
+                    "id": note.id,
+                    "author_name": note.author_name,
+                    "body": note.body,
+                    "created_at": note.created_at.isoformat() + "Z",
+                }
+            }
+        ), 201
+    notes = SupportInternalNote.query.filter_by(
+        conversation_id=conversation.id
+    ).order_by(SupportInternalNote.id.asc()).all()
+    return jsonify(
+        {
+            "notes": [
+                {
+                    "id": note.id,
+                    "author_name": note.author_name,
+                    "body": note.body,
+                    "created_at": note.created_at.isoformat() + "Z",
+                }
+                for note in notes
+            ]
+        }
+    )
+
+
+@support_admin_bp.post("/api/conversations/<public_id>/transfer")
+@login_required
+def transfer_conversation(public_id: str):
+    actor = _require_support_admin()
+    conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
+    if not can_access_support_conversation(actor, conversation):
+        abort(404)
+    if not conversation.escalation_requested_at or conversation.status == "closed":
+        return jsonify({"error": "Only an open conversation with a support request can be transferred."}), 409
+    if (
+        actor.role == "support_agent"
+        and conversation.assigned_admin_id != actor.id
+    ):
+        return jsonify({"error": "Only the assigned agent can transfer this conversation."}), 403
+    payload = request.get_json(silent=True) or {}
+    try:
+        target_id = int(payload.get("agent_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Choose a support agent."}), 400
+    if target_id == actor.id:
+        return jsonify({"error": "Choose another support agent."}), 400
+    target = AdminUser.query.with_for_update().filter_by(
+        id=target_id,
+        role="support_agent",
+        active=True,
+    ).first()
+    if not target:
+        return jsonify({"error": "That support agent is unavailable."}), 409
+    presence = SupportAgentPresence.query.filter_by(
+        admin_id=target.id,
+        status="available",
+    ).first()
+    if not presence or not presence_is_fresh(presence.heartbeat_at):
+        return jsonify({"error": "Choose an agent who is currently available."}), 409
+    conversation = SupportConversation.query.with_for_update().filter_by(
+        public_id=public_id
+    ).first_or_404()
+    if not can_access_support_conversation(actor, conversation):
+        abort(404)
+    if (
+        not conversation.escalation_requested_at
+        or conversation.status == "closed"
+        or (
+            actor.role == "support_agent"
+            and conversation.assigned_admin_id != actor.id
+        )
+    ):
+        return jsonify({"error": "This conversation is no longer available to transfer."}), 409
+    if target_id == conversation.assigned_admin_id:
+        return jsonify({"error": "This conversation is already assigned to that agent."}), 409
+    active_conversations = SupportConversation.query.filter_by(
+        assigned_admin_id=target.id,
+        status="assigned",
+    ).count()
+    if active_conversations >= 3:
+        return jsonify({"error": "That agent already has three active conversations."}), 409
+
+    previous_admin_id = conversation.assigned_admin_id
+    conversation.assigned_admin_id = target.id
+    conversation.status = "assigned"
+    conversation.updated_at = datetime.utcnow()
+    db.session.add(
+        SupportAuditEvent(
+            actor_admin_id=actor.id,
+            target_admin_id=target.id,
+            event_type="conversation_transferred",
+            details=f"{conversation.public_id}:{previous_admin_id or 'unassigned'}",
+        )
+    )
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_conversation_transfer_failed conversation_id=%s", conversation.id)
+        return jsonify({"error": "The conversation could not be transferred."}), 503
+    result = conversation_payload(conversation)
+    socketio.emit(
+        "assigned",
+        {"conversation": result},
+        to=conversation_room(conversation),
+        namespace="/support",
+    )
+    socketio.emit(
+        "queue_update",
+        {"conversation_id": conversation.public_id, "status": "assigned"},
+        to="support-agents",
+        namespace="/support",
+    )
+    return jsonify({"conversation": result})
 
 
 @support_admin_bp.post("/api/conversations/<public_id>/claim")
@@ -984,6 +1308,26 @@ def claim_conversation(public_id: str):
         return jsonify({"conversation": conversation_payload(conversation)})
     if conversation.status != "waiting":
         return jsonify({"error": "This conversation is no longer waiting for an agent."}), 409
+    if admin.role == "support_agent":
+        locked_agent = AdminUser.query.with_for_update().filter_by(
+            id=admin.id,
+            active=True,
+            role="support_agent",
+        ).first()
+        if not locked_agent:
+            abort(403)
+        presence = SupportAgentPresence.query.filter_by(
+            admin_id=admin.id,
+            status="available",
+        ).first()
+        if not presence or not presence_is_fresh(presence.heartbeat_at):
+            return jsonify({"error": "Set your status to available before claiming a chat."}), 409
+        active_conversations = SupportConversation.query.filter_by(
+            assigned_admin_id=admin.id,
+            status="assigned",
+        ).count()
+        if active_conversations >= 3:
+            return jsonify({"error": "You already have three active conversations."}), 409
     now = datetime.utcnow()
     result = db.session.execute(
         update(SupportConversation)
@@ -1023,12 +1367,17 @@ def claim_conversation(public_id: str):
 @login_required
 def admin_send_message(public_id: str):
     admin = _require_support_admin()
-    conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
+    conversation = SupportConversation.query.with_for_update().filter_by(
+        public_id=public_id
+    ).first_or_404()
     if not conversation.escalation_requested_at:
         return jsonify({"error": "The customer has not requested a support agent."}), 409
     if conversation.status == "closed":
         return jsonify({"error": "This conversation is closed."}), 409
-    if conversation.assigned_admin_id != admin.id:
+    if (
+        admin.role == "support_agent"
+        and conversation.assigned_admin_id != admin.id
+    ):
         return jsonify({"error": "Claim this conversation before replying."}), 409
     body, client_message_id, attachment, attachment_error = _message_request_data()
     if attachment_error:
@@ -1060,13 +1409,17 @@ def admin_send_message(public_id: str):
         window_minutes=5,
     ):
         return jsonify({"error": "Please slow down before sending another reply."}), 429
+    newly_assigned = conversation.status == "waiting"
+    if newly_assigned:
+        conversation.status = "assigned"
+        conversation.assigned_admin_id = admin.id
     try:
         message, created = _store_message(
             conversation,
             body,
             client_message_id,
             sender_type="agent",
-            sender_name=admin.username,
+            sender_name=admin.display_name or admin.username,
             sender_admin_id=admin.id,
             attachment=attachment,
         )
@@ -1076,6 +1429,13 @@ def admin_send_message(public_id: str):
         return jsonify({"error": "Your reply could not be saved. Please try again."}), 503
     if not message:
         return jsonify({"error": "Message identifier was already used."}), 409
+    if newly_assigned:
+        socketio.emit(
+            "assigned",
+            {"conversation": conversation_payload(conversation)},
+            to=conversation_room(conversation),
+            namespace="/support",
+        )
     if created:
         _emit_message(conversation, message)
     return jsonify({"message": message_payload(message)}), 201 if created else 200
@@ -1088,7 +1448,10 @@ def close_conversation(public_id: str):
     conversation = SupportConversation.query.filter_by(public_id=public_id).first_or_404()
     if not conversation.escalation_requested_at:
         return jsonify({"error": "The customer has not requested a support agent."}), 409
-    if conversation.assigned_admin_id not in {None, admin.id}:
+    if (
+        admin.role == "support_agent"
+        and conversation.assigned_admin_id != admin.id
+    ):
         return jsonify({"error": "Only the assigned agent can close this conversation."}), 403
     conversation.status = "closed"
     conversation.updated_at = datetime.utcnow()

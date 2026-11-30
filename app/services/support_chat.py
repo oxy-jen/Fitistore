@@ -199,7 +199,7 @@ def current_admin() -> AdminUser | None:
     if not current_user.is_authenticated:
         return None
     user = current_user._get_current_object()
-    return user if isinstance(user, AdminUser) else None
+    return user if isinstance(user, AdminUser) and user.active else None
 
 
 def owns_conversation(conversation: SupportConversation) -> bool:
@@ -207,21 +207,58 @@ def owns_conversation(conversation: SupportConversation) -> bool:
     return bool(customer and conversation.account_id == customer.id)
 
 
+def can_access_support_conversation(
+    admin: AdminUser | None,
+    conversation: SupportConversation,
+) -> bool:
+    if not admin or not admin.active:
+        return False
+    if admin.role in {"owner", "admin"}:
+        return True
+    return bool(
+        admin.role == "support_agent"
+        and (
+            conversation.assigned_admin_id == admin.id
+            or (
+                conversation.status == "waiting"
+                and conversation.escalation_requested_at is not None
+                and conversation.assigned_admin_id is None
+            )
+        )
+    )
+
+
 def conversation_room(conversation: SupportConversation) -> str:
     return f"support-conversation:{conversation.id}"
 
 
 def conversation_payload(conversation: SupportConversation) -> dict:
-    return {
+    payload = {
         "id": conversation.public_id,
         "topic": conversation.topic,
         "status": conversation.status,
-        "assigned": conversation.assigned_admin.username if conversation.assigned_admin else None,
+        "assigned": (
+            (
+                conversation.assigned_admin.display_name
+                or conversation.assigned_admin.username
+            )
+            if conversation.assigned_admin
+            else None
+        ),
         "notification_status": conversation.notification_status,
         "escalation_requested": conversation.escalation_requested_at is not None,
+        "customer_rating": conversation.customer_rating,
+        "customer_rated_at": (
+            conversation.customer_rated_at.isoformat() + "Z"
+            if conversation.customer_rated_at
+            else None
+        ),
         "created_at": conversation.created_at.isoformat() + "Z",
         "last_message_at": conversation.last_message_at.isoformat() + "Z",
     }
+    if current_admin():
+        payload["assigned_admin_id"] = conversation.assigned_admin_id
+    return payload
 
 
 def message_payload(message: SupportMessage) -> dict:
@@ -231,6 +268,7 @@ def message_payload(message: SupportMessage) -> dict:
         "conversation_id": message.conversation.public_id,
         "sender_type": message.sender_type,
         "sender_name": message.sender_name,
+        "is_human_agent": message.sender_admin_id is not None,
         "body": message.body,
         "client_message_id": message.client_message_id,
         "created_at": message.created_at.isoformat() + "Z",

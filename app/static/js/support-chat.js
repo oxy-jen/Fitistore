@@ -30,6 +30,8 @@
   const availability = root.querySelector('[data-support-availability]');
   const loaderMessage = root.querySelector('[data-support-loader-message]');
   const restartButton = root.querySelector('[data-support-restart]');
+  const ratingForm = root.querySelector('[data-support-rating]');
+  const ratingThanks = root.querySelector('[data-support-rating-thanks]');
   const quickReplies = root.querySelector('[data-support-quick-replies]');
   const signInGate = root.querySelector('[data-support-signin]');
   const prechat = root.querySelector('[data-support-prechat]');
@@ -94,6 +96,9 @@
   let socketUnavailable = false;
   let agentAvailable = false;
   let messageTimer = null;
+  let reassuranceTimer = null;
+  let reassuranceRequestInFlight = false;
+  let agentResponded = false;
   let typingTimer = null;
   let customerTyping = false;
   let loading = false;
@@ -194,6 +199,12 @@
 
   function appendMessage(message) {
     if (!message) return;
+    if (isHumanAgentMessage(message)) {
+      agentResponded = true;
+      stopReassurancePolling();
+      loader.hidden = true;
+      typing.hidden = true;
+    }
     const optimistic = message.client_message_id
       ? optimisticMessages.get(message.client_message_id)
       : null;
@@ -275,7 +286,73 @@
     optimisticMessages.delete(clientMessageId);
   }
 
+  function isHumanAgentMessage(message) {
+    return message?.sender_type === 'agent'
+      && (message.is_human_agent === true || message.sender_name !== 'FityStores Assistant');
+  }
+
+  function stopReassurancePolling() {
+    if (reassuranceTimer) window.clearInterval(reassuranceTimer);
+    reassuranceTimer = null;
+  }
+
+  function requestReassurance() {
+    const activeConversation = conversation;
+    if (
+      reassuranceRequestInFlight
+      || !activeConversation?.escalation_requested
+      || activeConversation.status === 'closed'
+      || agentResponded
+    ) return;
+    reassuranceRequestInFlight = true;
+    request(
+      `/support/conversations/${encodeURIComponent(activeConversation.id)}/reassurance`,
+      { method: 'POST' },
+    ).then(async (data) => {
+      if (conversation?.id !== activeConversation.id) return;
+      if (data.agent_responded) {
+        agentResponded = true;
+        loader.hidden = true;
+      }
+      if (!data.active) {
+        stopReassurancePolling();
+        await refreshMessages();
+        return;
+      }
+      if (data.message) {
+        appendMessage(data.message);
+        cursor = Math.max(cursor, data.message.id);
+      }
+    }).catch(() => {
+      if (conversation?.id === activeConversation.id) {
+        showError('We couldn’t send a waiting update. Your support chat is still active; we’ll keep checking.');
+      }
+    }).finally(() => {
+      reassuranceRequestInFlight = false;
+    });
+  }
+
+  function updateReassurancePolling() {
+    if (
+      !conversation?.escalation_requested
+      || conversation.status === 'closed'
+      || agentResponded
+    ) {
+      stopReassurancePolling();
+      return;
+    }
+    if (!reassuranceTimer) {
+      requestReassurance();
+      reassuranceTimer = window.setInterval(requestReassurance, 15000);
+    }
+  }
+
   function updateConversation(next) {
+    if (conversation?.id !== next.id) {
+      stopReassurancePolling();
+      reassuranceRequestInFlight = false;
+      agentResponded = false;
+    }
     conversation = next;
     topicLabel.textContent = topicNames[next.topic] || 'General help';
     agentName.textContent = next.assigned || 'FityStores Support';
@@ -296,25 +373,42 @@
     fileInput.disabled = next.status === 'closed';
     downloadTranscript.disabled = false;
     if (next.status === 'closed') {
+      stopReassurancePolling();
       loader.hidden = true;
       quickReplies.replaceChildren();
       presenceIndicator.classList.add('is-assigned');
       showError('This chat is complete. Start another chat whenever you need us.');
       restartButton.hidden = false;
     }
+    const showRatingForm = (
+      next.status === 'closed'
+      && next.escalation_requested
+      && Boolean(next.assigned)
+      && !next.customer_rating
+    );
+    ratingForm.hidden = !showRatingForm;
+    ratingThanks.hidden = !(
+      next.status === 'closed'
+      && next.escalation_requested
+      && Boolean(next.assigned)
+      && next.customer_rating
+    );
     if (next.status === 'assigned') {
-      loader.hidden = true;
       quickReplies.replaceChildren();
-    } else if (next.escalation_requested) {
+    }
+    if (next.escalation_requested && next.status !== 'closed') {
       loaderMessage.textContent = (
-        'We’re finding an available customer care agent. Thanks for your patience; '
-        + 'we’ll update this chat as soon as someone joins.'
+        next.status === 'assigned'
+          ? 'Your conversation is active. A member of our team will be with you shortly.'
+          : 'We’re finding an available customer care agent. Thanks for your patience; '
+            + 'we’ll update this chat as soon as someone joins.'
       );
-      loader.hidden = false;
+      loader.hidden = agentResponded;
       quickReplies.replaceChildren();
     } else {
       loader.hidden = true;
     }
+    updateReassurancePolling();
   }
 
   async function refreshMessages() {
@@ -719,9 +813,38 @@
     } catch (requestError) {
       showError(requestError.message);
     }
+
+    async function submitConversationRating(event) {
+      event.preventDefault();
+      if (!conversation || conversation.status !== 'closed') return;
+      const submit = ratingForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      clearError();
+      try {
+        const formData = new FormData(ratingForm);
+        const data = await request(
+          `/support/conversations/${encodeURIComponent(conversation.id)}/rating`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              rating: Number(formData.get('rating')),
+              comment: String(formData.get('comment') || ''),
+            }),
+          },
+        );
+        updateConversation({ ...conversation, customer_rating: data.rating });
+      } catch (requestError) {
+        showError(requestError.message);
+      } finally {
+        submit.disabled = false;
+      }
+    }
   }
 
   function resetConversationView() {
+    stopReassurancePolling();
+    reassuranceRequestInFlight = false;
+    agentResponded = false;
     if (typingTimer) window.clearTimeout(typingTimer);
     if (customerTyping && socket?.connected && conversation) {
       socket.emit('typing', {
@@ -742,6 +865,9 @@
     messages.replaceChildren();
     scrollArea.scrollTop = 0;
     quickReplies.replaceChildren();
+    ratingForm.reset();
+    ratingForm.hidden = true;
+    ratingThanks.hidden = true;
     prechatForm.reset();
     fileInput.value = '';
     attachmentPreview.hidden = true;
@@ -917,6 +1043,7 @@
   });
   prechatForm.addEventListener('submit', submitInitialMessage);
   form.addEventListener('submit', sendMessage);
+  ratingForm.addEventListener('submit', submitConversationRating);
 
   textarea.addEventListener('input', () => {
     if (!socket?.connected || !conversation) return;

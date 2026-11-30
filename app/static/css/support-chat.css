@@ -2781,3 +2781,94 @@
     animation: none;
   }
 }
+
+.support-admin-internal-notes {
+  padding: 14px 18px;
+  border-top: 1px solid #e8ebf0;
+  background: #fffaf0;
+}
+.support-admin-internal-notes h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin: 0 0 10px;
+  color: #333b4e;
+  font-size: 13px;
+}
+.support-admin-internal-notes h3 span {
+  color: #8a7043;
+  font-size: 11px;
+  font-weight: 500;
+}
+.support-admin-internal-note-list { display: grid; gap: 8px; max-height: 150px; overflow-y: auto; }
+.support-admin-internal-note {
+  padding: 9px 11px;
+  border: 1px solid #f0dfb8;
+  border-radius: 9px;
+  background: #fff;
+  color: #424a59;
+  font-size: 12px;
+}
+.support-admin-internal-note strong { display: block; margin-bottom: 4px; color: #6b5429; }
+.support-admin-internal-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.support-admin-note-empty { margin: 0; color: #828a99; font-size: 12px; }
+.support-admin-internal-notes form { display: flex; gap: 8px; margin-top: 10px; }
+.support-admin-internal-notes textarea {
+  min-width: 0;
+  flex: 1;
+  resize: vertical;
+  padding: 9px 10px;
+  border: 1px solid #dfd6c1;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 12px;
+}
+.support-admin-internal-notes form button,
+.support-admin-transfer-control button {
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: #df3041;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.support-admin-transfer-control { display: grid; gap: 7px; padding: 9px; border-bottom: 1px solid #eceef2; }
+.support-admin-transfer-control span { color: #616a7a; font-size: 11px; font-weight: 700; }
+.support-admin-transfer-control select { max-width: 220px; padding: 7px; border: 1px solid #dfe3e9; border-radius: 7px; }
+
+.fity-support-rating {
+  display: grid;
+  gap: 8px;
+  margin: 10px 14px;
+  padding: 13px;
+  border: 1px solid #e8ebf0;
+  border-radius: 12px;
+  background: #fff;
+}
+.fity-support-rating strong { color: #252b3a; font-size: 13px; }
+.fity-support-rating label { color: #596173; font-size: 11px; }
+.fity-support-rating select,
+.fity-support-rating textarea {
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #dce1e8;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+.fity-support-rating button {
+  justify-self: start;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: #df3041;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.fity-support-rating-thanks { margin: 10px 14px; color: #18764b; font-size: 12px; }

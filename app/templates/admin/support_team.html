@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block content %}
+<main class="support-team-page" data-support-team>
+  <header class="support-team-header">
+    <div>
+      <p class="eyebrow">CUSTOMER CARE</p>
+      <h1>Support team</h1>
+      <p>Manage support agents, invitations, and access.</p>
+    </div>
+    <div class="support-team-header-actions">
+      <a class="support-team-secondary" href="{{ url_for('support_admin.dashboard') }}">Back to inbox</a>
+      <button class="support-team-primary" type="button" data-invite-open>Invite agent</button>
+    </div>
+  </header>
+
+  <p class="support-team-notice" data-team-notice role="status" hidden></p>
+
+  <section class="support-team-section" aria-labelledby="team-agents-title">
+    <div class="support-team-section-heading">
+      <div>
+        <h2 id="team-agents-title">Agents</h2>
+        <p>Availability, workload, and customer feedback.</p>
+      </div>
+      <button class="support-team-secondary" type="button" data-team-refresh>Refresh</button>
+    </div>
+    <div class="support-team-agent-grid" data-agent-list aria-live="polite">
+      <p class="support-team-loading">Loading the support team…</p>
+    </div>
+  </section>
+
+  <section class="support-team-section" aria-labelledby="team-invitations-title">
+    <div class="support-team-section-heading">
+      <div>
+        <h2 id="team-invitations-title">Pending invitations</h2>
+        <p>Invitation links expire after 48 hours and can only be used once.</p>
+      </div>
+    </div>
+    <div class="support-team-table-wrap">
+      <table class="support-team-table">
+        <thead><tr><th>Agent</th><th>Email</th><th>Expires</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody data-invitation-list><tr><td colspan="4">Loading invitations…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="support-team-section" aria-labelledby="team-name-requests-title">
+    <div class="support-team-section-heading">
+      <div>
+        <h2 id="team-name-requests-title">Name change requests</h2>
+        <p>Review agent profile-name requests.</p>
+      </div>
+    </div>
+    <div class="support-team-table-wrap">
+      <table class="support-team-table">
+        <thead><tr><th>Agent</th><th>Requested name</th><th>Requested</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody data-name-change-list><tr><td colspan="4">Loading requests…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  {% if current_user.role == 'owner' %}
+  <section class="support-team-section" aria-labelledby="team-admins-title">
+    <div class="support-team-section-heading">
+      <div>
+        <h2 id="team-admins-title">Administrator access</h2>
+        <p>Grant existing administrators permission to manage support agents.</p>
+      </div>
+    </div>
+    <div class="support-team-admin-list" data-admin-list aria-live="polite"></div>
+  </section>
+  {% endif %}
+
+  <dialog class="support-team-dialog" data-invite-dialog aria-labelledby="invite-agent-title">
+    <form class="support-team-invite-form" data-invite-form>
+      <button class="support-team-dialog-close" type="button" data-invite-close aria-label="Close">×</button>
+      <p class="eyebrow">NEW TEAM MEMBER</p>
+      <h2 id="invite-agent-title">Invite a support agent</h2>
+      <p>The agent will receive an email with a secure link to activate their account.</p>
+      <label>Name<input name="name" maxlength="100" autocomplete="name" required></label>
+      <label>Email address<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+      <button class="support-team-primary" type="submit">Send invitation</button>
+    </form>
+  </dialog>
+</main>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/support-team.css') }}?v=support-team-20261130-v1">
+<script src="{{ url_for('static', filename='js/support-team.js') }}?v=support-team-20261130-v1" defer></script>
+{% endblock %}

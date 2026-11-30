@@ -29,7 +29,9 @@ EDIT_ROLES = {"owner", "designer", "editor"}
 @design_studio_bp.before_request
 def require_admin_identity():
     if current_user.is_authenticated:
-        _current_admin_or_403()
+        admin = _current_admin_or_403()
+        if admin.role == "support_agent":
+            abort(403)
 
 
 def _current_admin_or_403() -> AdminUser:

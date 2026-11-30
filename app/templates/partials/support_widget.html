@@ -92,6 +92,22 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
       <p class="fity-support-typing" data-support-bot-typing hidden><span class="fity-support-dots" aria-hidden="true"><i></i><i></i><i></i></span> FityStores assistant is typing…</p>
       <p class="fity-support-typing" data-support-typing hidden><span class="fity-support-dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer care is typing…</p>
       <p class="fity-support-error" data-support-error role="alert" hidden></p>
+      <form class="fity-support-rating" data-support-rating hidden>
+        <strong>How was your support experience?</strong>
+        <label for="fity-support-rating-score">Rating</label>
+        <select id="fity-support-rating-score" name="rating" required>
+          <option value="">Choose a rating</option>
+          <option value="5">Excellent — 5</option>
+          <option value="4">Good — 4</option>
+          <option value="3">Okay — 3</option>
+          <option value="2">Poor — 2</option>
+          <option value="1">Very poor — 1</option>
+        </select>
+        <label class="visually-hidden" for="fity-support-rating-comment">Optional feedback</label>
+        <textarea id="fity-support-rating-comment" name="comment" maxlength="1000" rows="2" placeholder="Optional feedback"></textarea>
+        <button type="submit">Send rating</button>
+      </form>
+      <p class="fity-support-rating-thanks" data-support-rating-thanks role="status" hidden>Thank you for your feedback.</p>
       <form class="fity-support-compose" data-support-compose>
         <label class="visually-hidden" for="fity-support-message">Write your message</label>
         <input class="visually-hidden" id="fity-support-file" type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" data-support-file>
