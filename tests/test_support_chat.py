@@ -280,7 +280,9 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
 
     admin = support_app.test_client()
     _sign_in(admin, "1")
-    waiting = admin.get("/admin/support/api/conversations").json["conversations"]
+    inbox_response = admin.get("/admin/support/api/conversations")
+    assert inbox_response.headers["Cache-Control"] == "private, no-store"
+    waiting = inbox_response.json["conversations"]
     assert len(waiting) == 1
     assert waiting[0]["escalation_requested"] is False
     not_escalated = admin.post(f"/admin/support/api/conversations/{conversation_id}/claim")
@@ -648,6 +650,9 @@ def test_support_inbox_requires_admin_and_shows_customer_contact_only_to_admin(s
     dashboard = admin.get("/admin/support/")
     assert dashboard.status_code == 200
     assert b"data-support-admin" in dashboard.data
+    assert b"data-support-profile-open" in dashboard.data
+    assert b"data-support-profile-dialog" in dashboard.data
+    assert b"Loading conversations" in dashboard.data
     assert b"data-support-admin-search" in dashboard.data
     assert b"data-support-admin-filter=\"needs-agent\"" in dashboard.data
     assert b"data-support-admin-details-toggle" in dashboard.data
@@ -937,6 +942,9 @@ def test_support_agent_invitation_username_login_and_activation(support_app, mon
     )
     assert signed_in.status_code == 302
     assert signed_in.headers["Location"] == "/admin/support/"
+    profile_response = agent_client.get("/admin/support/api/agent/profile")
+    assert profile_response.status_code == 200
+    assert profile_response.headers["Cache-Control"] == "private, no-store"
     dashboard = agent_client.get("/admin/support/")
     assert dashboard.status_code == 200
     assert b"site-header" not in dashboard.data

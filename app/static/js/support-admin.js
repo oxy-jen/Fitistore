@@ -41,11 +41,12 @@
   const noteForm = root.querySelector('[data-support-admin-note-form]');
   const noteTextarea = noteForm.querySelector('textarea');
   const profileDialog = document.querySelector('[data-support-profile-dialog]');
-  const profileForm = profileDialog.querySelector('[data-support-profile-form]');
-  const profileName = profileDialog.querySelector('[data-support-profile-name]');
-  const profileBio = profileDialog.querySelector('[data-support-profile-bio]');
-  const profileEmail = profileDialog.querySelector('[data-support-profile-email]');
-  const profileImage = profileDialog.querySelector('[data-support-profile-image]');
+  const profileOpenButton = document.querySelector('[data-support-profile-open]');
+  const profileForm = profileDialog?.querySelector('[data-support-profile-form]');
+  const profileName = profileDialog?.querySelector('[data-support-profile-name]');
+  const profileBio = profileDialog?.querySelector('[data-support-profile-bio]');
+  const profileEmail = profileDialog?.querySelector('[data-support-profile-email]');
+  const profileImage = profileDialog?.querySelector('[data-support-profile-image]');
   const supportAgentRole = root.dataset.supportAdminRole === 'support_agent';
   const downloadButton = root.querySelector('[data-support-admin-download]');
   const copyLinkButton = root.querySelector('[data-support-admin-copy-link]');
@@ -625,6 +626,10 @@
   }
 
   async function loadProfile() {
+    if (!profileName || !profileBio || !profileEmail) {
+      showNotice('Profile settings are unavailable. Refresh the page and try again.');
+      return;
+    }
     try {
       const data = await request('/admin/support/api/agent/profile');
       profileName.value = data.display_name || '';
@@ -637,6 +642,10 @@
 
   async function saveProfile(event) {
     event.preventDefault();
+    if (!profileName || !profileBio) {
+      showNotice('Profile settings are unavailable. Refresh the page and try again.');
+      return;
+    }
     const payload = { biography: profileBio.value };
     if (!supportAgentRole) payload.display_name = profileName.value;
     try {
@@ -653,7 +662,7 @@
   }
 
   async function requestNameChange() {
-    const requestedName = profileDialog.querySelector('[data-support-name-request-value]');
+    const requestedName = profileDialog?.querySelector('[data-support-name-request-value]');
     if (!requestedName?.value.trim()) {
       showNotice('Enter the display name you would like to request.');
       return;
@@ -671,6 +680,10 @@
   }
 
   async function uploadProfileImage() {
+    if (!profileImage) {
+      showNotice('Profile image upload is unavailable. Refresh the page and try again.');
+      return;
+    }
     const file = profileImage.files?.[0];
     if (!file) {
       showNotice('Choose a JPEG, PNG, or WEBP image first.');
@@ -698,9 +711,13 @@
   }
 
   async function changePassword() {
-    const currentPassword = profileDialog.querySelector('[data-support-current-password]');
-    const newPassword = profileDialog.querySelector('[data-support-new-password]');
-    const confirmation = profileDialog.querySelector('[data-support-password-confirmation]');
+    const currentPassword = profileDialog?.querySelector('[data-support-current-password]');
+    const newPassword = profileDialog?.querySelector('[data-support-new-password]');
+    const confirmation = profileDialog?.querySelector('[data-support-password-confirmation]');
+    if (!currentPassword || !newPassword || !confirmation) {
+      showNotice('Password controls are unavailable. Refresh the page and try again.');
+      return;
+    }
     try {
       await request('/admin/support/api/agent/password', {
         method: 'POST',
@@ -1003,19 +1020,31 @@
   closeButton.addEventListener('click', closeConversation);
   transferButton.addEventListener('click', transferConversation);
   noteForm.addEventListener('submit', addInternalNote);
-  document.querySelector('[data-support-profile-open]').addEventListener('click', (event) => {
+  profileOpenButton?.addEventListener('click', (event) => {
     event.preventDefault();
+    if (!profileDialog) {
+      showNotice('Profile settings are unavailable. Refresh the page and try again.');
+      return;
+    }
     if (!profileDialog.open) {
-      if (typeof profileDialog.showModal === 'function') profileDialog.showModal();
-      else profileDialog.setAttribute('open', '');
+      try {
+        if (typeof profileDialog.showModal === 'function') profileDialog.showModal();
+        else profileDialog.setAttribute('open', '');
+      } catch {
+        showNotice('Your browser could not open profile settings.');
+        return;
+      }
     }
     loadProfile();
   });
-  profileDialog.querySelector('[data-support-profile-close]').addEventListener('click', () => profileDialog.close());
-  profileForm.addEventListener('submit', saveProfile);
-  profileDialog.querySelector('[data-support-name-request]')?.addEventListener('click', requestNameChange);
-  profileDialog.querySelector('[data-support-profile-image-upload]').addEventListener('click', uploadProfileImage);
-  profileDialog.querySelector('[data-support-password-change]').addEventListener('click', changePassword);
+  profileDialog?.querySelector('[data-support-profile-close]')?.addEventListener('click', () => {
+    if (typeof profileDialog.close === 'function') profileDialog.close();
+    else profileDialog.removeAttribute('open');
+  });
+  profileForm?.addEventListener('submit', saveProfile);
+  profileDialog?.querySelector('[data-support-name-request]')?.addEventListener('click', requestNameChange);
+  profileDialog?.querySelector('[data-support-profile-image-upload]')?.addEventListener('click', uploadProfileImage);
+  profileDialog?.querySelector('[data-support-password-change]')?.addEventListener('click', changePassword);
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const target = event.target;

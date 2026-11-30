@@ -87,6 +87,12 @@ def prevent_support_api_caching(response):
     return response
 
 
+@support_admin_bp.after_request
+def prevent_support_admin_caching(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @support_bp.errorhandler(413)
 def support_upload_too_large(_error):
     return jsonify({"error": "Attachments must be 3 MB or smaller."}), 413

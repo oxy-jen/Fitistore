@@ -35,6 +35,12 @@ INVITATION_LIFETIME = timedelta(hours=48)
 PROFILE_IMAGE_LIMIT = 2 * 1024 * 1024
 
 
+@support_team_bp.after_request
+def prevent_support_team_caching(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 def _require_support_user() -> AdminUser:
     admin = current_admin()
     if not admin or admin.role not in {"owner", "admin", "support_agent"}:
