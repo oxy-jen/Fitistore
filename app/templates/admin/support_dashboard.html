@@ -116,6 +116,10 @@
             <button class="support-admin-action-button" type="button" data-support-admin-details-toggle aria-expanded="false" aria-controls="support-admin-details" aria-label="Customer details" title="Customer details">
               <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
             </button>
+            <button class="support-admin-action-button support-admin-end-button" type="button" data-support-admin-close hidden aria-label="End conversation" title="End conversation">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
+              <span>End chat</span>
+            </button>
             <button class="support-admin-action-button" type="button" data-support-admin-menu-toggle aria-expanded="false" aria-controls="support-admin-more-menu" aria-label="More conversation actions" title="More actions">
               <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
             </button>
@@ -123,11 +127,10 @@
               <button type="button" data-support-admin-copy-link>Copy conversation link</button>
               <button type="button" data-support-admin-download>Download transcript</button>
               <label class="support-admin-transfer-control" data-support-admin-transfer-control hidden>
-                <span>Transfer to agent</span>
-                <select data-support-admin-transfer-agent aria-label="Select an agent to transfer this conversation to"></select>
+                <span>Transfer to teammate</span>
+                <select data-support-admin-transfer-agent aria-label="Select an available support agent or admin to receive this conversation"></select>
                 <button type="button" data-support-admin-transfer>Transfer conversation</button>
               </label>
-              <button type="button" data-support-admin-close hidden>Close conversation</button>
             </div>
           </div>
         </header>

@@ -1388,6 +1388,145 @@ def test_customer_can_rate_closed_agent_conversation_only_once(support_app):
         conversation = SupportConversation.query.filter_by(public_id=conversation_id).one()
         assert conversation.customer_rating == 5
         assert conversation.customer_rating_comment == "Quick and helpful."
+
+
+def test_agent_can_end_chat_and_customer_review_updates_agent_stats(support_app):
+    from app.models import SupportAgentPresence
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    conversation_id = _start_chat(customer).json["conversation"]["id"]
+    assert customer.post(f"/support/conversations/{conversation_id}/escalate").status_code == 201
+
+    with support_app.app_context():
+        agent = AdminUser(
+            username="rating-agent",
+            email="rating-agent@example.test",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            display_name="Rating Agent",
+        )
+        db.session.add(agent)
+        db.session.flush()
+        agent_id = agent.id
+        db.session.add(
+            SupportAgentPresence(
+                admin_id=agent_id,
+                status="available",
+                heartbeat_at=datetime.utcnow(),
+            )
+        )
+        db.session.commit()
+
+    agent_client = support_app.test_client()
+    _sign_in(agent_client, str(agent_id))
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/claim"
+    ).status_code == 200
+    ended = agent_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/close"
+    )
+    assert ended.status_code == 200
+    assert ended.json["conversation"]["status"] == "closed"
+
+    rating = customer.post(
+        f"/support/conversations/{conversation_id}/rating",
+        json={"rating": 5, "comment": "Quick and helpful."},
+    )
+    assert rating.status_code == 201
+
+    with support_app.app_context():
+        db.session.get(AdminUser, 1).role = "owner"
+        db.session.commit()
+    manager = support_app.test_client()
+    _sign_in(manager, "1")
+    agents = manager.get("/admin/support/api/agents")
+    assert agents.status_code == 200
+    rating_agent = next(
+        item for item in agents.json["agents"] if item["id"] == agent_id
+    )
+    assert rating_agent["resolved_conversations"] == 1
+    assert rating_agent["average_rating"] == 5.0
+
+
+def test_support_agent_can_transfer_chat_to_available_admin_with_context(support_app):
+    from app.models import SupportAgentPresence
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    conversation_id = _start_chat(customer).json["conversation"]["id"]
+    assert customer.post(f"/support/conversations/{conversation_id}/escalate").status_code == 201
+
+    with support_app.app_context():
+        owner = db.session.get(AdminUser, 1)
+        owner.display_name = "Support Owner"
+        agent = AdminUser(
+            username="handoff-agent",
+            email="handoff-agent@example.test",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            display_name="Handoff Agent",
+        )
+        db.session.add(agent)
+        db.session.flush()
+        agent_id = agent.id
+        now = datetime.utcnow()
+        db.session.add_all(
+            [
+                SupportAgentPresence(admin_id=owner.id, status="available", heartbeat_at=now),
+                SupportAgentPresence(admin_id=agent_id, status="available", heartbeat_at=now),
+            ]
+        )
+        db.session.commit()
+
+    agent_client = support_app.test_client()
+    _sign_in(agent_client, str(agent_id))
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/claim"
+    ).status_code == 200
+    assert agent_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/internal-notes",
+        json={"body": "Customer needs help checking an order."},
+    ).status_code == 201
+
+    available = agent_client.get("/admin/support/api/agents/available")
+    assert available.status_code == 200
+    owner_option = next(item for item in available.json["agents"] if item["id"] == 1)
+    assert owner_option["role"] == "admin"
+    transferred = agent_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/transfer",
+        json={"agent_id": 1},
+    )
+    assert transferred.status_code == 200
+    assert transferred.json["conversation"]["assigned"] == "Support Owner"
+
+    owner_client = support_app.test_client()
+    _sign_in(owner_client, "1")
+    history = owner_client.get(
+        f"/admin/support/api/conversations/{conversation_id}/messages"
+    )
+    assert history.status_code == 200
+    assert any(
+        message["body"] == "Where is my order?"
+        for message in history.json["messages"]
+    )
+    notes = owner_client.get(
+        f"/admin/support/api/conversations/{conversation_id}/internal-notes"
+    )
+    assert notes.status_code == 200
+    assert notes.json["notes"][0]["body"] == "Customer needs help checking an order."
+
+    ended = owner_client.post(
+        f"/admin/support/api/conversations/{conversation_id}/close"
+    )
+    assert ended.status_code == 200
+    with support_app.app_context():
+        presence = db.session.get(SupportAgentPresence, 1)
+        assert presence.status == "available"
+
+
 def test_agent_can_claim_waiting_conversation(support_app):
     client = support_app.test_client()
     _sign_in_customer(client, support_app)

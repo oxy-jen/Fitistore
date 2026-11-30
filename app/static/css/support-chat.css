@@ -2160,6 +2160,37 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   stroke-width: 1.7;
 }
 
+.support-admin-page .support-admin-end-button {
+  display: inline-flex;
+  width: auto;
+  min-width: 82px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-color: #f0d7dc;
+  color: #a4434e;
+  background: #fff;
+  font-size: .68rem;
+  font-weight: 750;
+}
+
+.support-admin-page .support-admin-end-button[hidden] {
+  display: none;
+}
+
+.support-admin-page .support-admin-end-button:hover {
+  border-color: #e7b9c0;
+  color: #8d2937;
+  background: #fff7f8;
+}
+
+.support-admin-page .support-admin-end-button svg {
+  width: 16px;
+  height: 16px;
+}
+
 .support-admin-more-menu {
   position: absolute;
   z-index: 4;
@@ -2770,6 +2801,17 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   .support-admin-action-button {
     width: 30px;
     height: 30px;
+  }
+
+  .support-admin-page .support-admin-end-button {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+
+  .support-admin-page .support-admin-end-button span {
+    display: none;
   }
 
   .support-admin-page .support-admin-messages {

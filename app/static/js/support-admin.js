@@ -623,7 +623,7 @@
     transferButton.disabled = true;
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = 'Choose an available agent';
+    placeholder.textContent = 'Choose an available teammate';
     transferAgent.append(placeholder);
     if (!selected?.escalation_requested || selected.status === 'closed') return;
     const conversationId = selected.id;
@@ -633,7 +633,8 @@
       (data.agents || []).forEach((agent) => {
         const option = document.createElement('option');
         option.value = agent.id;
-        option.textContent = `${agent.name} (Available)`;
+        const role = agent.role === 'support_agent' ? 'Support agent' : 'Admin';
+        option.textContent = `${agent.name} (${role}, available)`;
         transferAgent.append(option);
       });
       transferButton.disabled = transferAgent.options.length <= 1;
@@ -644,7 +645,7 @@
 
   async function transferConversation() {
     if (!selected || !transferAgent.value) {
-      showNotice('Choose an available agent to receive this conversation.');
+      showNotice('Choose an available teammate to receive this conversation.');
       return;
     }
     transferButton.disabled = true;
@@ -863,7 +864,7 @@
   }
 
   async function closeConversation() {
-    if (!selected || !window.confirm('Close this support conversation?')) return;
+    if (!selected || !window.confirm('End this conversation? The customer can then rate your support.')) return;
     clearNotice();
     closeButton.disabled = true;
     try {

@@ -1385,7 +1385,11 @@ def admin_transcript(public_id: str):
 @login_required
 def available_agents():
     actor = _require_support_admin()
-    agents = AdminUser.query.filter_by(role="support_agent", active=True).order_by(
+    targets = AdminUser.query.filter(
+        AdminUser.role.in_({"owner", "admin", "support_agent"}),
+        AdminUser.active.is_(True),
+        AdminUser.deleted_at.is_(None),
+    ).order_by(
         AdminUser.display_name.asc(),
         AdminUser.username.asc(),
     ).all()
@@ -1398,20 +1402,21 @@ def available_agents():
     ).group_by(SupportConversation.assigned_admin_id).all()
     active_counts = dict(active_rows)
     eligible = []
-    for agent in agents:
-        presence = db.session.get(SupportAgentPresence, agent.id)
+    for target in targets:
+        presence = db.session.get(SupportAgentPresence, target.id)
         if (
             presence
             and presence.status == "available"
             and presence_is_fresh(presence.heartbeat_at)
-            and active_counts.get(agent.id, 0) == 0
-            and (actor.role != "support_agent" or agent.id != actor.id)
+            and active_counts.get(target.id, 0) == 0
+            and target.id != actor.id
         ):
             eligible.append(
                 {
-                    "id": agent.id,
-                    "name": agent.display_name or agent.username,
-                    "active_conversations": active_counts.get(agent.id, 0),
+                    "id": target.id,
+                    "name": target.display_name or target.username,
+                    "role": target.role,
+                    "active_conversations": active_counts.get(target.id, 0),
                 }
             )
     return jsonify({"agents": eligible})
@@ -1498,23 +1503,25 @@ def transfer_conversation(public_id: str):
     try:
         target_id = int(payload.get("agent_id"))
     except (TypeError, ValueError):
-        return jsonify({"error": "Choose a support agent."}), 400
+        return jsonify({"error": "Choose a support team member."}), 400
     if target_id == actor.id:
-        return jsonify({"error": "Choose another support agent."}), 400
+        return jsonify({"error": "Choose another support team member."}), 400
     target = AdminUser.query.with_for_update().filter_by(
         id=target_id,
-        role="support_agent",
         active=True,
+    ).filter(
+        AdminUser.role.in_({"owner", "admin", "support_agent"}),
+        AdminUser.deleted_at.is_(None),
     ).first()
     if not target:
-        return jsonify({"error": "That support agent is unavailable."}), 409
+        return jsonify({"error": "That support team member is unavailable."}), 409
     presence = SupportAgentPresence.query.filter_by(admin_id=target.id).with_for_update().first()
     if (
         not presence
         or presence.status != "available"
         or not presence_is_fresh(presence.heartbeat_at)
     ):
-        return jsonify({"error": "Choose an agent who is currently available."}), 409
+        return jsonify({"error": "Choose a team member who is currently available."}), 409
     conversation = SupportConversation.query.with_for_update().filter_by(
         public_id=public_id
     ).first_or_404()
@@ -1536,7 +1543,7 @@ def transfer_conversation(public_id: str):
         status="assigned",
     ).count()
     if active_conversations:
-        return jsonify({"error": "That agent is already handling a conversation."}), 409
+        return jsonify({"error": "That team member is already handling a conversation."}), 409
 
     previous_admin_id = conversation.assigned_admin_id
     now = datetime.utcnow()
@@ -1547,17 +1554,21 @@ def transfer_conversation(public_id: str):
     presence.heartbeat_at = now
     previous_agent_status = None
     next_conversation = None
-    if actor.role == "support_agent":
+    previous_admin = db.session.get(AdminUser, previous_admin_id) if previous_admin_id else None
+    if previous_admin:
         remaining = SupportConversation.query.filter_by(
-            assigned_admin_id=actor.id,
+            assigned_admin_id=previous_admin.id,
             status="assigned",
         ).count()
-        previous_agent_status = "busy" if remaining else "available"
-        _set_agent_presence(actor, previous_agent_status, now)
-        if previous_agent_status == "available":
-            next_conversation = _claim_next_waiting_conversation(actor, now)
+        previous_status = "busy" if remaining else "available"
+        _set_agent_presence(previous_admin, previous_status, now)
+        if previous_admin.id == actor.id:
+            previous_agent_status = previous_status
+        if previous_status == "available" and previous_admin.role == "support_agent":
+            next_conversation = _claim_next_waiting_conversation(previous_admin, now)
             if next_conversation:
-                previous_agent_status = "busy"
+                if previous_admin.id == actor.id:
+                    previous_agent_status = "busy"
     db.session.add(
         SupportAuditEvent(
             actor_admin_id=actor.id,
@@ -1763,16 +1774,17 @@ def close_conversation(public_id: str):
     now = datetime.utcnow()
     agent_status = None
     next_conversation = None
+    assigned_to_actor = conversation.assigned_admin_id == admin.id
     conversation.status = "closed"
     conversation.updated_at = now
-    if admin.role == "support_agent":
+    if assigned_to_actor:
         active_count = SupportConversation.query.filter_by(
             assigned_admin_id=admin.id,
             status="assigned",
         ).count()
         agent_status = "busy" if active_count else "available"
         _set_agent_presence(admin, agent_status, now)
-        if agent_status == "available":
+        if agent_status == "available" and admin.role == "support_agent":
             next_conversation = _claim_next_waiting_conversation(admin, now)
             if next_conversation:
                 agent_status = "busy"
