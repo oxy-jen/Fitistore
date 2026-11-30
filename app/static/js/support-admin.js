@@ -84,6 +84,7 @@
   let selectedFilter = 'all';
   let notificationsEnabled = false;
   const renderedIds = new Set();
+  const notifiedMessageIds = new Set();
 
   async function request(url, options = {}) {
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -363,6 +364,9 @@
   }
 
   function applyQueueUpdate(data) {
+    if (data?.last_message?.sender_type === 'customer') {
+      showCustomerNotification(data.last_message);
+    }
     if (!data?.conversation_id || !data.last_message) {
       scheduleListRefresh();
       return;
@@ -561,6 +565,7 @@
     emojiPicker.hidden = true;
     menuToggle.setAttribute('aria-expanded', 'false');
     emojiToggle.setAttribute('aria-expanded', 'false');
+    notesPanel.open = false;
     selected = conversation;
     root.classList.add('is-chat-open');
     cursor = 0;
@@ -932,6 +937,7 @@
       notificationsEnabled = false;
       notificationsToggle.setAttribute('aria-pressed', 'false');
       notificationsToggle.setAttribute('aria-label', 'Enable browser notifications');
+      notificationsToggle.title = 'Enable browser notifications';
       try { window.localStorage.setItem('fity-support-admin-notifications', 'false'); } catch { /* Storage can be disabled. */ }
       return;
     }
@@ -950,6 +956,7 @@
     notificationsEnabled = true;
     notificationsToggle.setAttribute('aria-pressed', 'true');
     notificationsToggle.setAttribute('aria-label', 'Disable browser notifications');
+    notificationsToggle.title = 'Notifications on — customer alerts appear when the inbox is in the background';
     try { window.localStorage.setItem('fity-support-admin-notifications', 'true'); } catch { /* Storage can be disabled. */ }
     clearNotice();
   }
@@ -959,9 +966,15 @@
       !notificationsEnabled
       || document.visibilityState !== 'hidden'
       || message.sender_type !== 'customer'
+      || !message.id
+      || notifiedMessageIds.has(message.id)
       || !('Notification' in window)
       || Notification.permission !== 'granted'
     ) return;
+    notifiedMessageIds.add(message.id);
+    if (notifiedMessageIds.size > 200) {
+      notifiedMessageIds.delete(notifiedMessageIds.values().next().value);
+    }
     try {
       new Notification(message.sender_name || 'FityStores customer', {
         body: message.body || 'Sent an attachment.',
@@ -970,6 +983,8 @@
     } catch {
       notificationsEnabled = false;
       notificationsToggle.setAttribute('aria-pressed', 'false');
+      notificationsToggle.setAttribute('aria-label', 'Enable browser notifications');
+      notificationsToggle.title = 'Enable browser notifications';
       showNotice('Your browser could not display the chat notification.');
     }
   }
@@ -988,6 +1003,9 @@
       'aria-label',
       notificationsEnabled ? 'Disable browser notifications' : 'Enable browser notifications',
     );
+    notificationsToggle.title = notificationsEnabled
+      ? 'Notifications on — customer alerts appear when the inbox is in the background'
+      : 'Enable browser notifications';
   }
 
   function insertEmoji(emoji) {

@@ -139,15 +139,20 @@
           <button class="btn primary" type="button" data-support-admin-claim>Claim chat</button>
         </div>
         <div class="support-admin-messages" data-support-admin-messages aria-live="polite" aria-relevant="additions"></div>
-        <section class="support-admin-internal-notes" data-support-admin-notes aria-label="Private agent notes">
-          <h3>Private notes <span>Only visible to the support team</span></h3>
-          <div class="support-admin-internal-note-list" data-support-admin-note-list aria-live="polite"></div>
-          <form data-support-admin-note-form>
-            <label class="visually-hidden" for="support-admin-note">Add a private note</label>
-            <textarea id="support-admin-note" maxlength="2000" rows="2" placeholder="Add a note for the support team…"></textarea>
-            <button type="submit">Add note</button>
-          </form>
-        </section>
+        <details class="support-admin-internal-notes" data-support-admin-notes aria-label="Private agent notes">
+          <summary class="support-admin-internal-notes-summary">
+            <strong>Private notes</strong>
+            <span>Only visible to the support team</span>
+          </summary>
+          <div class="support-admin-notes-content">
+            <div class="support-admin-internal-note-list" data-support-admin-note-list aria-live="polite"></div>
+            <form data-support-admin-note-form>
+              <label class="visually-hidden" for="support-admin-note">Add a private note</label>
+              <textarea id="support-admin-note" maxlength="2000" rows="2" placeholder="Add a note for the support team…"></textarea>
+              <button type="submit">Add note</button>
+            </form>
+          </div>
+        </details>
         <p class="support-admin-typing" data-support-admin-typing hidden><span class="fity-support-dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer is typing…</p>
         <form class="support-admin-compose" data-support-admin-compose hidden>
           <div class="support-admin-compose-tools">
