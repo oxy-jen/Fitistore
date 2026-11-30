@@ -20,6 +20,7 @@
   const typing = root.querySelector('[data-support-admin-typing]');
   const notice = document.querySelector('[data-support-admin-notice]');
   const availability = document.querySelector('[data-support-agent-status]');
+  const refreshButton = document.querySelector('[data-support-admin-refresh]');
   const claimBanner = root.querySelector('[data-support-admin-claim-banner]');
   const fileInput = root.querySelector('[data-support-admin-file]');
   const attachmentPreview = root.querySelector('[data-support-admin-attachment-preview]');
@@ -973,7 +974,7 @@
     availability.focus();
     availability.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
-  root.querySelector('[data-support-admin-refresh]').addEventListener('click', refreshList);
+  refreshButton?.addEventListener('click', refreshList);
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
     if (!file) {
