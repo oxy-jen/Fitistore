@@ -14,6 +14,8 @@ ALTER TABLE admin_user
     ADD COLUMN IF NOT EXISTS profile_image_url VARCHAR(500) NOT NULL DEFAULT '';
 ALTER TABLE admin_user
     ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMP WITHOUT TIME ZONE;
+ALTER TABLE admin_user
+    ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITHOUT TIME ZONE;
 ALTER TABLE support_conversation
     ADD COLUMN IF NOT EXISTS customer_rating INTEGER;
 ALTER TABLE support_conversation

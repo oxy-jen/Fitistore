@@ -117,6 +117,7 @@
       if (agent.active) actions.append(actionButton('Deactivate', 'active-off', agent.id, true));
       else if (agent.activated) actions.append(actionButton('Reactivate', 'active-on', agent.id));
       else actions.append(actionButton('Resend invitation', 'resend', agent.id));
+      actions.append(actionButton('Remove agent', 'remove', agent.id, true));
       card.append(actions);
       agentList.append(card);
     });
@@ -208,6 +209,10 @@
     const id = target.dataset.teamId;
     const action = target.dataset.teamAction;
     let successMessage = '';
+    if (action === 'remove' && !window.confirm(
+      'Remove this agent? Their email and username will be available for a new invitation. '
+      + 'Assigned chats will return to the waiting queue; past transcripts and audit records will remain.',
+    )) return;
     target.disabled = true;
     try {
       if (action === 'active-on' || action === 'active-off') {
@@ -221,6 +226,9 @@
           body: JSON.stringify({}),
         });
         successMessage = 'A new invitation was created. Email delivery starts automatically.';
+      } else if (action === 'remove') {
+        await request(`/admin/support/api/agents/${id}`, { method: 'DELETE' });
+        successMessage = 'Agent removed. Their email and username can now be used for a new invitation.';
       } else if (action === 'revoke-invitation') {
         await request(`/admin/support/api/invitations/${id}/revoke`, {
           method: 'POST',

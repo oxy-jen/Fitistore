@@ -233,7 +233,11 @@ from their emailed link after the administrator assigns their login username.
 Agents choose their password during activation and can sign in through the
 existing admin login using that username (or their invitation email).
 Support-agent accounts are limited to the support inbox and support profile
-routes, not general admin or Design Studio pages.
+routes, not general admin or Design Studio pages. Support managers can remove an
+agent from the team; this disables their login, releases their email and
+username for a new invitation, returns assigned chats to the queue, and retains
+historical transcripts and audit records. Re-run the support-platform migration
+after deploying this schema addition.
 
 The migration rejects Render SQLite databases and requires the configured
 PostgreSQL database. The live Render start command must use one Gunicorn `gthread` worker with a

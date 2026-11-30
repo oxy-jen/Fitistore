@@ -24,6 +24,7 @@ class AdminUser(UserMixin, TimestampMixin, db.Model):
     biography = db.Column(db.String(500), nullable=False, default="", server_default="")
     profile_image_url = db.Column(db.String(500), nullable=False, default="", server_default="")
     email_verified_at = db.Column(db.DateTime)
+    deleted_at = db.Column(db.DateTime)
     failed_logins = db.Column(db.Integer, default=0, nullable=False)
     __table_args__ = (
         CheckConstraint(

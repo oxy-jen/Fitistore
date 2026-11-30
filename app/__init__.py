@@ -738,6 +738,7 @@ def register_cli(app: Flask):
                             "biography": "VARCHAR(500) NOT NULL DEFAULT ''",
                             "profile_image_url": "VARCHAR(500) NOT NULL DEFAULT ''",
                             "email_verified_at": "DATETIME",
+                            "deleted_at": "DATETIME",
                         },
                         "support_conversation": {
                             "customer_rating": "INTEGER",
@@ -777,8 +778,8 @@ def register_cli(app: Flask):
                     column["name"]
                     for column in inspector.get_columns("support_conversation")
                 }
-                if "role" not in user_columns or "email" not in user_columns:
-                    incomplete.append("admin_user (missing role/email)")
+                if not {"role", "email", "deleted_at"} <= user_columns:
+                    incomplete.append("admin_user (missing role/email/deleted_at)")
                 if "customer_rating" not in conversation_columns:
                     incomplete.append("support_conversation (missing customer_rating)")
                 if incomplete:

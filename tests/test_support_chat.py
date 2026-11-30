@@ -911,6 +911,9 @@ def test_support_agent_invitation_username_login_and_activation(support_app):
     assert agent_client.get("/admin/").status_code == 403
     assert agent_client.get("/admin/design-studio").status_code == 403
     assert agent_client.get("/admin/support/team").status_code == 403
+    assert agent_client.delete(
+        f"/admin/support/api/agents/{agent_id}"
+    ).status_code == 403
     assert agent_client.get(f"/support/agent-invitations/{token}").status_code == 410
     profile = agent_client.patch(
         "/admin/support/api/agent/profile",
@@ -950,6 +953,129 @@ def test_support_agent_invitation_username_login_and_activation(support_app):
         activated_agent = db.session.get(AdminUser, agent_id)
         assert activated_agent.active is True
         assert activated_agent.email_verified_at is not None
+
+
+def test_removing_support_agent_releases_email_and_username(support_app):
+    from app.models import (
+        EmailMessage,
+        SupportAgentInvitation,
+        SupportAuditEvent,
+        SupportConversation,
+    )
+
+    manager = support_app.test_client()
+    _sign_in(manager, "1")
+    with support_app.app_context():
+        owner = db.session.get(AdminUser, 1)
+        owner.role = "owner"
+        owner.email = "owner@example.com"
+        db.session.commit()
+
+    invite_payload = {
+        "name": "Amina Wanjiku",
+        "username": "amina.wanjiku",
+        "email": "amina@example.com",
+    }
+    original_invitation = manager.post(
+        "/admin/support/api/agents/invitations",
+        json=invite_payload,
+    )
+    assert original_invitation.status_code == 201
+    agent_id = original_invitation.json["agent"]["id"]
+
+    duplicate_email = manager.post(
+        "/admin/support/api/agents/invitations",
+        json={**invite_payload, "username": "amina.revised"},
+    )
+    assert duplicate_email.status_code == 409
+    assert "Remove that agent" in duplicate_email.json["error"]
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    conversation_id = _start_chat(customer).json["conversation"]["id"]
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(
+            public_id=conversation_id
+        ).one()
+        conversation.assigned_admin_id = agent_id
+        conversation.status = "assigned"
+        invitation = SupportAgentInvitation.query.filter_by(
+            admin_user_id=agent_id
+        ).one()
+        invitation_email = EmailMessage.query.filter_by(
+            idempotency_key=f"support_agent_invitation:{invitation.id}"
+        ).one()
+        token = re.search(
+            r"/agent-invitations/([A-Za-z0-9_-]+)",
+            invitation_email.text_body,
+        ).group(1)
+        db.session.commit()
+
+    removed = manager.delete(f"/admin/support/api/agents/{agent_id}")
+    assert removed.status_code == 200
+    assert removed.json["removed"] is True
+    assert manager.get(f"/support/agent-invitations/{token}").status_code == 410
+
+    reinvited = manager.post(
+        "/admin/support/api/agents/invitations",
+        json=invite_payload,
+    )
+    assert reinvited.status_code == 201, reinvited.json
+    assert reinvited.json["agent"]["username"] == "amina.wanjiku"
+    listed_agents = manager.get("/admin/support/api/agents").json["agents"]
+    assert [agent["id"] for agent in listed_agents] == [reinvited.json["agent"]["id"]]
+
+    with support_app.app_context():
+        removed_agent = db.session.get(AdminUser, agent_id)
+        conversation = SupportConversation.query.filter_by(
+            public_id=conversation_id
+        ).one()
+        old_invitation = SupportAgentInvitation.query.filter_by(
+            admin_user_id=agent_id
+        ).one()
+        assert removed_agent.deleted_at is not None
+        assert removed_agent.email is None
+        assert removed_agent.username.startswith("removed-agent-")
+        assert removed_agent.active is False
+        assert removed_agent.display_name == "Amina Wanjiku"
+        assert old_invitation.revoked_at is not None
+        assert conversation.assigned_admin_id is None
+        assert conversation.status == "waiting"
+        assert SupportAuditEvent.query.filter_by(
+            event_type="agent_removed",
+            target_admin_id=agent_id,
+        ).count() == 1
+
+
+def test_support_platform_migration_adds_agent_removal_timestamp(support_app):
+    from sqlalchemy import inspect, text
+
+    with support_app.app_context():
+        db.session.add(
+            AdminUser(
+                username="owner",
+                password_hash=generate_password_hash("test-password"),
+                role="owner",
+            )
+        )
+        db.session.commit()
+        db.session.execute(text("ALTER TABLE admin_user DROP COLUMN deleted_at"))
+        db.session.commit()
+
+    result = support_app.test_cli_runner().invoke(
+        args=[
+            "migrate-support-platform-schema",
+            "--confirmation",
+            "APPLY SUPPORT PLATFORM MIGRATION",
+            "--backup-confirmation",
+            "I HAVE A VERIFIED RESTORABLE BACKUP",
+        ]
+    )
+    assert result.exit_code == 0, result.output
+    with support_app.app_context():
+        assert "deleted_at" in {
+            column["name"] for column in inspect(db.engine).get_columns("admin_user")
+        }
 
 
 def test_private_notes_and_transfer_stay_out_of_customer_transcript(support_app):

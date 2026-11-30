@@ -165,7 +165,11 @@ def team_dashboard():
 @login_required
 def list_agents():
     _require_support_manager()
-    agents = AdminUser.query.filter_by(role="support_agent").order_by(
+    agents = AdminUser.query.filter_by(
+        role="support_agent",
+    ).filter(
+        AdminUser.deleted_at.is_(None),
+    ).order_by(
         AdminUser.display_name.asc(),
         AdminUser.username.asc(),
     ).all()
@@ -201,13 +205,17 @@ def list_agents():
     invitations = SupportAgentInvitation.query.options(
         selectinload(SupportAgentInvitation.admin_user)
     ).filter(
+        SupportAgentInvitation.admin_user.has(AdminUser.deleted_at.is_(None)),
         SupportAgentInvitation.accepted_at.is_(None),
         SupportAgentInvitation.revoked_at.is_(None),
         SupportAgentInvitation.expires_at > now,
     ).order_by(SupportAgentInvitation.created_at.desc()).all()
     pending_changes = SupportAgentNameChangeRequest.query.options(
         selectinload(SupportAgentNameChangeRequest.admin_user)
-    ).filter_by(status="pending").order_by(
+    ).filter(
+        SupportAgentNameChangeRequest.admin_user.has(AdminUser.deleted_at.is_(None)),
+        SupportAgentNameChangeRequest.status == "pending",
+    ).order_by(
         SupportAgentNameChangeRequest.created_at.asc()
     ).all()
     return jsonify(
@@ -276,8 +284,23 @@ def invite_agent():
         email = validate_email(raw_email, check_deliverability=False).normalized.lower()
     except EmailNotValidError:
         return jsonify({"error": "Enter a valid email address."}), 400
-    if AdminUser.query.filter(func.lower(AdminUser.email) == email).first():
-        return jsonify({"error": "An account already uses this email address."}), 409
+    existing_email_account = AdminUser.query.filter(
+        func.lower(AdminUser.email) == email,
+        AdminUser.deleted_at.is_(None),
+    ).first()
+    if existing_email_account:
+        if existing_email_account.role == "support_agent":
+            return jsonify(
+                {
+                    "error": (
+                        "A support agent already uses this email address. Remove that "
+                        "agent from the team before inviting them with the updated rules."
+                    )
+                }
+            ), 409
+        return jsonify(
+            {"error": "An administrator account already uses this email address."}
+        ), 409
 
     admin_user = AdminUser(
         username=username,
@@ -338,6 +361,7 @@ def accept_invitation(token: str):
         or invitation.expires_at <= now
         or invitation.admin_user.active
         or invitation.admin_user.role != "support_agent"
+        or invitation.admin_user.deleted_at is not None
     ):
         return render_template(
             "admin/support_agent_invitation.html",
@@ -384,7 +408,10 @@ def accept_invitation(token: str):
 @login_required
 def resend_agent_invitation(agent_id: int):
     inviter = _require_support_manager()
-    agent = AdminUser.query.filter_by(id=agent_id, role="support_agent").first_or_404()
+    agent = AdminUser.query.filter_by(
+        id=agent_id,
+        role="support_agent",
+    ).filter(AdminUser.deleted_at.is_(None)).first_or_404()
     if agent.active:
         return jsonify({"error": "This agent has already activated their account."}), 409
     if agent.email_verified_at:
@@ -442,7 +469,10 @@ def revoke_agent_invitation(invitation_id: int):
 @login_required
 def set_agent_active(agent_id: int):
     actor = _require_support_manager()
-    agent = AdminUser.query.filter_by(id=agent_id, role="support_agent").first_or_404()
+    agent = AdminUser.query.filter_by(
+        id=agent_id,
+        role="support_agent",
+    ).filter(AdminUser.deleted_at.is_(None)).first_or_404()
     payload = request.get_json(silent=True) or {}
     active = payload.get("active")
     if not isinstance(active, bool):
@@ -484,6 +514,77 @@ def set_agent_active(agent_id: int):
             namespace="/support",
         )
     return jsonify({"agent": {"id": agent.id, "active": agent.active}})
+
+
+@support_team_bp.delete("/api/agents/<int:agent_id>")
+@login_required
+def remove_agent(agent_id: int):
+    actor = _require_support_manager()
+    agent = AdminUser.query.with_for_update().filter_by(
+        id=agent_id,
+        role="support_agent",
+    ).filter(AdminUser.deleted_at.is_(None)).first_or_404()
+    if agent.id == actor.id:
+        return jsonify({"error": "You cannot remove your own account."}), 409
+
+    now = datetime.utcnow()
+    released_conversations = SupportConversation.query.filter_by(
+        assigned_admin_id=agent.id,
+        status="assigned",
+    ).all()
+    try:
+        for invitation in SupportAgentInvitation.query.filter_by(
+            admin_user_id=agent.id,
+            accepted_at=None,
+            revoked_at=None,
+        ).all():
+            invitation.revoked_at = now
+        for name_change in SupportAgentNameChangeRequest.query.filter_by(
+            admin_user_id=agent.id,
+            status="pending",
+        ).all():
+            name_change.status = "rejected"
+            name_change.reviewed_at = now
+
+        presence = db.session.get(SupportAgentPresence, agent.id)
+        if presence:
+            presence.status = "away"
+            presence.heartbeat_at = now
+        for conversation in released_conversations:
+            conversation.assigned_admin_id = None
+            conversation.status = "waiting"
+            conversation.updated_at = now
+
+        _audit(
+            "agent_removed",
+            actor=actor,
+            target=agent,
+            details="Agent login and contact details were removed; existing records were retained.",
+        )
+        agent.active = False
+        agent.can_manage_support_agents = False
+        agent.email = None
+        agent.username = f"removed-agent-{agent.id}-{token_urlsafe(6).lower()}"
+        agent.password_hash = generate_password_hash(token_urlsafe(32))
+        agent.biography = ""
+        agent.profile_image_url = ""
+        agent.email_verified_at = None
+        agent.deleted_at = now
+        agent.failed_logins = 0
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_agent_removal_failed agent_id=%s", agent_id)
+        return jsonify({"error": "The support agent could not be removed. Please try again."}), 503
+
+    for conversation in released_conversations:
+        socketio.emit(
+            "queue_update",
+            {"conversation_id": conversation.public_id, "status": "waiting"},
+            to="support-agents",
+            namespace="/support",
+        )
+    return jsonify({"removed": True})
 
 
 @support_team_bp.post("/api/agents/<int:agent_id>/name-change-requests/<int:request_id>")
