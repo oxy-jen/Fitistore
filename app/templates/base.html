@@ -40,7 +40,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/cookie-notice.css') }}?v=cookie-notice-20261127-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-gallery-purchase-dock-20261126-v2">
   {% if request.endpoint == 'support_admin.dashboard' or (not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin')) %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-chat-20261130-v15">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-chat-20261130-v16">
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
   {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=email-first-login-20261127-v1">{% endif %}
