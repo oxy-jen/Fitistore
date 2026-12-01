@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 CAMPAIGN_TYPE_FLAGS = {
     "new_product": "EMAIL_MARKETING_NEW_PRODUCTS_ENABLED",
     "special_offer": "EMAIL_MARKETING_OFFERS_ENABLED",
+    "daily_goodies": "EMAIL_MARKETING_DAILY_GOODIES_ENABLED",
     "weekly_picks": "EMAIL_MARKETING_WEEKLY_PICKS_ENABLED",
     "abandoned_cart": "EMAIL_MARKETING_ABANDONED_CART_ENABLED",
     "seasonal": "EMAIL_MARKETING_SEASONAL_ENABLED",
@@ -82,7 +83,7 @@ def validate_campaign_content(*, name: str, subject: str, body: str, campaign_ty
             for product in products
         ):
             raise ValueError("Special-offer campaigns require selected products with a current reduced price.")
-    if require_products and campaign_type in {"new_product", "weekly_picks", "seasonal"} and not product_ids:
+    if require_products and campaign_type in {"new_product", "daily_goodies", "weekly_picks", "seasonal"} and not product_ids:
         raise ValueError("Select at least one product for this campaign type.")
     if campaign_type == "abandoned_cart" and product_ids:
         raise ValueError("Abandoned-cart campaigns use each customer's own cart; do not select shared products.")

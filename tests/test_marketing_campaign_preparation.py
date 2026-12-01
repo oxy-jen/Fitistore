@@ -5,7 +5,7 @@ from test_app import app, app_context
 from app.extensions import db
 from app.models import (
     CustomerAccount, CustomerCart, CustomerOrderLink, EmailCampaign, EmailCampaignRecipient,
-    EmailMessage, Order, OrderItem, Product,
+    EmailMessage, MarketingAutomationSettings, Order, OrderItem, Product,
 )
 
 
@@ -78,21 +78,100 @@ def test_unavailable_new_arrival_is_not_prepared(app, app_context):
 
 def test_weekly_pick_is_unique_and_uses_non_popularity_copy_without_signals(app, app_context):
     from app.services.marketing_campaign_preparation import prepare_marketing_campaign_drafts
+    from app.services.marketing_automation import automation_schedule_state
 
     now = _now()
     app.config["EMAIL_MARKETING_PREPARATION_ENABLED"] = True
     db.session.commit()
     first = prepare_marketing_campaign_drafts(now=now)
     second = prepare_marketing_campaign_drafts(now=now + timedelta(days=1))
-    week = now.isocalendar()
+    week = automation_schedule_state(None, now)["weekly_key"]
     campaign = EmailCampaign.query.filter_by(
-        generation_key=f"prepare:weekly_picks:{week.year}-W{week.week:02d}"
+        generation_key=f"prepare:weekly_picks:{week}"
     ).one()
 
     assert first["weekly_picks"] == 1
     assert second["weekly_picks"] == 0
     assert campaign.status == "draft" and campaign.approved_at is None
     assert "popular" not in campaign.body.lower() and "most added" not in campaign.body.lower()
+
+
+def test_daily_goodies_are_generated_once_after_configured_local_hour(app, app_context):
+    from app.services.marketing_campaign_preparation import prepare_marketing_campaign_drafts
+
+    account = _eligible_account("daily-auto@example.test")
+    settings = MarketingAutomationSettings(
+        id=1, enabled=True, daily_goodies_enabled=True, daily_goodies_hour=9,
+        weekly_picks_enabled=False, weekly_picks_weekday=0, weekly_picks_hour=10,
+        timezone_name="Africa/Nairobi",
+    )
+    db.session.add(settings)
+    app.config.update(
+        EMAIL_MARKETING_PREPARATION_ENABLED=True,
+        EMAIL_MARKETING_QUEUE_ENABLED=True,
+        EMAIL_MARKETING_DAILY_GOODIES_ENABLED=True,
+        EMAIL_MARKETING_WEEKLY_PICKS_ENABLED=False,
+        EMAIL_MARKETING_NEW_PRODUCTS_ENABLED=False,
+        EMAIL_MARKETING_OFFERS_ENABLED=False,
+        EMAIL_MARKETING_ABANDONED_CART_ENABLED=False,
+    )
+    db.session.commit()
+
+    now = datetime(2026, 12, 1, 6, 0)
+    first = prepare_marketing_campaign_drafts(now=now)
+    second = prepare_marketing_campaign_drafts(now=now + timedelta(minutes=10))
+    campaign = EmailCampaign.query.filter_by(
+        generation_key="prepare:daily_goodies:2026-12-01",
+    ).one()
+    recipient = EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).one()
+    message = db.session.get(EmailMessage, recipient.message_id)
+
+    assert first["daily_goodies"] == 1
+    assert second["daily_goodies"] == 0
+    assert campaign.campaign_type == "daily_goodies"
+    assert first["auto_schedule"]["scheduled"] == 1
+    assert second["auto_schedule"]["scheduled"] == 0
+    assert campaign.status == "scheduled"
+    assert recipient.account_id == account.id
+    assert message is not None and message.status == "queued"
+
+
+def test_weekly_picks_schedule_only_once_when_admin_schedule_is_due(app, app_context):
+    from app.services.marketing_campaign_preparation import prepare_marketing_campaign_drafts
+
+    account = _eligible_account("weekly-auto@example.test")
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, daily_goodies_enabled=False, daily_goodies_hour=9,
+        weekly_picks_enabled=True, weekly_picks_weekday=1, weekly_picks_hour=10,
+        timezone_name="Africa/Nairobi",
+    ))
+    app.config.update(
+        EMAIL_MARKETING_PREPARATION_ENABLED=True,
+        EMAIL_MARKETING_QUEUE_ENABLED=True,
+        EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED=False,
+        EMAIL_MARKETING_WEEKLY_PICKS_ENABLED=True,
+        EMAIL_MARKETING_DAILY_GOODIES_ENABLED=True,
+        EMAIL_MARKETING_NEW_PRODUCTS_ENABLED=False,
+        EMAIL_MARKETING_OFFERS_ENABLED=False,
+        EMAIL_MARKETING_ABANDONED_CART_ENABLED=False,
+    )
+    db.session.commit()
+
+    now = datetime(2026, 12, 1, 7, 0)
+    first = prepare_marketing_campaign_drafts(now=now)
+    second = prepare_marketing_campaign_drafts(now=now + timedelta(minutes=10))
+    campaign = EmailCampaign.query.filter_by(
+        generation_key="prepare:weekly_picks:2026-W49",
+    ).one()
+    recipient = EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).one()
+    message = db.session.get(EmailMessage, recipient.message_id)
+
+    assert first["auto_schedule"]["scheduled"] == 1
+    assert second["auto_schedule"]["scheduled"] == 0
+    assert campaign.status == "scheduled"
+    assert campaign.generation_reference == '{"automated_recurring":true,"period_key":"2026-W49"}'
+    assert recipient.account_id == account.id
+    assert message is not None and message.status == "queued"
 
 
 def test_abandoned_cart_draft_requires_idle_eligible_cart_and_targets_one_episode(app, app_context):

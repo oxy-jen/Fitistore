@@ -64,6 +64,7 @@ class Config:
     EMAIL_MARKETING_ABANDONED_CART_IDLE_MINUTES = max(5, min(10080, int(os.environ.get("EMAIL_MARKETING_ABANDONED_CART_IDLE_MINUTES", "180"))))
     EMAIL_MARKETING_NEW_PRODUCTS_ENABLED = os.environ.get("EMAIL_MARKETING_NEW_PRODUCTS_ENABLED", "false").strip().lower() == "true"
     EMAIL_MARKETING_OFFERS_ENABLED = os.environ.get("EMAIL_MARKETING_OFFERS_ENABLED", "false").strip().lower() == "true"
+    EMAIL_MARKETING_DAILY_GOODIES_ENABLED = os.environ.get("EMAIL_MARKETING_DAILY_GOODIES_ENABLED", "false").strip().lower() == "true"
     EMAIL_MARKETING_WEEKLY_PICKS_ENABLED = os.environ.get("EMAIL_MARKETING_WEEKLY_PICKS_ENABLED", "false").strip().lower() == "true"
     EMAIL_MARKETING_ABANDONED_CART_ENABLED = os.environ.get("EMAIL_MARKETING_ABANDONED_CART_ENABLED", "false").strip().lower() == "true"
     EMAIL_MARKETING_SEASONAL_ENABLED = os.environ.get("EMAIL_MARKETING_SEASONAL_ENABLED", "false").strip().lower() == "true"

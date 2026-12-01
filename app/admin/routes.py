@@ -20,7 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 from app.extensions import db
-from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, HomeCategoryCustomCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
+from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, HomeCategoryCustomCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingAutomationSettings, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
 from app.services.mamba_collection import MAMBA_CATEGORY_NAMES, mamba_collection_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, CATEGORY_GROUPS_BY_KEY, category_group_key, category_thumbnails_schema_ready
 from app.services.home_category_cards import (
@@ -498,7 +498,93 @@ def send_service_customer_email():
 @admin_bp.route("/email/automation", methods=["GET", "POST"])
 @login_required
 def email_automation():
-    return render_template("admin/email_automation.html", title="Email automation")
+    from sqlalchemy import inspect
+
+    inspector = inspect(db.engine)
+    needed = (
+        MarketingAutomationSettings, EmailCampaign, EmailCampaignRecipient,
+        EmailMessage, CustomerToken, CustomerAccount, Product,
+    )
+    missing = [
+        item for model in needed
+        for item in model_schema_missing(model, inspector)
+    ]
+    if missing:
+        return render_template(
+            "admin/email_automation.html", title="Email automation",
+            schema_ready=False, missing=missing,
+        )
+
+    settings = db.session.get(MarketingAutomationSettings, 1)
+    if settings is None:
+        settings = MarketingAutomationSettings(
+            id=1, enabled=False, daily_goodies_enabled=False,
+            daily_goodies_hour=9, weekly_picks_enabled=False,
+            weekly_picks_weekday=0, weekly_picks_hour=10,
+            abandoned_cart_enabled=False, abandoned_cart_minutes=180,
+            timezone_name="Africa/Nairobi",
+        )
+
+    if request.method == "POST":
+        def schedule_number(field, minimum, maximum):
+            try:
+                value = int(request.form.get(field, ""))
+            except (TypeError, ValueError):
+                raise ValueError(f"Enter a valid value for {field.replace('_', ' ')}.") from None
+            if not minimum <= value <= maximum:
+                raise ValueError(
+                    f"{field.replace('_', ' ').capitalize()} must be between {minimum} and {maximum}."
+                )
+            return value
+
+        try:
+            settings.enabled = request.form.get("enabled") == "1"
+            settings.daily_goodies_enabled = request.form.get("daily_goodies_enabled") == "1"
+            settings.daily_goodies_hour = schedule_number("daily_goodies_hour", 0, 23)
+            settings.weekly_picks_enabled = request.form.get("weekly_picks_enabled") == "1"
+            settings.weekly_picks_weekday = schedule_number("weekly_picks_weekday", 0, 6)
+            settings.weekly_picks_hour = schedule_number("weekly_picks_hour", 0, 23)
+            db.session.add(settings)
+            from app.services.marketing_campaign_auto_schedule import cancel_automated_campaigns
+            paused_types = []
+            if not settings.enabled or not settings.daily_goodies_enabled:
+                paused_types.append("daily_goodies")
+            if not settings.enabled or not settings.weekly_picks_enabled:
+                paused_types.append("weekly_picks")
+            cancellation = cancel_automated_campaigns(paused_types)
+            db.session.commit()
+        except ValueError as exc:
+            db.session.rollback()
+            flash(str(exc), "error")
+            return redirect(url_for("admin.email_automation"))
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception("Marketing automation settings could not be saved.")
+            flash("Automation settings could not be saved. No settings were changed.", "error")
+            return redirect(url_for("admin.email_automation"))
+
+        message = "Automation settings saved."
+        if cancellation["cancelled"]:
+            message += f" Cancelled {cancellation['cancelled']} pending automated campaign(s)."
+        if cancellation["in_progress"]:
+            message += " A campaign already being dispatched could not be cancelled."
+        flash(message, "success" if not cancellation["in_progress"] else "warning")
+        return redirect(url_for("admin.email_automation"))
+
+    from app.services.marketing_automation import next_scheduled_runs
+    upcoming = [
+        (label, scheduled.strftime("%a, %d %b %Y at %H:%M"))
+        for label, scheduled in next_scheduled_runs(settings)
+    ]
+    generated_campaigns = EmailCampaign.query.filter(or_(
+        EmailCampaign.generation_key.like("prepare:daily_goodies:%"),
+        EmailCampaign.generation_key.like("prepare:weekly_picks:%"),
+    )).order_by(EmailCampaign.created_at.desc(), EmailCampaign.id.desc()).limit(10).all()
+    return render_template(
+        "admin/email_automation.html", title="Email automation",
+        schema_ready=True, automation_settings=settings, upcoming=upcoming,
+        generated_campaigns=generated_campaigns,
+    )
 
 
 @admin_bp.get("/email/automation/preview/<campaign_type>")

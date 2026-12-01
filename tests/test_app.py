@@ -7936,7 +7936,7 @@ def test_automation_page_is_disabled_without_accessing_automation_tables(client,
     client.post("/admin/login", data={"username": "owner", "password": "secret123"})
     response = client.get("/admin/email/automation")
     assert response.status_code == 200
-    assert b"Automation is disabled" in response.data
+    assert b"Automation setup unavailable" in response.data
     assert b"manual customer email centre" in response.data.lower()
 
 

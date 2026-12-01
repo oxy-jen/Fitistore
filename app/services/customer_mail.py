@@ -673,13 +673,19 @@ def _claim_marketing_dispatch(record: EmailMessage, *, claim_token: str | None =
             if record.campaign_id is not None:
                 from app.models import EmailCampaign, EmailCampaignRecipient
                 campaign = connection.execute(
-                    select(EmailCampaign.status, EmailCampaign.scheduled_for, EmailCampaign.campaign_type)
+                    select(
+                        EmailCampaign.status, EmailCampaign.scheduled_for,
+                        EmailCampaign.campaign_type, EmailCampaign.generation_reference,
+                    )
                     .where(EmailCampaign.id == record.campaign_id)
                     .with_for_update()
                 ).mappings().first()
                 if (not campaign or campaign["status"] not in {"scheduled", "sending_now"}
                         or not campaign["scheduled_for"] or campaign["scheduled_for"] > datetime.now(timezone.utc).replace(tzinfo=None)
-                        or not _marketing_campaign_type_enabled(campaign["campaign_type"])):
+                        or not _marketing_campaign_type_enabled(campaign["campaign_type"])
+                        or not _automated_recurring_campaign_enabled(
+                            connection, campaign["campaign_type"], campaign["generation_reference"],
+                        )):
                     return False, None, "queued"
                 expected_kind = MARKETING_CAMPAIGN_TYPE_KINDS.get(campaign["campaign_type"])
                 recipient_link = connection.execute(select(EmailCampaignRecipient.id).where(
@@ -1117,6 +1123,7 @@ def _marketing_campaign_type_enabled(campaign_type: str) -> bool:
     config_keys = {
         "new_product": "EMAIL_MARKETING_NEW_PRODUCTS_ENABLED",
         "special_offer": "EMAIL_MARKETING_OFFERS_ENABLED",
+        "daily_goodies": "EMAIL_MARKETING_DAILY_GOODIES_ENABLED",
         "weekly_picks": "EMAIL_MARKETING_WEEKLY_PICKS_ENABLED",
         "abandoned_cart": "EMAIL_MARKETING_ABANDONED_CART_ENABLED",
         "seasonal": "EMAIL_MARKETING_SEASONAL_ENABLED",
@@ -1126,6 +1133,29 @@ def _marketing_campaign_type_enabled(campaign_type: str) -> bool:
         campaign_type in MARKETING_CAMPAIGN_TYPES
         and bool(current_app.config.get(config_keys[campaign_type], False))
     )
+
+
+def _automated_recurring_campaign_enabled(connection, campaign_type: str,
+                                           generation_reference: str | None) -> bool:
+    if campaign_type not in {"daily_goodies", "weekly_picks"}:
+        return True
+    try:
+        reference = json.loads(generation_reference or "{}")
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(reference, dict) or reference.get("automated_recurring") is not True:
+        return True
+
+    from app.models import MarketingAutomationSettings
+
+    setting = {
+        "daily_goodies": MarketingAutomationSettings.daily_goodies_enabled,
+        "weekly_picks": MarketingAutomationSettings.weekly_picks_enabled,
+    }[campaign_type]
+    row = connection.execute(select(
+        MarketingAutomationSettings.enabled, setting,
+    ).where(MarketingAutomationSettings.id == 1)).first()
+    return bool(row and row[0] and row[1])
 
 
 def process_marketing_email_queue(*, limit: int = 25, now: datetime | None = None,

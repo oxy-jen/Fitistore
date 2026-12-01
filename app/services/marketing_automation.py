@@ -341,6 +341,46 @@ def run_marketing_automation():
     return {"status": "paused", "campaigns": 0, "abandoned": 0}
 
 
+def automation_schedule_state(settings, now=None):
+    """Return local period keys and schedules that are due for recurring picks."""
+    try:
+        zone = ZoneInfo(settings.timezone_name if settings else "Africa/Nairobi")
+    except ZoneInfoNotFoundError:
+        zone = ZoneInfo("Africa/Nairobi")
+
+    if now is None:
+        utc_now = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        utc_now = now.replace(tzinfo=timezone.utc)
+    else:
+        utc_now = now.astimezone(timezone.utc)
+    local_now = utc_now.astimezone(zone)
+    iso_year, iso_week, _ = local_now.isocalendar()
+    due_types = set()
+
+    if settings and settings.enabled:
+        daily_hour = settings.daily_goodies_hour
+        if (settings.daily_goodies_enabled and 0 <= daily_hour <= 23
+                and local_now.hour >= daily_hour):
+            due_types.add("daily_goodies")
+        weekly_weekday = settings.weekly_picks_weekday
+        weekly_hour = settings.weekly_picks_hour
+        if (settings.weekly_picks_enabled and 0 <= weekly_weekday <= 6
+                and 0 <= weekly_hour <= 23
+                and (
+                    local_now.weekday() > weekly_weekday
+                    or (local_now.weekday() == weekly_weekday and local_now.hour >= weekly_hour)
+                )):
+            due_types.add("weekly_picks")
+
+    return {
+        "local_now": local_now,
+        "daily_key": local_now.date().isoformat(),
+        "weekly_key": f"{iso_year}-W{iso_week:02d}",
+        "due_types": due_types,
+    }
+
+
 def next_scheduled_runs(settings, now=None):
     """Return concise next local run times for enabled schedules."""
     try:
@@ -349,11 +389,14 @@ def next_scheduled_runs(settings, now=None):
         zone=ZoneInfo("Africa/Nairobi")
     local_now=now or datetime.now(timezone.utc).astimezone(zone)
     rows=[]
-    if settings.enabled and settings.daily_goodies_enabled:
+    if (settings.enabled and settings.daily_goodies_enabled
+            and 0 <= settings.daily_goodies_hour <= 23):
         due=local_now.replace(hour=settings.daily_goodies_hour,minute=0,second=0,microsecond=0)
         if due<=local_now:due+=timedelta(days=1)
         rows.append(("Daily Fity Goodies",due))
-    if settings.enabled and settings.weekly_picks_enabled:
+    if (settings.enabled and settings.weekly_picks_enabled
+            and 0 <= settings.weekly_picks_weekday <= 6
+            and 0 <= settings.weekly_picks_hour <= 23):
         days=(settings.weekly_picks_weekday-local_now.weekday())%7
         due=(local_now+timedelta(days=days)).replace(hour=settings.weekly_picks_hour,minute=0,second=0,microsecond=0)
         if due<=local_now:due+=timedelta(days=7)

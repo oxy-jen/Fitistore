@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models import (
     AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink,
-    EmailCampaign, InventoryMovement, Order, OrderItem, Product,
+    EmailCampaign, InventoryMovement, MarketingAutomationSettings, Order, OrderItem, Product,
 )
 
 
@@ -134,17 +134,23 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
     from flask import current_app
     if not current_app.config.get("EMAIL_MARKETING_PREPARATION_ENABLED", False):
         return {"status": "disabled", "created": 0,
-                "new_arrivals": 0, "abandoned_carts": 0, "weekly_picks": 0,
+                "new_arrivals": 0, "abandoned_carts": 0, "daily_goodies": 0, "weekly_picks": 0,
                 "special_offers": 0, "auto_schedule": {"status": "disabled", "scheduled": 0, "skipped": 0}}
 
     now = now or _now()
     admin = AdminUser.query.order_by(AdminUser.id).first()
     if not admin:
         return {"status": "no_admin", "created": 0,
-                "new_arrivals": 0, "abandoned_carts": 0, "weekly_picks": 0,
+                "new_arrivals": 0, "abandoned_carts": 0, "daily_goodies": 0, "weekly_picks": 0,
                 "special_offers": 0, "auto_schedule": {"status": "disabled", "scheduled": 0, "skipped": 0}}
 
-    created = {"new_arrivals": 0, "abandoned_carts": 0, "weekly_picks": 0, "special_offers": 0}
+    settings = db.session.get(MarketingAutomationSettings, 1)
+    from app.services.marketing_automation import automation_schedule_state
+    schedule_state = automation_schedule_state(settings, now)
+    created = {
+        "new_arrivals": 0, "abandoned_carts": 0, "daily_goodies": 0,
+        "weekly_picks": 0, "special_offers": 0,
+    }
     lookback_days = max(1, min(30, int(current_app.config.get("EMAIL_MARKETING_NEW_ARRIVAL_LOOKBACK_DAYS", 7))))
     lookback_start = now - timedelta(days=lookback_days)
     last_product_id = 0
@@ -222,8 +228,25 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
         ):
             created["special_offers"] += 1
 
-    iso_year, iso_week, _ = now.isocalendar()
-    weekly_key = f"{iso_year}-W{iso_week:02d}"
+    if "daily_goodies" in schedule_state["due_types"]:
+        daily_key = schedule_state["daily_key"]
+        if not EmailCampaign.query.filter_by(
+            generation_key=_campaign_key("daily_goodies", daily_key),
+        ).first():
+            from app.services.marketing_automation import _choose_products
+            products, intro = _choose_products(
+                "daily_goodies", day_index=schedule_state["local_now"].timetuple().tm_yday,
+            )
+            if products and _save_generated_draft(
+                admin=admin, source="daily_goodies", key_ref=daily_key,
+                name=f"Daily Fity Goodies — {daily_key}",
+                subject="Fity Goodies are here",
+                body=intro, campaign_type="daily_goodies", products=products,
+                reason="Selected from currently available products using recorded offers and activity; stock and consent are checked again before dispatch.",
+            ):
+                created["daily_goodies"] += 1
+
+    weekly_key = schedule_state["weekly_key"]
     if not EmailCampaign.query.filter_by(generation_key=_campaign_key("weekly_picks", weekly_key)).first():
         # Reuse the established paid-sales/cart-add ranking. If it has no
         # evidence, choose available catalogue entries without popularity claims.
@@ -244,10 +267,8 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
 
     db.session.commit()
 
-    auto_schedule = {"status": "disabled", "scheduled": 0, "skipped": 0}
-    if current_app.config.get("EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED", False):
-        from app.services.marketing_campaign_auto_schedule import auto_schedule_generated_campaigns
-        auto_schedule = auto_schedule_generated_campaigns(now=now)
+    from app.services.marketing_campaign_auto_schedule import auto_schedule_generated_campaigns
+    auto_schedule = auto_schedule_generated_campaigns(now=now)
 
     return {"status": "prepared", "created": sum(created.values()), **created,
             "auto_schedule": auto_schedule}

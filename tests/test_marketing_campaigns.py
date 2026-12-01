@@ -7,6 +7,7 @@ from app.extensions import db
 from app.models import (
     CustomerAccount, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt,
     EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailMessage,
+    MarketingAutomationSettings,
 )
 
 def _utcnow():
@@ -149,6 +150,68 @@ def test_campaign_type_gate_and_master_gate_both_fail_closed(app, app_context):
     assert result["marketing_types_disabled"] == 1
     assert message.status == "queued"
     assert campaign.status == "scheduled"
+
+
+def test_admin_can_pause_recurring_automation_and_cancel_queued_campaign(client, app_context):
+    settings = MarketingAutomationSettings(
+        id=1, enabled=True, daily_goodies_enabled=False, daily_goodies_hour=9,
+        weekly_picks_enabled=True, weekly_picks_weekday=0, weekly_picks_hour=10,
+        timezone_name="Africa/Nairobi",
+    )
+    db.session.add(settings)
+    campaign, _account, message = _campaign_with_message("weekly_picks")
+    campaign.generation_key = "prepare:weekly_picks:2026-W49"
+    campaign.generation_reference = '{"automated_recurring":true,"period_key":"2026-W49"}'
+    db.session.commit()
+
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    page = client.get("/admin/email/automation")
+    assert page.status_code == 200
+    assert b"Enable recurring campaign automation" in page.data
+
+    response = client.post("/admin/email/automation", data={
+        "enabled": "1",
+        "daily_goodies_hour": "9",
+        "weekly_picks_weekday": "0",
+        "weekly_picks_hour": "10",
+    }, follow_redirects=True)
+
+    db.session.refresh(settings)
+    db.session.refresh(campaign)
+    db.session.refresh(message)
+    assert response.status_code == 200
+    assert b"Automation settings saved" in response.data
+    assert settings.enabled is True and settings.weekly_picks_enabled is False
+    assert campaign.status == "cancelled"
+    assert message.status == "suppressed"
+
+
+def test_paused_recurring_campaign_is_not_claimed_by_worker(marketing_enabled, app_context, monkeypatch):
+    settings = MarketingAutomationSettings(
+        id=1, enabled=False, daily_goodies_enabled=False, daily_goodies_hour=9,
+        weekly_picks_enabled=True, weekly_picks_weekday=0, weekly_picks_hour=10,
+        timezone_name="Africa/Nairobi",
+    )
+    db.session.add(settings)
+    campaign, _account, message = _campaign_with_message("weekly_picks")
+    campaign.generation_key = "prepare:weekly_picks:2026-W49"
+    campaign.generation_reference = '{"automated_recurring":true,"period_key":"2026-W49"}'
+    db.session.commit()
+
+    from app.services import customer_mail
+    marketing_enabled.config["EMAIL_MARKETING_WEEKLY_PICKS_ENABLED"] = True
+    monkeypatch.setattr(customer_mail, "mail_configuration_status", lambda: (True, ""))
+    delivered = []
+    monkeypatch.setattr(customer_mail, "_send_brevo", lambda *args: delivered.append(args))
+
+    result = customer_mail.process_marketing_email_queue(
+        now=_utcnow(), confirmation="RUN MARKETING EMAIL QUEUE",
+    )
+
+    db.session.refresh(message)
+    assert result["sent"] == 0
+    assert message.status == "queued"
+    assert delivered == []
 
 
 def test_campaign_worker_sends_only_due_campaign_linked_messages(marketing_enabled, app_context, monkeypatch):

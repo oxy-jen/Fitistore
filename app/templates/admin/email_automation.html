@@ -1,4 +1,91 @@
-{% extends "base.html" %}{% block content %}
-<section class="page-head"><p class="eyebrow">Email tools</p><h1>Automation is disabled</h1><p>FityStores is using administrator sent emails only. No automated promotions or abandoned cart emails will run.</p></section>
-<section class="form-card"><h2>Manual customer email</h2><p>Use the manual customer email centre to choose recipients and compose a message. Sending remains subject to customer verification, consent, and the available email history schema.</p><a class="btn primary" href="{{ url_for('admin.email_center') }}">Open customer email centre</a></section>
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Email tools</p>
+  <h1>Automated campaigns</h1>
+  <p>Choose when FityStores prepares and schedules recurring product picks. The free GitHub Actions worker checks the queue on its schedule; GitHub may delay scheduled runs.</p>
+</section>
+
+{% if not schema_ready %}
+<section class="form-card">
+  <h2>Automation setup unavailable</h2>
+  <p>The existing customer email and campaign schema is not complete. Apply the existing email schema migration before changing automation settings. No messages were sent.</p>
+  <p>Missing: {{ missing|join(", ") }}</p>
+  <a class="btn primary" href="{{ url_for('admin.email_center') }}">Open customer email centre</a>
+</section>
+{% else %}
+<section class="form-card">
+  <h2>Daily and weekly product picks</h2>
+  <p>Generated campaigns use current in-stock products. Sending still requires the worker, provider configuration, verified customer consent, suppression checks, and the 24-hour frequency cap.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="check">
+      <input type="checkbox" name="enabled" value="1" {% if automation_settings.enabled %}checked{% endif %}>
+      Enable recurring campaign automation
+    </label>
+    <div class="field-grid">
+      <label class="check">
+        <input type="checkbox" name="daily_goodies_enabled" value="1" {% if automation_settings.daily_goodies_enabled %}checked{% endif %}>
+        Send Daily Fity Goodies
+      </label>
+      <label>Daily send hour (0-23, {{ automation_settings.timezone_name }})
+        <input type="number" name="daily_goodies_hour" min="0" max="23" required value="{{ automation_settings.daily_goodies_hour }}">
+      </label>
+      <label class="check">
+        <input type="checkbox" name="weekly_picks_enabled" value="1" {% if automation_settings.weekly_picks_enabled %}checked{% endif %}>
+        Send weekly picks
+      </label>
+      <label>Weekly send day
+        <select name="weekly_picks_weekday">
+          {% for value, label in [(0, 'Monday'), (1, 'Tuesday'), (2, 'Wednesday'), (3, 'Thursday'), (4, 'Friday'), (5, 'Saturday'), (6, 'Sunday')] %}
+          <option value="{{ value }}" {% if automation_settings.weekly_picks_weekday == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Weekly send hour (0-23, {{ automation_settings.timezone_name }})
+        <input type="number" name="weekly_picks_hour" min="0" max="23" required value="{{ automation_settings.weekly_picks_hour }}">
+      </label>
+    </div>
+    <p>Pausing a schedule cancels pending automatically scheduled picks. A message already claimed by the email provider cannot be recalled.</p>
+    <button class="btn primary" type="submit">Save automation settings</button>
+  </form>
+</section>
+
+<section class="form-card">
+  <h2>Next scheduled runs</h2>
+  {% if upcoming %}
+  <ul>{% for label, scheduled in upcoming %}<li><strong>{{ label }}:</strong> {{ scheduled }} {{ automation_settings.timezone_name }}</li>{% endfor %}</ul>
+  {% else %}
+  <p>Recurring automation is paused or no schedule is enabled.</p>
+  {% endif %}
+</section>
+
+<section class="form-card">
+  <h2>Recent generated campaigns</h2>
+  {% if generated_campaigns %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Campaign</th><th>Status</th><th>Scheduled</th></tr></thead>
+      <tbody>
+        {% for campaign in generated_campaigns %}
+        <tr>
+          <td><a href="{{ url_for('admin.email_campaign_detail', campaign_id=campaign.id) }}">{{ campaign.name }}</a></td>
+          <td>{{ campaign.status|replace('_', ' ')|title }}</td>
+          <td>{{ campaign.scheduled_for.strftime('%Y-%m-%d %H:%M UTC') if campaign.scheduled_for else 'Not scheduled' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No daily or weekly campaigns have been generated yet.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="form-card">
+  <h2>Manual customer email</h2>
+  <p>Use the manual customer email centre to choose recipients and compose a message.</p>
+  <a class="btn" href="{{ url_for('admin.email_center') }}">Open customer email centre</a>
+</section>
 {% endblock %}
