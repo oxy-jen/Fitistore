@@ -3366,29 +3366,63 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-wait-dots {
+  position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
-  padding: 0 3px;
+  width: 42px;
+  height: 20px;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #f2dce0;
+  border-radius: 999px;
+  background: #fff7f8;
+}
+
+.fity-support-wait-dots::before {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -45%;
+  width: 45%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(223, 23, 44, .24), transparent);
+  animation: fity-support-agent-scan 1.8s linear infinite;
+  content: "";
 }
 
 .fity-support-wait-dots i {
-  width: 9px;
-  height: 9px;
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--support-red);
-  animation: fity-support-dot 1.15s infinite ease-in-out;
+  transform: translateY(-50%);
+  animation: fity-support-agent-dot-scan 1.8s ease-in-out infinite;
 }
 
 .fity-support-wait-dots i:nth-child(2) {
-  animation-delay: .16s;
-  opacity: .7;
+  left: 16px;
+  animation-delay: .3s;
 }
 
 .fity-support-wait-dots i:nth-child(3) {
-  animation-delay: .32s;
-  opacity: .45;
+  left: 28px;
+  animation-delay: .6s;
+}
+
+@keyframes fity-support-agent-scan {
+  0% { opacity: 0; transform: translateX(0); }
+  20%, 80% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(48px); }
+}
+
+@keyframes fity-support-agent-dot-scan {
+  0% { opacity: .25; transform: translate(0, -50%) scale(.75); }
+  20%, 75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(26px, -50%) scale(.75); }
 }
 
 .fity-support-wait-copy {
@@ -3403,9 +3437,16 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-wait-copy small {
+  min-height: 2.6em;
   color: #73798b;
   font-size: .63rem;
   line-height: 1.35;
+  transition: opacity .18s ease, transform .18s ease;
+}
+
+.fity-support-wait-copy small.is-changing {
+  opacity: 0;
+  transform: translateY(3px);
 }
 
 .fity-support-transcript {
@@ -3453,6 +3494,49 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 
 .fity-support-message-row.is-pending {
   opacity: .75;
+}
+
+.fity-support-agent-joined {
+  display: inline-flex;
+  max-width: 100%;
+  align-self: center;
+  align-items: center;
+  gap: 8px;
+  margin: 7px auto;
+  padding: 7px 12px 7px 8px;
+  border: 1px solid #e2e6ee;
+  border-radius: 999px;
+  color: #596173;
+  background: linear-gradient(120deg, #fff, #f7f8fc);
+  box-shadow: 0 3px 10px rgba(32, 40, 62, .06);
+  animation: fity-support-message-in .2s ease-out both;
+}
+
+.fity-support-agent-joined .fity-support-message-avatar {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  margin: 0;
+}
+
+.fity-support-agent-joined-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.fity-support-agent-joined-copy strong {
+  overflow: hidden;
+  color: #303649;
+  font-size: .69rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fity-support-agent-joined-copy small {
+  color: #73798b;
+  font-size: .61rem;
+  line-height: 1.25;
 }
 
 .fity-support-message-avatar {
@@ -3780,8 +3864,14 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 
 @media (prefers-reduced-motion: reduce) {
   .fity-support-message-row,
+  .fity-support-agent-joined,
+  .fity-support-wait-dots::before,
   .fity-support-wait-dots i {
     animation: none;
+  }
+
+  .fity-support-wait-copy small {
+    transition: none;
   }
 }
 

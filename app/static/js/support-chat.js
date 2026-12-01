@@ -72,6 +72,12 @@
     message?.sender_name === 'FityStores Assistant'
     && /^(?:We're still here!|Thank you for waiting!|We appreciate your patience!)/.test(message.body || '')
   );
+  const queueWaitMessages = [
+    'Looking for the next available agent…',
+    'Checking who’s ready to help…',
+    'Your place in line is saved…',
+    'Connecting you as soon as someone’s free…',
+  ];
   const topicPrompts = {
     general: {
       prompt: 'What would you like help with today?',
@@ -113,6 +119,8 @@
   let agentAvailable = false;
   let messageTimer = null;
   let reassuranceTimer = null;
+  let queueMessageTimer = null;
+  let queueMessageIndex = 0;
   let reassuranceRequestInFlight = false;
   let agentResponded = false;
   let typingTimer = null;
@@ -200,6 +208,7 @@
     panel.hidden = !open;
     root.classList.toggle('is-open', open);
     if (!open) {
+      stopQueueMessageRotation();
       settingsMenu.hidden = true;
       settingsToggle.setAttribute('aria-expanded', 'false');
     }
@@ -212,6 +221,9 @@
         ensureSocketClient();
         refreshMessages();
       }
+      if (conversation?.status === 'waiting' && !loader.hidden) {
+        startQueueMessageRotation();
+      }
     } else {
       launcher.focus();
     }
@@ -223,6 +235,7 @@
     if (isHumanAgentMessage(message)) {
       agentResponded = true;
       stopReassurancePolling();
+      stopQueueMessageRotation();
       loader.hidden = true;
       typing.hidden = true;
     }
@@ -257,6 +270,12 @@
         messages.append(divider);
       }
     }
+    if (isHumanAgentMessage(message)) {
+      const currentAgent = conversation?.assigned_agent?.name === message.sender_name
+        ? conversation.assigned_agent
+        : { name: message.sender_name };
+      ensureAgentJoinedAnnouncement(currentAgent);
+    }
     messages.append(createMessageElement(message));
     scrollArea.scrollTop = scrollArea.scrollHeight;
     if (
@@ -284,6 +303,10 @@
   function createMessageElement(message) {
     const row = document.createElement('div');
     row.className = `fity-support-message-row${message.sender_type === 'customer' ? ' is-customer' : ''}`;
+    if (isHumanAgentMessage(message)) {
+      row.classList.add('is-human-agent');
+      row.dataset.senderName = message.sender_name || 'FityStores Agent';
+    }
     const article = document.createElement('article');
     article.className = 'fity-support-message';
     const sender = document.createElement('strong');
@@ -330,6 +353,57 @@
     return row;
   }
 
+  function ensureAgentJoinedAnnouncement(agent) {
+    if (!conversation) return;
+    const name = agent?.name || conversation.assigned_agent?.name || conversation.assigned;
+    if (!name) return;
+    const key = `${conversation.id}:${name}`;
+    const existing = Array.from(messages.querySelectorAll('[data-support-agent-joined]'))
+      .find((item) => item.dataset.agentKey === key);
+    const avatarUrl = agent?.profile_image_url || fallbackAvatar;
+    if (existing) {
+      const existingAvatar = existing.querySelector('[data-support-agent-avatar]');
+      if (existingAvatar && existingAvatar.getAttribute('src') !== avatarUrl) {
+        existingAvatar.src = avatarUrl;
+      }
+      return;
+    }
+
+    const notice = document.createElement('div');
+    notice.className = 'fity-support-agent-joined';
+    notice.dataset.supportAgentJoined = '';
+    notice.dataset.agentKey = key;
+    notice.setAttribute('role', 'note');
+    const avatar = document.createElement('img');
+    avatar.className = 'fity-support-message-avatar';
+    avatar.dataset.supportAgentAvatar = '';
+    avatar.alt = '';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.src = avatarUrl;
+    avatar.addEventListener('error', () => {
+      const fallbackUrl = new URL(fallbackAvatar, window.location.href).href;
+      if (avatar.src !== fallbackUrl) avatar.src = fallbackAvatar;
+    }, { once: true });
+
+    const copy = document.createElement('span');
+    copy.className = 'fity-support-agent-joined-copy';
+    const agentName = document.createElement('strong');
+    agentName.textContent = name;
+    const joinedText = document.createElement('small');
+    joinedText.textContent = 'joined the conversation';
+    copy.append(agentName, joinedText);
+    notice.append(avatar, copy);
+
+    const firstMessageFromAgent = Array.from(messages.querySelectorAll('.is-human-agent'))
+      .find((row) => row.dataset.senderName === name);
+    if (firstMessageFromAgent) {
+      messages.insertBefore(notice, firstMessageFromAgent);
+    } else {
+      messages.append(notice);
+    }
+    scrollArea.scrollTop = scrollArea.scrollHeight;
+  }
+
   function appendOptimisticMessage(body, clientMessageId) {
     const article = createMessageElement({
       id: `pending-${clientMessageId}`,
@@ -356,6 +430,49 @@
       && (message.is_human_agent === true || message.sender_name !== 'FityStores Assistant');
   }
 
+  function stopQueueMessageRotation() {
+    if (queueMessageTimer) window.clearTimeout(queueMessageTimer);
+    queueMessageTimer = null;
+    loaderMessage.classList.remove('is-changing');
+  }
+
+  function rotateQueueMessage() {
+    if (
+      loader.hidden
+      || panel.hidden
+      || conversation?.status !== 'waiting'
+      || !conversation.escalation_requested
+      || agentResponded
+    ) {
+      stopQueueMessageRotation();
+      return;
+    }
+    loaderMessage.classList.add('is-changing');
+    queueMessageTimer = window.setTimeout(() => {
+      if (loader.hidden || panel.hidden || conversation?.status !== 'waiting' || agentResponded) {
+        stopQueueMessageRotation();
+        return;
+      }
+      queueMessageIndex = (queueMessageIndex + 1) % queueWaitMessages.length;
+      loaderMessage.textContent = queueWaitMessages[queueMessageIndex];
+      loaderMessage.classList.remove('is-changing');
+      queueMessageTimer = window.setTimeout(rotateQueueMessage, 4000);
+    }, 180);
+  }
+
+  function startQueueMessageRotation() {
+    if (
+      queueMessageTimer
+      || loader.hidden
+      || panel.hidden
+      || agentResponded
+      || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) return;
+    queueMessageIndex = 0;
+    loaderMessage.textContent = queueWaitMessages[queueMessageIndex];
+    queueMessageTimer = window.setTimeout(rotateQueueMessage, 4000);
+  }
+
   function stopReassurancePolling() {
     if (reassuranceTimer) window.clearInterval(reassuranceTimer);
     reassuranceTimer = null;
@@ -377,6 +494,7 @@
       if (conversation?.id !== activeConversation.id) return;
       if (data.agent_responded) {
         agentResponded = true;
+        stopQueueMessageRotation();
         loader.hidden = true;
       }
       if (!data.active) {
@@ -416,6 +534,7 @@
     if (conversation?.id !== next.id) {
       waitingSince = next.escalation_requested_at || null;
       stopReassurancePolling();
+      stopQueueMessageRotation();
       reassuranceRequestInFlight = false;
       agentResponded = false;
     } else if (!conversation.escalation_requested && next.escalation_requested) {
@@ -449,6 +568,7 @@
     downloadTranscript.disabled = false;
     if (next.status === 'closed') {
       stopReassurancePolling();
+      stopQueueMessageRotation();
       loader.hidden = true;
       quickReplies.replaceChildren();
       presenceIndicator.classList.add('is-assigned');
@@ -471,20 +591,21 @@
     if (next.status === 'assigned') {
       quickReplies.replaceChildren();
     }
-    if (next.escalation_requested && next.status !== 'closed') {
-      loaderTitle.textContent = next.status === 'assigned'
-        ? `You’re connected with ${assignedAgent?.name || next.assigned || 'customer care'}`
-        : 'Waiting for an agent…';
-      loaderMessage.textContent = (
-        next.status === 'assigned'
-          ? 'A member of our support team will be with you shortly.'
-          : 'You’re in the customer care queue. Our team is helping other customers and '
-            + 'will join this chat as soon as someone is available.'
-      );
+    if (next.escalation_requested && next.status === 'waiting') {
+      loaderTitle.textContent = 'Waiting for an agent…';
       loader.hidden = agentResponded;
+      if (loader.hidden) {
+        stopQueueMessageRotation();
+      } else {
+        startQueueMessageRotation();
+      }
       quickReplies.replaceChildren();
     } else {
+      stopQueueMessageRotation();
       loader.hidden = true;
+    }
+    if (next.status === 'assigned' && !loading && messages.childElementCount) {
+      ensureAgentJoinedAnnouncement(assignedAgent || { name: next.assigned });
     }
     updateReassurancePolling();
   }
@@ -498,6 +619,11 @@
       if (conversation?.id !== activeConversation.id) return;
       updateConversation(data.conversation);
       data.messages.forEach(appendMessage);
+      if (conversation.status === 'assigned') {
+        ensureAgentJoinedAnnouncement(
+          conversation.assigned_agent || { name: conversation.assigned },
+        );
+      }
       if (data.messages.length) cursor = Math.max(cursor, ...data.messages.map((message) => message.id));
     } catch (requestError) {
       if (conversation?.id === activeConversation.id) showError(requestError.message);
@@ -903,11 +1029,12 @@
         `/support/conversations/${encodeURIComponent(conversation.id)}/escalate`,
         { method: 'POST' },
       );
-      updateConversation(data.conversation);
       appendMessage(data.customer_message);
       appendMessage(data.bot_message);
       cursor = Math.max(cursor, data.customer_message?.id || 0, data.bot_message?.id || 0);
+      updateConversation(data.conversation);
     } catch (requestError) {
+      stopQueueMessageRotation();
       loader.hidden = true;
       showError(requestError.message);
       renderQuickReplies(resumedQuickReplies(conversation.topic));
@@ -971,6 +1098,7 @@
     }
     conversation = null;
     waitingSince = null;
+    stopQueueMessageRotation();
     conversationRestoreComplete = true;
     selectedTopic = null;
     cursor = 0;
