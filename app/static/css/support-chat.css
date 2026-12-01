@@ -2639,8 +2639,14 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-page-heading {
+    flex-wrap: wrap;
     align-items: flex-start;
     margin-bottom: 10px;
+  }
+
+  .support-admin-top-actions {
+    width: 100%;
+    flex-wrap: wrap;
   }
 
   .support-admin-page-heading h1 {
@@ -2673,17 +2679,47 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
     font-size: 0;
   }
 
+  .support-admin-page-heading [data-support-profile-open] {
+    width: auto;
+    min-width: 0;
+    padding: 0 10px;
+    overflow: visible;
+    font-size: .68rem;
+  }
+
   .support-admin-page .support-admin-layout,
   .support-admin-page .support-admin-layout.has-details {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 53px minmax(0, 1fr);
     height: calc(100dvh - 180px);
-    min-height: 500px;
+    min-height: 0;
+  }
+
+  body.focused-support-agent > main {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+  }
+
+  body.focused-support-agent .support-admin-page {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+  }
+
+  body.focused-support-agent .support-admin-page-heading {
+    flex: 0 0 auto;
   }
 
   body.focused-support-agent .support-admin-page .support-admin-layout,
   body.focused-support-agent .support-admin-page .support-admin-layout.has-details {
-    height: calc(100dvh - 125px);
+    height: auto;
+    min-height: 0;
+    flex: 1 1 0%;
   }
 
   .support-admin-rail {
@@ -2837,6 +2873,8 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-page .support-admin-messages {
+    min-height: 0;
+    flex: 1 1 0%;
     padding: 15px 11px;
   }
 
@@ -2845,7 +2883,13 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-page .support-admin-compose {
+    flex: 0 0 auto;
     margin: 0 9px 9px;
+  }
+
+  .support-admin-page .support-admin-internal-notes[open] .support-admin-notes-content {
+    max-height: min(28dvh, 180px);
+    overflow-y: auto;
   }
 
   .support-admin-page .support-admin-typing {
@@ -2867,7 +2911,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   .support-admin-page .support-admin-layout,
   .support-admin-page .support-admin-layout.has-details {
     height: calc(100dvh - 165px);
-    min-height: 460px;
+    min-height: 0;
   }
 
   .support-admin-page .support-admin-customer-copy small:last-child,
@@ -3507,11 +3551,12 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   .fity-support-panel {
     right: max(8px, env(safe-area-inset-right));
     left: max(8px, env(safe-area-inset-left));
+    top: max(8px, env(safe-area-inset-top));
     bottom: max(8px, env(safe-area-inset-bottom));
     width: auto;
-    height: min(650px, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-    max-height: min(650px, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-    min-height: min(420px, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    height: auto;
+    max-height: none;
+    min-height: 0;
   }
 
   .fity-support-name-fields {
