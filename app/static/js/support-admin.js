@@ -902,6 +902,7 @@
       });
       appendMessage(data.message);
       textarea.value = '';
+      resizeReplyTextarea();
       fileInput.value = '';
       attachmentPreview.hidden = true;
       attachmentName.textContent = '';
@@ -1067,6 +1068,15 @@
     emojiToggle.setAttribute('aria-expanded', 'false');
   }
 
+  function resizeReplyTextarea() {
+    textarea.style.height = 'auto';
+    const maxHeight = Number.parseFloat(window.getComputedStyle(textarea).maxHeight);
+    const height = Math.min(textarea.scrollHeight, Number.isFinite(maxHeight) ? maxHeight : 145);
+    textarea.style.height = `${height}px`;
+    textarea.style.overflowY = textarea.scrollHeight > height ? 'auto' : 'hidden';
+  }
+
+  resizeReplyTextarea();
   availability.addEventListener('change', () => sendHeartbeat(availability.value));
   compose.addEventListener('submit', sendReply);
   searchInput.addEventListener('input', renderConversationList);
@@ -1080,7 +1090,11 @@
       renderConversationList();
     });
   });
-  detailsToggle.addEventListener('click', () => setDetailsVisible(detailsPanel.hidden));
+  detailsToggle.addEventListener('click', () => {
+    setDetailsVisible(detailsPanel.hidden);
+    moreMenu.hidden = true;
+    menuToggle.setAttribute('aria-expanded', 'false');
+  });
   detailsClose.addEventListener('click', () => setDetailsVisible(false));
   notificationsToggle.addEventListener('click', () => {
     toggleNotifications().catch(() => showNotice('Browser notifications could not be changed.'));
@@ -1138,6 +1152,7 @@
     fileInput.focus();
   });
   textarea.addEventListener('input', () => {
+    resizeReplyTextarea();
     if (!socket?.connected || !selected || compose.hidden) return;
     if (!agentTyping) {
       agentTyping = true;
@@ -1156,7 +1171,11 @@
     }
   });
   claimButton.addEventListener('click', claimConversation);
-  closeButton.addEventListener('click', closeConversation);
+  closeButton.addEventListener('click', () => {
+    moreMenu.hidden = true;
+    menuToggle.setAttribute('aria-expanded', 'false');
+    closeConversation();
+  });
   transferButton.addEventListener('click', transferConversation);
   noteForm.addEventListener('submit', addInternalNote);
   profileOpenButton?.addEventListener('click', (event) => {

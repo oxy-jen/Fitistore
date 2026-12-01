@@ -2222,6 +2222,60 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   background: #f5f6f8;
 }
 
+.support-admin-more-menu-topic {
+  display: grid;
+  gap: 4px;
+  padding: 8px 9px;
+  border-bottom: 1px solid #eceef2;
+}
+
+.support-admin-more-menu-topic > span {
+  color: #858e9d;
+  font-size: .62rem;
+  font-weight: 700;
+}
+
+.support-admin-more-menu-topic .support-admin-topic-pill {
+  min-height: 0;
+  align-self: start;
+  padding: 0;
+  border: 0;
+  color: #4a5261;
+  background: transparent;
+  font-size: .74rem;
+  white-space: normal;
+}
+
+.support-admin-more-menu .support-admin-menu-action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  min-height: 37px;
+  height: auto;
+  justify-content: flex-start;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  color: #3a4558;
+  background: transparent;
+  font: inherit;
+  font-size: .72rem;
+  text-align: left;
+}
+
+.support-admin-more-menu .support-admin-menu-action svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
 .support-admin-claim-banner {
   display: flex;
   min-height: 52px;
@@ -2444,7 +2498,8 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   min-height: 47px;
   max-height: 145px;
   padding: 5px 2px;
-  resize: vertical;
+  resize: none;
+  overflow-y: hidden;
   border: 0;
   border-radius: 0;
   outline: 0;
@@ -2635,62 +2690,81 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 
 @media (max-width: 720px) {
   .support-admin-page {
-    padding: 12px 10px 18px;
+    padding: 8px;
   }
 
   .support-admin-page-heading {
-    flex-wrap: wrap;
-    align-items: flex-start;
-    margin-bottom: 10px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .support-admin-page-heading .eyebrow {
+    display: none;
+  }
+
+  .support-admin-page-heading > div:first-child {
+    min-width: 0;
   }
 
   .support-admin-top-actions {
-    width: 100%;
-    flex-wrap: wrap;
+    width: auto;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-left: auto;
   }
 
   .support-admin-page-heading h1 {
-    font-size: 1.35rem;
-  }
-
-  .support-admin-top-actions {
-    gap: 5px;
+    overflow: hidden;
+    font-size: clamp(.85rem, 3.8vw, 1.05rem);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .support-admin-page .support-agent-status {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
-    font-size: .62rem;
+    display: block;
+    min-width: 0;
+    font-size: .6rem;
+  }
+
+  .support-admin-page .support-agent-status > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
   }
 
   .support-admin-page .support-agent-status select {
-    min-height: 34px;
-    padding: 4px 24px 4px 8px;
-    font-size: .68rem;
+    width: 70px;
+    min-width: 64px;
+    min-height: 32px;
+    padding: 4px 18px 4px 7px;
+    font-size: .65rem;
   }
 
-  .support-admin-refresh {
-    width: 36px;
-    min-width: 36px;
+  .support-admin-page-heading .support-admin-refresh {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
     justify-content: center;
     padding: 0;
     overflow: hidden;
     font-size: 0;
   }
 
-  .support-admin-page-heading [data-support-profile-open] {
-    width: auto;
-    min-width: 0;
-    padding: 0 10px;
-    overflow: visible;
-    font-size: .68rem;
+  .support-admin-page-heading .support-admin-refresh svg {
+    flex: 0 0 16px;
   }
 
   .support-admin-page .support-admin-layout,
   .support-admin-page .support-admin-layout.has-details {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 53px minmax(0, 1fr);
+    grid-template-rows: 44px minmax(0, 1fr);
     height: calc(100dvh - 180px);
     min-height: 0;
   }
@@ -2723,33 +2797,47 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-rail {
+    height: 44px;
     flex-direction: row;
     justify-content: flex-start;
-    gap: 7px;
-    padding: 5px 8px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 4px 6px;
     border-right: 0;
     border-bottom: 1px solid #e8ebf0;
+    scrollbar-width: none;
+  }
+
+  .support-admin-rail::-webkit-scrollbar {
+    display: none;
   }
 
   .support-admin-rail-brand {
-    width: 34px;
-    height: 34px;
-    margin: 0 4px 0 0;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    margin: 0 2px 0 0;
   }
 
   .support-admin-rail-brand img {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
   }
 
   .support-admin-rail-link {
-    width: auto;
-    min-width: 52px;
-    min-height: 39px;
-    flex-direction: row;
-    gap: 6px;
-    padding: 5px 9px;
-    font-size: .65rem;
+    width: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    flex: 0 0 34px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .support-admin-rail-link span {
+    display: none;
   }
 
   .support-admin-rail-link svg {
@@ -2758,16 +2846,19 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-rail-spacer {
-    flex: 1;
+    min-width: 0;
+    flex: 1 1 0%;
   }
 
   .support-admin-rail-signout {
-    width: auto;
+    width: 34px;
+    flex: 0 0 34px;
   }
 
   .support-admin-rail-user {
     width: 28px;
     height: 28px;
+    flex: 0 0 28px;
   }
 
   .support-admin-page .support-admin-list {
@@ -2789,7 +2880,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-page .support-admin-layout.is-chat-open .support-admin-details {
-    top: 53px;
+    top: 44px;
     width: min(290px, 86%);
   }
 
@@ -2807,16 +2898,19 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-page .support-admin-chat-header {
-    min-height: 63px;
+    z-index: 2;
+    min-height: 50px;
+    flex: 0 0 auto;
+    flex-direction: row;
     gap: 6px;
-    padding: 8px 10px;
+    padding: 5px 8px;
   }
 
   .support-admin-mobile-back {
     display: grid;
-    width: 29px;
+    width: 28px;
     height: 32px;
-    flex: 0 0 29px;
+    flex: 0 0 28px;
     place-items: center;
     padding: 0;
     border: 0;
@@ -2828,32 +2922,35 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   }
 
   .support-admin-customer {
-    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 7px;
   }
 
   .support-admin-customer-avatar {
-    width: 33px;
-    height: 33px;
-    flex-basis: 33px;
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
     font-size: .75rem;
   }
 
-  .support-admin-page .support-admin-chat-header h2 {
-    max-width: 145px;
-    font-size: .78rem;
+  .support-admin-customer-copy {
+    min-width: 0;
   }
 
-  .support-admin-customer-copy small {
-    max-width: 120px;
-    font-size: .58rem;
-  }
-
-  .support-admin-topic-pill {
+  .support-admin-customer-copy > div {
     display: none;
   }
 
-  .support-admin-actions {
-    gap: 1px;
+  .support-admin-page .support-admin-chat-header h2 {
+    max-width: 180px;
+    margin: 0;
+    font-size: .8rem;
+  }
+
+  .support-admin-page .support-admin-actions {
+    flex: 0 0 auto;
+    gap: 0;
   }
 
   .support-admin-action-button {
@@ -2861,21 +2958,17 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
     height: 30px;
   }
 
-  .support-admin-page .support-admin-end-button {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
-    padding: 0;
-  }
-
-  .support-admin-page .support-admin-end-button span {
-    display: none;
+  .support-admin-more-menu {
+    top: calc(100% + 5px);
+    width: min(230px, calc(100vw - 32px));
+    max-height: min(65dvh, 380px);
+    overflow-y: auto;
   }
 
   .support-admin-page .support-admin-messages {
     min-height: 0;
     flex: 1 1 0%;
-    padding: 15px 11px;
+    padding: 10px 11px;
   }
 
   .support-admin-page .support-admin-message {
@@ -2884,7 +2977,73 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 
   .support-admin-page .support-admin-compose {
     flex: 0 0 auto;
-    margin: 0 9px 9px;
+    grid-template-columns: minmax(0, 1fr) 34px;
+    grid-template-areas:
+      "tools tools"
+      "textarea send";
+    gap: 4px 6px;
+    margin: 0 8px 8px;
+    padding: 6px;
+    border-radius: 14px;
+  }
+
+  .support-admin-page .support-admin-compose-tools {
+    grid-area: tools;
+    min-height: 26px;
+    align-items: center;
+  }
+
+  .support-admin-page .support-admin-compose-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .support-admin-page .support-admin-compose textarea {
+    grid-area: textarea;
+    min-height: 42px;
+    max-height: 112px;
+    padding: 7px 9px;
+    resize: none;
+    overflow-y: hidden;
+    border: 1px solid #e4e8ef;
+    border-radius: 10px;
+    background: #f8f9fc;
+    font-size: .84rem;
+    line-height: 1.4;
+  }
+
+  .support-admin-page .support-admin-compose:focus-within textarea {
+    border-color: #cfcaf2;
+    background: #fff;
+  }
+
+  .support-admin-page .support-admin-compose-footer {
+    display: contents;
+  }
+
+  .support-admin-page .support-admin-compose-footer small {
+    display: none;
+  }
+
+  .support-admin-page .support-admin-send {
+    grid-area: send;
+    width: 34px;
+    height: 34px;
+    align-self: end;
+  }
+
+  .support-admin-page .support-admin-internal-notes-summary {
+    min-height: 30px;
+    gap: 6px;
+    padding: 4px 10px;
+  }
+
+  .support-admin-page .support-admin-internal-notes-summary strong {
+    font-size: .68rem;
+  }
+
+  .support-admin-page .support-admin-internal-notes-summary > span {
+    display: none;
   }
 
   .support-admin-page .support-admin-internal-notes[open] .support-admin-notes-content {
@@ -2904,10 +3063,6 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 @media (max-width: 390px) {
-  .support-admin-page .support-admin-page-heading .eyebrow {
-    font-size: .58rem;
-  }
-
   .support-admin-page .support-admin-layout,
   .support-admin-page .support-admin-layout.has-details {
     height: calc(100dvh - 165px);
