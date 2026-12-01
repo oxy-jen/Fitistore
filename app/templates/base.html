@@ -40,7 +40,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/cookie-notice.css') }}?v=cookie-notice-20261127-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-gallery-purchase-dock-20261126-v2">
   {% if request.endpoint == 'support_admin.dashboard' or (not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin')) %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-chat-image-preview-v19">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-chat-transfer-v20">
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
   {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=email-first-login-20261127-v1">{% endif %}
@@ -66,7 +66,7 @@
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
   {% if request.endpoint == 'support_admin.dashboard' %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v1"></script>
-  <script defer src="{{ url_for('static', filename='js/support-admin.js') }}?v=support-image-preview-v23"></script>
+  <script defer src="{{ url_for('static', filename='js/support-admin.js') }}?v=support-transfer-label-v24"></script>
   {% elif not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin') %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v1"></script>
   <script defer src="{{ url_for('static', filename='js/support-chat.js') }}?v=support-image-preview-v16"></script>

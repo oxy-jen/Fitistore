@@ -5,7 +5,13 @@ from datetime import datetime, timedelta
 from flask import url_for
 from flask_login import current_user
 
-from app.models import AdminUser, CustomerAccount, SupportConversation, SupportMessage
+from app.models import (
+    AdminUser,
+    CustomerAccount,
+    SupportAuditEvent,
+    SupportConversation,
+    SupportMessage,
+)
 
 SUPPORT_TOPICS = {
     "general": "General help",
@@ -262,6 +268,33 @@ def conversation_payload(conversation: SupportConversation) -> dict:
         "created_at": conversation.created_at.isoformat() + "Z",
         "last_message_at": conversation.last_message_at.isoformat() + "Z",
     }
+    latest_transfer = (
+        SupportAuditEvent.query.filter_by(
+            conversation_id=conversation.id,
+            event_type="conversation_transferred",
+        )
+        .order_by(SupportAuditEvent.id.desc())
+        .first()
+    )
+    if latest_transfer:
+        actor = latest_transfer.actor_admin
+        target = latest_transfer.target_admin
+        payload["transfer"] = {
+            "actor_name": (
+                (actor.display_name or actor.username)
+                if actor
+                else "A support teammate"
+            ),
+            "target_name": (
+                (target.display_name or target.username)
+                if target
+                else "A support teammate"
+            ),
+            "target_admin_id": latest_transfer.target_admin_id,
+            "topic": conversation.topic,
+            "topic_label": SUPPORT_TOPICS.get(conversation.topic, "General help"),
+            "created_at": latest_transfer.created_at.isoformat() + "Z",
+        }
     if current_admin():
         payload["assigned_admin_id"] = conversation.assigned_admin_id
     return payload

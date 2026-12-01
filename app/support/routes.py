@@ -1655,8 +1655,12 @@ def transfer_conversation(public_id: str):
         SupportAuditEvent(
             actor_admin_id=actor.id,
             target_admin_id=target.id,
+            conversation_id=conversation.id,
             event_type="conversation_transferred",
-            details=f"{conversation.public_id}:{previous_admin_id or 'unassigned'}",
+            details=(
+                f"{conversation.public_id}:{previous_admin_id or 'unassigned'}:"
+                f"{target.id}:{conversation.topic}"
+            )[:1000],
         )
     )
     try:

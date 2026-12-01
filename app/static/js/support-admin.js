@@ -22,6 +22,9 @@
   const availability = document.querySelector('[data-support-agent-status]');
   const refreshButton = document.querySelector('[data-support-admin-refresh]');
   const claimBanner = root.querySelector('[data-support-admin-claim-banner]');
+  const transferBanner = root.querySelector('[data-support-admin-transfer-banner]');
+  const transferLabel = root.querySelector('[data-support-admin-transfer-label]');
+  const transferMeta = root.querySelector('[data-support-admin-transfer-meta]');
   const fileInput = root.querySelector('[data-support-admin-file]');
   const attachmentPreview = root.querySelector('[data-support-admin-attachment-preview]');
   const attachmentName = root.querySelector('[data-support-admin-attachment-name]');
@@ -266,6 +269,22 @@
           ? 'Waiting for an agent'
           : 'Customer is using self-service';
     claimBanner.hidden = !isWaiting;
+    const transfer = conversation.transfer;
+    const isTransferredToMe = (
+      transfer
+      && Number(transfer.target_admin_id) === adminId
+      && conversation.status === 'assigned'
+    );
+    transferBanner.hidden = !isTransferredToMe;
+    if (isTransferredToMe) {
+      transferLabel.textContent = `Transferred to you · ${transfer.topic_label || topicNames[conversation.topic] || 'General help'}`;
+      transferMeta.textContent = transfer.actor_name
+        ? `From ${transfer.actor_name}`
+        : 'Transfer context';
+    } else {
+      transferLabel.textContent = 'Transferred to you';
+      transferMeta.textContent = '';
+    }
     closeButton.hidden = (!assignedToMe && !isManager) || conversation.status === 'closed';
     compose.hidden = (!assignedToMe && !isManager) || conversation.status === 'closed';
     const canViewNotes = assignedToMe || isManager || isWaiting;
@@ -349,12 +368,20 @@
       topicBadge.textContent = topicName;
       const state = document.createElement('span');
       state.className = 'support-admin-row-state';
-      if (conversation.escalation_requested && conversation.status === 'waiting') {
+      const isTransferredToMe = (
+        conversation.transfer
+        && Number(conversation.transfer.target_admin_id) === adminId
+        && conversation.status === 'assigned'
+      );
+      if (isTransferredToMe) {
+        state.classList.add('is-assigned');
+        state.textContent = `Transferred to you · ${topicName}`;
+      } else if (conversation.escalation_requested && conversation.status === 'waiting') {
         state.classList.add('is-needs-agent');
       } else if (conversation.status === 'assigned') {
         state.classList.add('is-assigned');
       }
-      state.textContent = statusLabel(conversation);
+      if (!isTransferredToMe) state.textContent = statusLabel(conversation);
       details.append(topicBadge, document.createTextNode('·'), state);
       button.append(conversationAvatar, heading, email, excerpt, details);
       button.addEventListener('click', () => selectConversation(conversation));

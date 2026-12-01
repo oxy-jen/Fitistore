@@ -1557,7 +1557,7 @@ def test_agent_can_end_chat_and_customer_review_updates_agent_stats(support_app)
 
 
 def test_support_agent_can_transfer_chat_to_available_admin_with_context(support_app):
-    from app.models import SupportAgentPresence
+    from app.models import SupportAuditEvent, SupportAgentPresence, SupportConversation
 
     customer = support_app.test_client()
     _sign_in_customer(customer, support_app)
@@ -1607,6 +1607,21 @@ def test_support_agent_can_transfer_chat_to_available_admin_with_context(support
     )
     assert transferred.status_code == 200
     assert transferred.json["conversation"]["assigned"] == "Support Owner"
+    assert transferred.json["conversation"]["topic"] == "orders"
+    assert transferred.json["conversation"]["transfer"]["target_admin_id"] == 1
+    assert transferred.json["conversation"]["transfer"]["actor_name"] == "Handoff Agent"
+    assert transferred.json["conversation"]["transfer"]["target_name"] == "Support Owner"
+    assert transferred.json["conversation"]["transfer"]["topic_label"] == "Orders"
+
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(public_id=conversation_id).first()
+        audit_event = SupportAuditEvent.query.filter_by(
+            conversation_id=conversation.id,
+            event_type="conversation_transferred",
+        ).first()
+        assert audit_event is not None
+        assert audit_event.actor_admin_id == agent_id
+        assert audit_event.target_admin_id == 1
 
     owner_client = support_app.test_client()
     _sign_in(owner_client, "1")
