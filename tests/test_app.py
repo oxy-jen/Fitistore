@@ -878,7 +878,7 @@ def test_media_showcase_quick_publish_accepts_upload_or_direct_video_url(client,
             assert uploaded_item.media_type == "video"
             assert uploaded_item.media_url.startswith("/static/")
             assert uploaded_item.source_type == "upload"
-            assert uploaded_item.show_controls
+            assert not uploaded_item.show_controls
 
     linked = client.post("/admin/media-showcases/quick-publish", data={
         "media_url": "https://cdn.example.test/launch.mp4", "media_type": "video",
@@ -8740,7 +8740,7 @@ def test_media_showcase_video_preview_crop_saves_and_renders_without_cropping_so
          "width": 1080, "height": 1920, "preview_position_x": 73, "preview_position_y": 24},
         {"type": "video", "title": "Landscape film", "url": "https://cdn.example.test/landscape.mp4",
          "poster": "https://cdn.example.test/landscape.jpg", "presentation": "contain", "aspect_ratio": "16:9",
-         "width": 1920, "height": 1080, "autoplay": False},
+         "width": 1920, "height": 1080, "autoplay": False, "muted": False, "loop": False, "controls": True},
     ]
     response = client.post("/admin/media-showcases/new", data={
         "name": "Video crop test", "title": "Video preview", "page": "home",
@@ -8778,6 +8778,15 @@ def test_media_showcase_video_preview_crop_saves_and_renders_without_cropping_so
     assert b"data-showcase-video-open" in page.data
     assert b"data-video-src=\"https://cdn.example.test/portrait.mp4\"" in page.data
     assert b'data-media-autoplay="1"' in page.data
+    video_openers = re.findall(rb'<button\b[^>]*data-showcase-video-open[^>]*>', page.data)
+    portrait_opener = next(tag for tag in video_openers if b'data-media-title="Portrait film"' in tag)
+    landscape_opener = next(tag for tag in video_openers if b'data-media-title="Landscape film"' in tag)
+    assert b'data-media-muted="1"' in portrait_opener
+    assert b'data-media-loop="1"' in portrait_opener
+    assert b'data-media-controls="0"' in portrait_opener
+    assert b'data-media-muted="0"' in landscape_opener
+    assert b'data-media-loop="0"' in landscape_opener
+    assert b'data-media-controls="1"' in landscape_opener
     video_tags = re.findall(rb'<video\b[^>]*data-showcase-video-preview[^>]*>', page.data)
     assert len(video_tags) == 2
     autoplay_video = next(tag for tag in video_tags if b'data-autoplay="1"' in tag)
@@ -8787,6 +8796,8 @@ def test_media_showcase_video_preview_crop_saves_and_renders_without_cropping_so
     assert b'data-preview-src="https://cdn.example.test/portrait.mp4"' in autoplay_video
     assert not re.search(rb'\ssrc=', autoplay_video)
     assert not re.search(rb'\sautoplay(?:\s|>)', non_autoplay_video)
+    assert not re.search(rb'\smuted(?:\s|>)', non_autoplay_video)
+    assert not re.search(rb'\sloop(?:\s|>)', non_autoplay_video)
     assert b'data-media-autoplay="0"' in page.data
     assert b"--media-item-ratio:9.0 / 16.0" in page.data
     assert b"--media-item-ratio:16.0 / 9.0" in page.data

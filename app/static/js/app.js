@@ -722,8 +722,10 @@ function playShowcaseVideoPreview(video){
   if(!video||showcaseReducedMotion.matches||video.dataset.autoplay!=='1')return;
   const source=video.dataset.previewSrc;
   if(!source)return;
-  video.defaultMuted=true;
-  video.muted=true;
+  const muted=video.dataset.muted==='1';
+  video.defaultMuted=muted;
+  video.muted=muted;
+  video.loop=video.dataset.loop==='1';
   video.playsInline=true;
   if(video.getAttribute('src')!==source){
     video.src=source;
@@ -1016,8 +1018,10 @@ function openShowcasePlayer(opener,automatic){
   showcaseCurrentAutomatic=automatic;
   const kind=opener.dataset.mediaKind;
   const title=opener.dataset.mediaTitle||'Featured media';
-  const muted=kind==='video'||automatic||opener.dataset.mediaMuted==='1';
-  const shouldAutoplay=kind==='video'&&opener.dataset.mediaAutoplay!=='0'&&!showcaseReducedMotion.matches;
+  const muted=opener.dataset.mediaMuted==='1';
+  const shouldLoop=opener.dataset.mediaLoop==='1';
+  const showControls=opener.dataset.mediaControls==='1';
+  const shouldAutoplay=kind==='video'&&opener.dataset.mediaAutoplay==='1'&&!showcaseReducedMotion.matches;
   clearShowcasePlayerContent();
   if(showcasePlayerTitle)showcasePlayerTitle.textContent=title;
   showcasePlayer.classList.remove('is-minimized');
@@ -1039,9 +1043,17 @@ function openShowcasePlayer(opener,automatic){
         if(!allowedHosts.includes(embed.hostname.toLowerCase()))throw new Error('Unsupported video embed host.');
         embed.searchParams.set('autoplay',shouldAutoplay?'1':'0');
         embed.searchParams.set('playsinline','1');
-        if(muted){
-          if(embed.hostname.toLowerCase().includes('vimeo.com'))embed.searchParams.set('muted','1');
-          else embed.searchParams.set('mute','1');
+        embed.searchParams.set('controls',showControls?'1':'0');
+        embed.searchParams.set('loop',shouldLoop?'1':'0');
+        const embedHost=embed.hostname.toLowerCase();
+        const isYouTube=embedHost.includes('youtube');
+        if(embedHost.includes('vimeo.com'))embed.searchParams.set('muted',muted?'1':'0');
+        else embed.searchParams.set('mute',muted?'1':'0');
+        if(isYouTube&&shouldLoop){
+          const videoId=embed.pathname.split('/').filter(Boolean).pop();
+          if(videoId)embed.searchParams.set('playlist',videoId);
+        }else if(isYouTube){
+          embed.searchParams.delete('playlist');
         }
         const frame=document.createElement('iframe');
         frame.src=embed.href;
@@ -1057,7 +1069,8 @@ function openShowcasePlayer(opener,automatic){
       }
     }else if(opener.dataset.mediaSrc){
       const video=document.createElement('video');
-      video.controls=true;
+      video.controls=showControls;
+      video.loop=shouldLoop;
       video.autoplay=shouldAutoplay;
       video.defaultMuted=muted;
       video.muted=muted;

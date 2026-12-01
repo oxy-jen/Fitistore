@@ -419,7 +419,7 @@ def register_media_showcase_routes(admin_bp):
                 item_data = {
                     "type": media_type, "title": title, "url": media_url, "poster": poster_url,
                     "destination": destination_url, "active": True, "autoplay": True,
-                    "muted": True, "loop": True, "controls": True,
+                    "muted": True, "loop": True, "controls": False,
                 }
 
                 if has_file:
