@@ -412,7 +412,11 @@ def _marketing_suppression_state(account):
 
 
 def _apply_marketing_opt_in(account, method):
-    if account.marketing_status == "subscribed" and account.marketing_withdrawn_at is None:
+    if (
+        account.marketing_status == "subscribed"
+        and account.marketing_consent_at is not None
+        and account.marketing_withdrawn_at is None
+    ):
         return
     suppression_state = _marketing_suppression_state(account)
     if suppression_state is None:

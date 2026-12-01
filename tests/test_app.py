@@ -3767,6 +3767,44 @@ def test_registration_checkbox_subscribes_immediately_and_unsubscribe_history(cl
     assert b"withdrawn via unsubscribe_link" in audience.data
 
 
+def test_offers_checkbox_repairs_existing_subscriber_consent_and_campaign_eligibility(
+    client, app, app_context,
+):
+    from app.services.marketing_campaigns import audience_snapshot
+
+    account = CustomerAccount(
+        email="existing-subscriber@example.com",
+        email_verified_at=datetime.utcnow(),
+        marketing_status="subscribed",
+        created_at=datetime(2026, 10, 2),
+    )
+    db.session.add(account)
+    db.session.commit()
+
+    response = _email_code_auth(
+        client, "existing-subscriber@example.com", marketing=True,
+    )
+    assert response.status_code == 200
+    db.session.refresh(account)
+
+    assert account.marketing_status == "subscribed"
+    assert account.marketing_consent_at is not None
+    assert CustomerConsentEvent.query.filter_by(
+        account_id=account.id, event="confirmed", method="email_code_optin",
+    ).count() == 1
+
+    campaign = EmailCampaign(
+        name="Consent eligibility test", subject="A reviewed update",
+        body="A short message.", campaign_type="custom", product_ids_json="[]",
+        status="draft", created_by_id=AdminUser.query.filter_by(username="owner").one().id,
+    )
+    db.session.add(campaign)
+    db.session.commit()
+    _accounts, eligible, exclusions = audience_snapshot(campaign, datetime.utcnow())
+    assert [row.id for row in eligible] == [account.id]
+    assert exclusions == {}
+
+
 def test_registration_welcome_is_submitted_directly_and_recovers_after_temporary_brevo_failure(
     client, app, app_context, monkeypatch,
 ):
