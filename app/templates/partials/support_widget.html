@@ -16,7 +16,12 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
       </div>
       <div class="fity-support-header-actions">
         <button class="fity-support-settings-toggle" type="button" data-support-settings-toggle aria-expanded="false" aria-controls="fity-support-settings" aria-label="Chat settings">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 4.7v-2.4l-2-.7a6.3 6.3 0 0 0-.6-1.4l.9-1.9-1.7-1.7-1.9.9a6.3 6.3 0 0 0-1.4-.6l-.7-2h-2.4l-.7 2a6.3 6.3 0 0 0-1.4.6l-1.9-.9-1.7 1.7.9 1.9a6.3 6.3 0 0 0-.6 1.4l-2 .7v2.4l2 .7a6.3 6.3 0 0 0 .6 1.4l-.9 1.9 1.7 1.7 1.9-.9a6.3 6.3 0 0 0 1.4.6l.7 2h2.4l.7-2a6.3 6.3 0 0 0 1.4-.6l1.9.9 1.7-1.7-.9-1.9a6.3 6.3 0 0 0 .6-1.4l2-.7Z"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 6h2m4 0h10M4 12h6m4 0h6M4 18h3m4 0h9"/>
+            <circle cx="8" cy="6" r="2"/>
+            <circle cx="12" cy="12" r="2"/>
+            <circle cx="9" cy="18" r="2"/>
+          </svg>
         </button>
         <button class="fity-support-minimize" type="button" data-support-minimize aria-label="Minimize support chat">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
@@ -112,11 +117,13 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
       <form class="fity-support-compose" data-support-compose>
         <label class="visually-hidden" for="fity-support-message">Write your message</label>
         <input class="visually-hidden" id="fity-support-file" type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" data-support-file>
-        <button class="fity-support-emoji-toggle" type="button" data-support-emoji-toggle aria-label="Choose an emoji" aria-expanded="false" aria-controls="fity-support-emoji-picker">☺</button>
-        <textarea id="fity-support-message" name="body" maxlength="2000" rows="2" placeholder="Type your message…"></textarea>
         <label class="fity-support-attach" for="fity-support-file" aria-label="Attach a file" title="Attach a file">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8.5 12.5 6.7-6.7a3 3 0 0 1 4.2 4.2l-8.8 8.8a5 5 0 0 1-7.1-7.1l8.4-8.4"/></svg>
         </label>
+        <div class="fity-support-compose-field">
+          <textarea id="fity-support-message" name="body" maxlength="2000" rows="1" placeholder="Type your message…"></textarea>
+          <button class="fity-support-emoji-toggle" type="button" data-support-emoji-toggle aria-label="Choose an emoji" aria-expanded="false" aria-controls="fity-support-emoji-picker">☺</button>
+        </div>
         <button type="submit" aria-label="Send message"><svg aria-hidden="true"><use href="#icon-arrow"></use></svg></button>
       </form>
       <div class="fity-support-emoji-picker" id="fity-support-emoji-picker" data-support-emoji-picker role="group" aria-label="Choose an emoji" hidden>

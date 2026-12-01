@@ -217,7 +217,11 @@
 .fity-support-settings-toggle svg {
   width: 19px;
   height: 19px;
-  fill: currentColor;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
 .fity-support-settings-menu {
@@ -3220,6 +3224,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   max-height: min(570px, calc(100dvh - 28px));
   min-height: min(430px, calc(100dvh - 28px));
   bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 0;
   border: 1px solid #e6e9f1;
   border-bottom: 3px solid var(--support-red);
   border-radius: 20px;
@@ -3232,10 +3237,13 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   flex-basis: 60px;
   gap: 7px;
   padding: 9px 11px;
+  border-radius: 17px 17px 0 0;
   background: linear-gradient(118deg, #f13242, #d9182d 72%, #c9152b);
 }
 
 .fity-support-brand {
+  min-width: 0;
+  flex: 1 1 auto;
   gap: 8px;
 }
 
@@ -3332,7 +3340,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 
 .fity-support-thread {
   position: relative;
-  padding: 0 11px 9px;
+  padding: 0 8px 4px;
   background: linear-gradient(180deg, #f8f9fd, #f4f6fb);
 }
 
@@ -3512,8 +3520,8 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-compose {
-  grid-template-columns: 32px minmax(0, 1fr) 30px 36px;
-  align-items: center;
+  grid-template-columns: 32px minmax(0, 1fr) 36px;
+  align-items: end;
   gap: 4px;
   padding: 5px 6px;
   border-color: #dfe3e8;
@@ -3527,15 +3535,25 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-compose button.fity-support-emoji-toggle {
-  grid-column: 1;
-  grid-row: 1;
-  width: 32px;
-  height: 34px;
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   color: #777e8d;
   background: transparent;
   font-size: 1.15rem;
   line-height: 1;
+}
+
+.fity-support-compose-field {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
 }
 
 .fity-support-emoji-toggle:hover:not(:disabled) {
@@ -3544,12 +3562,15 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-compose textarea {
-  grid-column: 2;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   min-height: 36px;
   max-height: 100px;
-  padding: 8px 2px;
+  padding: 8px 36px 8px 10px;
   border: 0;
-  border-radius: 0;
+  border-radius: 12px;
   background: transparent;
   box-shadow: none;
   font-size: .86rem;
@@ -3557,13 +3578,13 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 }
 
 .fity-support-attach {
-  grid-column: 3;
-  width: 30px;
-  height: 32px;
+  grid-column: 1;
+  width: 32px;
+  height: 34px;
 }
 
 .fity-support-compose button[type="submit"] {
-  grid-column: 4;
+  grid-column: 3;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -3603,11 +3624,13 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 
 .fity-support-footnote {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  margin: 6px 0 0;
+  margin: 4px 0 0;
+  padding-bottom: 1px;
   color: #7d8492;
   font-size: .59rem;
   line-height: 1.35;

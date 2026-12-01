@@ -859,7 +859,10 @@
       appendMessage(data.message);
       appendMessage(data.bot_message);
       if (data.bot_message) renderQuickReplies(data.quick_replies);
-      if (textarea.value.trim() === body) textarea.value = '';
+      if (textarea.value.trim() === body) {
+        textarea.value = '';
+        resizeComposer();
+      }
       if (file) {
         fileInput.value = '';
         attachmentPreview.hidden = true;
@@ -874,7 +877,10 @@
     } catch (requestError) {
       removeOptimisticMessage(messageId);
       showError(requestError.message);
-      if (!textarea.value.trim()) textarea.value = body;
+      if (!textarea.value.trim()) {
+        textarea.value = body;
+        resizeComposer();
+      }
     } finally {
       sendingMessage = false;
       uploading.hidden = true;
@@ -1028,6 +1034,13 @@
     sendCustomerMessage(textarea.value.trim(), fileInput.files?.[0] || null);
   }
 
+  function resizeComposer() {
+    const maxHeight = 100;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+    textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }
+
   async function downloadTranscriptFile() {
     if (!conversation) return;
     downloadTranscript.disabled = true;
@@ -1165,6 +1178,7 @@
   ratingForm.addEventListener('submit', submitConversationRating);
 
   textarea.addEventListener('input', () => {
+    resizeComposer();
     if (!socket?.connected || !conversation) return;
     if (!customerTyping) {
       customerTyping = true;
@@ -1176,6 +1190,7 @@
       if (conversation) socket.emit('typing', { conversation_id: conversation.id, typing: false, csrf_token: csrfToken });
     }, 1400);
   });
+  resizeComposer();
 
   closeButton.addEventListener('click', () => {
     if (conversation && conversation.status !== 'closed') {
