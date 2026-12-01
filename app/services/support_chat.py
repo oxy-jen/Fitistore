@@ -324,11 +324,24 @@ def message_payload(message: SupportMessage) -> dict:
                 ),
                 "preview_url": (
                     url_for(
-                        "support.preview_attachment",
+                        (
+                            "support.preview_document_attachment"
+                            if attachment.content_type in {
+                                "application/pdf",
+                                "text/plain",
+                                "text/csv",
+                            }
+                            else "support.preview_attachment"
+                        ),
                         public_id=message.conversation.public_id,
                         attachment_id=attachment.id,
                     )
                     if attachment.content_type.startswith("image/")
+                    or attachment.content_type in {
+                        "application/pdf",
+                        "text/plain",
+                        "text/csv",
+                    }
                     else None
                 ),
             }

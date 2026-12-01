@@ -1,5 +1,7 @@
 (() => {
   const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const maximumUploadBytes = 3 * 1024 * 1024;
+  const compressibleImageExtensions = /\.(jpe?g|png|webp)$/i;
   let lightbox = null;
 
   function createDownloadLink(attachment) {
@@ -8,7 +10,25 @@
     link.href = attachment.url;
     link.textContent = `Download ${attachment.filename}`;
     link.setAttribute('download', attachment.filename);
+    link.setAttribute('rel', 'noopener');
     return link;
+  }
+
+  function createDocumentAttachment(attachment, fallbackClass) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'support-document-attachment';
+    const preview = document.createElement('a');
+    preview.className = fallbackClass;
+    preview.href = attachment.preview_url || attachment.url;
+    preview.target = '_blank';
+    preview.rel = 'noopener';
+    preview.textContent = attachment.content_type === 'application/pdf'
+      ? `Preview PDF · ${attachment.filename}`
+      : `Open attachment · ${attachment.filename}`;
+    const download = createDownloadLink(attachment);
+    download.textContent = `Download ${attachment.filename}`;
+    wrapper.append(preview, download);
+    return wrapper;
   }
 
   function createImageAttachment(attachment) {
@@ -42,10 +62,15 @@
     error.hidden = true;
     const errorMessage = document.createElement('span');
     errorMessage.textContent = 'Image could not be loaded.';
+    const openOriginal = document.createElement('a');
+    openOriginal.href = attachment.url;
+    openOriginal.target = '_blank';
+    openOriginal.rel = 'noopener';
+    openOriginal.textContent = 'Open original';
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = 'Retry';
-    error.append(errorMessage, retry);
+    error.append(errorMessage, retry, openOriginal);
 
     const download = createDownloadLink(attachment);
     const loadImage = (url) => {
@@ -84,6 +109,16 @@
   function createAttachment(attachment, fallbackClass) {
     if (!attachment?.url) return null;
     if (
+      attachment.preview_url
+      && (
+        attachment.content_type === 'application/pdf'
+        || attachment.content_type === 'text/plain'
+        || attachment.content_type === 'text/csv'
+      )
+    ) {
+      return createDocumentAttachment(attachment, fallbackClass);
+    }
+    if (
       imageTypes.has(attachment.content_type)
       && attachment.preview_url
     ) {
@@ -93,8 +128,77 @@
     const link = document.createElement('a');
     link.className = fallbackClass;
     link.href = attachment.url;
+    link.target = '_blank';
+    link.rel = 'noopener';
     link.textContent = `📎 ${attachment.filename}`;
     return link;
+  }
+
+  async function compressImageForUpload(file, maxDimension = 960) {
+    if (
+      !file
+      || (
+        !imageTypes.has(file.type)
+        && !compressibleImageExtensions.test(file.name)
+      )
+    ) return file;
+    if (file.size < 350 * 1024) return file;
+
+    let source = null;
+    let objectUrl = '';
+    try {
+      if ('createImageBitmap' in window) {
+        source = await createImageBitmap(file, {
+          resizeWidth: maxDimension,
+          resizeQuality: 'high',
+        });
+      } else {
+        objectUrl = URL.createObjectURL(file);
+        source = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.onerror = () => reject(new Error('Image could not be decoded'));
+          image.src = objectUrl;
+        });
+      }
+      const width = source.naturalWidth || source.width;
+      const height = source.naturalHeight || source.height;
+      if (!width || !height) return file;
+      const scale = Math.min(1, maxDimension / Math.max(width, height));
+      if (scale >= 1 && file.size < 850 * 1024) return file;
+
+      for (const [dimension, quality] of [[maxDimension, 0.78], [720, 0.68], [540, 0.58]]) {
+        const outputScale = Math.min(1, dimension / Math.max(width, height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(width * outputScale));
+        canvas.height = Math.max(1, Math.round(height * outputScale));
+        const context = canvas.getContext('2d', { alpha: true });
+        if (!context) return file;
+        context.drawImage(source, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => {
+          canvas.toBlob(resolve, 'image/webp', quality);
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+        if (!blob) return file;
+        if (blob.size < file.size || file.size > maximumUploadBytes) {
+          const baseName = file.name.replace(/\.(jpeg|jpg|png|webp)$/i, '') || 'image';
+          const compressed = new File([blob], `${baseName}-compressed.webp`, {
+            type: 'image/webp',
+            lastModified: file.lastModified,
+          });
+          if (compressed.size < file.size || compressed.size <= maximumUploadBytes) {
+            return compressed;
+          }
+        }
+      }
+      return file;
+    } catch {
+      return file;
+    } finally {
+      if (typeof source?.close === 'function') source.close();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    }
   }
 
   function createLightbox() {
@@ -197,5 +301,8 @@
     if (!lightbox.dialog.open) lightbox.dialog.showModal();
   });
 
-  window.FitySupportMedia = Object.freeze({ createAttachment });
+  window.FitySupportMedia = Object.freeze({
+    createAttachment,
+    compressImageForUpload,
+  });
 })();

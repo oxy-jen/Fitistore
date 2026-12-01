@@ -196,7 +196,10 @@ The chat includes a settings menu for account access, transcript download,
 maximizing the widget, and optional browser notifications. Customers and agents
 can exchange PDF, PNG, JPG, WEBP, TXT, and CSV attachments up to 3 MB; files
 are stored privately in the application database and downloadable only by the
-conversation owner or a signed-in support administrator. The animated
+conversation owner or a signed-in support administrator. Large images are
+resized and compressed on the device when supported, and image previews are
+served in a smaller format; PDF and text files can be opened inline with the
+original download link kept as a fallback. The animated
 agent-connection indicator appears only after a customer explicitly requests
 customer care.
 

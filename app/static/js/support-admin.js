@@ -118,6 +118,10 @@
     notice.hidden = false;
   }
 
+  function isImageAttachment(file) {
+    return file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
+  }
+
   function clearNotice() {
     notice.textContent = '';
     notice.hidden = true;
@@ -862,18 +866,27 @@
     event.preventDefault();
     if (!selected) return;
     const body = textarea.value.trim();
-    const file = fileInput.files?.[0] || null;
-    if (!body && !file) return;
-    const fileKey = file ? `${file.name}:${file.size}:${file.lastModified}` : '';
+    const originalFile = fileInput.files?.[0] || null;
+    let file = originalFile;
+    if (!body && !originalFile) return;
+    const fileKey = originalFile
+      ? `${originalFile.name}:${originalFile.size}:${originalFile.lastModified}`
+      : '';
     if (!pendingMessage || pendingMessage.body !== body || pendingMessage.fileKey !== fileKey) {
       pendingMessage = { body, fileKey, id: messageId() };
     }
     const original = selected;
     textarea.disabled = true;
     compose.querySelector('button[type="submit"]').disabled = true;
-    if (file) uploading.hidden = false;
+    if (originalFile) uploading.hidden = false;
     clearNotice();
     try {
+      if (originalFile) {
+        file = await window.FitySupportMedia?.compressImageForUpload(originalFile) || originalFile;
+        if (file.size > 3 * 1024 * 1024) {
+          throw new Error('Attachments must be 3 MB or smaller. Large photos are reduced automatically; try a smaller image if it still exceeds the limit.');
+        }
+      }
       const requestBody = file
         ? (() => {
           const formData = new FormData();
@@ -1102,14 +1115,18 @@
       uploading.hidden = true;
       return;
     }
-    if (file.size > 3 * 1024 * 1024) {
+    const isImage = isImageAttachment(file);
+    if (file.size > 3 * 1024 * 1024 && !isImage) {
       fileInput.value = '';
       attachmentPreview.hidden = true;
       showNotice('Attachments must be 3 MB or smaller.');
       return;
     }
     clearNotice();
-    attachmentName.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`;
+    const imageHint = isImage && file.size >= 350 * 1024
+      ? ' · reduced before sending'
+      : '';
+    attachmentName.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB${imageHint}`;
     attachmentPreview.hidden = false;
     textarea.focus();
   });

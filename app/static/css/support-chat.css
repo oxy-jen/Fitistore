@@ -3642,6 +3642,20 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   text-underline-offset: 2px;
 }
 
+.support-document-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 7px;
+  font-size: .72rem;
+}
+
+.support-document-attachment > a:first-child {
+  font-weight: 700;
+  text-underline-offset: 2px;
+}
+
 .support-image-lightbox {
   position: fixed;
   width: min(1200px, calc(100vw - 24px));

@@ -187,6 +187,10 @@
     error.hidden = false;
   }
 
+  function isImageAttachment(file) {
+    return file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name);
+  }
+
   function clearError() {
     error.textContent = '';
     error.hidden = true;
@@ -805,19 +809,39 @@
 
   async function sendCustomerMessage(body, file = null) {
     if (sendingMessage || !conversation || (!body && !file) || conversation.status === 'closed') return;
-    const fileKey = file ? `${file.name}:${file.size}:${file.lastModified}` : '';
+    const originalFile = file;
+    const fileKey = originalFile
+      ? `${originalFile.name}:${originalFile.size}:${originalFile.lastModified}`
+      : '';
     if (!pendingMessage || pendingMessage.body !== body || pendingMessage.fileKey !== fileKey) {
       pendingMessage = { body, fileKey, id: newMessageId() };
     }
     const messageId = pendingMessage.id;
     sendingMessage = true;
-    if (file) uploading.hidden = false;
+    if (originalFile) uploading.hidden = false;
     closeButton.disabled = true;
     form.querySelector('button[type="submit"]').disabled = true;
     quickReplies.querySelectorAll('button').forEach((button) => { button.disabled = true; });
     botTyping.hidden = false;
     clearError();
-    appendOptimisticMessage(body || 'Shared an attachment.', messageId);
+    try {
+      if (originalFile) {
+        file = await window.FitySupportMedia?.compressImageForUpload(originalFile) || originalFile;
+        if (file.size > 3 * 1024 * 1024) {
+          throw new Error('Attachments must be 3 MB or smaller. Large photos are reduced automatically; try a smaller image if it still exceeds the limit.');
+        }
+      }
+      appendOptimisticMessage(body || 'Shared an attachment.', messageId);
+    } catch (requestError) {
+      showError(requestError.message);
+      sendingMessage = false;
+      uploading.hidden = true;
+      closeButton.disabled = false;
+      form.querySelector('button[type="submit"]').disabled = false;
+      quickReplies.querySelectorAll('button').forEach((button) => { button.disabled = false; });
+      botTyping.hidden = true;
+      return;
+    }
     try {
       const requestBody = file
         ? (() => {
@@ -1104,14 +1128,18 @@
       uploading.hidden = true;
       return;
     }
-    if (file.size > 3 * 1024 * 1024) {
+    const isImage = isImageAttachment(file);
+    if (file.size > 3 * 1024 * 1024 && !isImage) {
       fileInput.value = '';
       attachmentPreview.hidden = true;
       showError('Attachments must be 3 MB or smaller.');
       return;
     }
     clearError();
-    attachmentName.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`;
+    const imageHint = isImage && file.size >= 350 * 1024
+      ? ' · reduced before sending'
+      : '';
+    attachmentName.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB${imageHint}`;
     attachmentPreview.hidden = false;
     textarea.focus();
   });

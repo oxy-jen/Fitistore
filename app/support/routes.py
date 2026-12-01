@@ -64,7 +64,7 @@ support_admin_bp = Blueprint("support_admin", __name__, url_prefix="/admin/suppo
 _MESSAGE_ID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
 _SUPPORT_ATTACHMENT_MAX_BYTES = 3 * 1024 * 1024
 _SUPPORT_IMAGE_MAX_PIXELS = 20_000_000
-_SUPPORT_IMAGE_PREVIEW_SIZE = (1440, 1440)
+_SUPPORT_IMAGE_PREVIEW_SIZE = (960, 960)
 _SUPPORT_WAIT_INTERVAL = timedelta(minutes=2)
 _SUPPORT_WAIT_MESSAGES = (
     "We're still here! Our support team is taking a little longer to respond. "
@@ -104,7 +104,14 @@ def prevent_support_admin_caching(response):
 
 @support_bp.errorhandler(413)
 def support_upload_too_large(_error):
-    return jsonify({"error": "Attachments must be 3 MB or smaller."}), 413
+    return jsonify(
+        {
+            "error": (
+                "Attachments must be 3 MB or smaller. Large photos are reduced "
+                "automatically; try a smaller image if it still exceeds the limit."
+            )
+        }
+    ), 413
 
 
 def _support_identity() -> str:
@@ -372,7 +379,10 @@ def _read_support_attachment(uploaded) -> tuple[dict | None, str | None]:
         if not data:
             return None, "The selected attachment is empty."
         if len(data) > _SUPPORT_ATTACHMENT_MAX_BYTES:
-            return None, "Attachments must be 3 MB or smaller."
+            return None, (
+                "Attachments must be 3 MB or smaller. Large photos are reduced "
+                "automatically; try a smaller image if it still exceeds the limit."
+            )
 
         content_type, signature = file_type
         if signature and not data.startswith(signature):
@@ -709,6 +719,23 @@ def download_attachment(public_id: str, attachment_id: int):
     )
 
 
+@support_bp.get("/conversations/<public_id>/attachments/<int:attachment_id>/document-preview")
+def preview_document_attachment(public_id: str, attachment_id: int):
+    attachment = _authorized_support_attachment(public_id, attachment_id)
+    if attachment.content_type not in {"application/pdf", "text/plain", "text/csv"}:
+        abort(404)
+    response = send_file(
+        BytesIO(attachment.data),
+        mimetype=attachment.content_type,
+        as_attachment=False,
+        download_name=attachment.filename,
+        max_age=0,
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return response
+
+
 def _optimized_support_image_preview(attachment: SupportAttachment) -> bytes:
     with Image.open(BytesIO(attachment.data)) as source:
         image = ImageOps.exif_transpose(source)
@@ -717,13 +744,15 @@ def _optimized_support_image_preview(attachment: SupportAttachment) -> bytes:
         if attachment.content_type == "image/jpeg":
             if image.mode not in {"L", "RGB"}:
                 image = image.convert("RGB")
-            image.save(output, format="JPEG", quality=82, optimize=True, progressive=True)
+            image.save(output, format="JPEG", quality=76, optimize=True, progressive=True)
         elif attachment.content_type == "image/png":
-            image.save(output, format="PNG", optimize=True)
+            if image.mode not in {"L", "RGB", "RGBA"}:
+                image = image.convert("RGBA" if "transparency" in image.info else "RGB")
+            image.save(output, format="WEBP", quality=76, method=4)
         else:
             if image.mode not in {"L", "RGB", "RGBA"}:
                 image = image.convert("RGBA" if "transparency" in image.info else "RGB")
-            image.save(output, format="WEBP", quality=82, method=4)
+            image.save(output, format="WEBP", quality=76, method=4)
         return output.getvalue()
 
 
@@ -744,12 +773,17 @@ def preview_attachment(public_id: str, attachment_id: int):
         abort(404)
     response = send_file(
         BytesIO(image_data),
-        mimetype=attachment.content_type,
+        mimetype=(
+            "image/webp"
+            if attachment.content_type == "image/png"
+            else attachment.content_type
+        ),
         as_attachment=False,
         download_name=attachment.filename,
         max_age=0,
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "private, max-age=3600"
     return response
 
 

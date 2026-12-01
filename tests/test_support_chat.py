@@ -522,7 +522,7 @@ def test_customer_attachments_are_private_and_available_to_claimed_agent(support
     attachment = attachment_response.json["message"]["attachment"]
     assert attachment["filename"] == "receipt.pdf"
     assert attachment["content_type"] == "application/pdf"
-    assert attachment["preview_url"] is None
+    assert attachment["preview_url"]
     assert attachment_response.json["bot_message"]["body"].startswith("I’ve received your file.")
     with support_app.app_context():
         stored = db.session.get(SupportAttachment, attachment["id"])
@@ -530,10 +530,16 @@ def test_customer_attachments_are_private_and_available_to_claimed_agent(support
 
     stranger = support_app.test_client()
     assert stranger.get(attachment["url"]).status_code == 404
+    assert stranger.get(attachment["preview_url"]).status_code == 404
     downloaded = customer.get(attachment["url"])
     assert downloaded.status_code == 200
     assert downloaded.data == b"%PDF-1.7\nreceipt"
     assert downloaded.headers["Content-Disposition"].startswith("attachment;")
+    document_preview = customer.get(attachment["preview_url"])
+    assert document_preview.status_code == 200
+    assert document_preview.mimetype == "application/pdf"
+    assert not document_preview.headers["Content-Disposition"].startswith("attachment;")
+    assert document_preview.headers["X-Content-Type-Options"] == "nosniff"
 
     admin = support_app.test_client()
     _sign_in(admin, "1")
@@ -576,13 +582,13 @@ def test_customer_and_agent_images_have_private_inline_previews_and_history(supp
     assert customer_attachment["preview_url"]
     preview = customer.get(customer_attachment["preview_url"])
     assert preview.status_code == 200
-    assert preview.mimetype == "image/png"
+    assert preview.mimetype == "image/webp"
     assert preview.headers["X-Content-Type-Options"] == "nosniff"
     assert not preview.headers["Content-Disposition"].startswith("attachment;")
     from PIL import Image
 
     with Image.open(BytesIO(preview.data)) as optimized_preview:
-        assert optimized_preview.size == (1440, 720)
+        assert optimized_preview.size == (960, 480)
 
     stranger = support_app.test_client()
     assert stranger.get(customer_attachment["preview_url"]).status_code == 404
