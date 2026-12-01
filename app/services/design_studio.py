@@ -82,7 +82,8 @@ DEFAULT_OFFERS_TEMPLATE = {
 .studio-offers .offers-product-pedestal-top{position:absolute;z-index:1;top:0;right:0;left:0;height:13px;border:1px solid rgba(255,255,255,.92);border-radius:50%;background:linear-gradient(180deg,#fff 0%,#f5f0ff 62%,#ddd0f8 100%);box-shadow:inset 0 2px 2px rgba(255,255,255,.95),0 1px 2px rgba(31,16,54,.3)}
 .studio-offers .offers-product-image img{position:relative;z-index:3;display:block;width:100%;height:154px;object-fit:contain;filter:drop-shadow(0 5px 4px rgba(0,0,0,.2))}
 .studio-offers .home-quick-add-card{position:relative}
-.studio-offers .home-quick-add-card .home-card-quick-add{position:absolute;z-index:3;top:.35rem;right:.35rem;display:grid;width:30px;height:30px;place-items:center;margin:0;padding:0;border:0;border-radius:50%;background:#252525;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.24);font-size:21px;font-weight:500;line-height:1;text-decoration:none}
+.studio-offers .home-quick-add-card .home-card-quick-add{position:absolute;z-index:5;top:.35rem;right:.35rem;display:grid;width:36px;height:36px;place-items:center;margin:0;padding:0;border:0;border-radius:50%;background:#252525;color:#fff;box-shadow:0 2px 7px rgba(0,0,0,.3);font-size:26px;font-weight:600;line-height:1;text-decoration:none}
+.studio-offers .home-card-quick-add>span{display:block;line-height:1;transform:translateY(-1px)}
 .studio-offers .offers-price-group{display:grid;justify-items:center;gap:.3rem}
 .studio-offers .offers-current-price{display:inline-flex;min-height:40px;align-items:center;justify-content:center;padding:.45rem 1rem;border-radius:999px;background:#fff;color:#17121e;font-size:1.08rem;font-weight:850;line-height:1;text-decoration:none;white-space:nowrap}
 .studio-offers .offers-original-price{color:#e0d9e8;font-size:.82rem;line-height:1.2}

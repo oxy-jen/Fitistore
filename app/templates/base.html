@@ -48,7 +48,7 @@
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=media-showcase-lazy-video-v3">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=featured-card-marquee-v2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=quick-add-visibility-v1">
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio.css') }}?v=20261127-live-catalogue-v3">{% endif %}
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio-storefront.css') }}?v=20261126">{% endif %}
   {% if request.endpoint == 'admin.email_center' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email.css') }}?v=admin-email-responsive-20261119">{% endif %}
@@ -72,7 +72,7 @@
   <script defer src="{{ url_for('static', filename='js/support-chat.js') }}?v=support-attachment-optimization-v19"></script>
   {% endif %}
   {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<script defer src="{{ url_for('static', filename='js/verification-code-loader.js') }}?v=otp-code-ui-20261127-v1"></script>{% endif %}
-  {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261127-card-part-selection-v6"></script>{% endif %}
+  {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261201-quick-add-visibility-v1"></script>{% endif %}
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<script defer src="{{ url_for('static', filename='js/design-studio-storefront.js') }}?v=20261126"></script>{% endif %}
 </head>
 <body{% if request.endpoint == 'public.upcoming' %} class="upcoming-page-body{% if focused_support_agent %} focused-support-agent{% endif %}"{% elif focused_support_agent %} class="focused-support-agent"{% endif %}>
