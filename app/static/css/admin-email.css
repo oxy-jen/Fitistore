@@ -1,9 +1,9 @@
 .admin-email-page {
   box-sizing: border-box;
-  width: min(100%, 82rem);
+  width: min(100%, 96rem);
   min-width: 0;
   margin: 0 auto;
-  padding: clamp(.85rem, 2.5vw, 2rem) clamp(.75rem, 3vw, 2rem) 3rem;
+  padding: clamp(.75rem, 1.8vw, 1.35rem) clamp(.65rem, 1.5vw, 1.4rem) 2rem;
   color: #242b38;
 }
 
@@ -99,6 +99,8 @@
 }
 
 .admin-email-page .form-card {
+  width: 100%;
+  max-width: none;
   min-width: 0;
   margin: 0 0 1rem;
   padding: clamp(1rem, 2.5vw, 1.5rem);
@@ -121,6 +123,8 @@
 }
 
 .admin-email-page .admin-email-section {
+  width: 100%;
+  max-width: none;
   padding: 0;
   overflow: clip;
 }
@@ -389,9 +393,12 @@
 }
 
 .admin-email-page .table-wrap {
+  width: 100%;
   max-width: 100%;
   margin: .9rem 0;
+  padding: .35rem;
   overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-inline: contain;
   border: 1px solid #e5e9f0;
   border-radius: .9rem;
@@ -401,7 +408,7 @@
 
 .admin-email-page .admin-email-table {
   width: 100%;
-  min-width: 58rem;
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -435,6 +442,21 @@
 
 .admin-email-page .admin-email-table td form {
   min-width: 0;
+}
+
+.admin-email-page .admin-email-row-details {
+  min-width: 0;
+}
+
+.admin-email-page .admin-email-row-details > summary {
+  color: #354156;
+  cursor: pointer;
+  font-weight: 750;
+  line-height: 1.45;
+}
+
+.admin-email-page .admin-email-row-details > form {
+  margin-top: .65rem;
 }
 
 .admin-email-page .pagination {

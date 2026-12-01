@@ -3984,7 +3984,7 @@ def test_admin_email_center_excludes_unverified_opt_ins_from_marketing_candidate
     assert response.status_code == 200
     assert b"Checkbox Subscriber" in response.data
     assert b"Eligible verified subscribers</span><strong>1</strong>" in response.data
-    assert b"admin-email.css?v=admin-email-responsive-20261119" in response.data
+    assert b"admin-email.css?v=admin-email-full-width-20261201-v1" in response.data
     assert b'class="admin-email-overview"' in response.data
     assert b'class="form-card admin-email-section"' in response.data
 
@@ -9335,6 +9335,16 @@ def test_admin_email_center_uses_campaign_workflow_and_preserves_transactional_t
     assert client.get("/admin/email/campaigns").status_code == 200
     assert b"Open Email Studio" in response.data
     assert b"Email queue and recent history" in response.data
+    customers_details = re.search(rb'<details class="[^"]*admin-email-customers-section[^"]*"([^>]*)>', response.data)
+    assert customers_details and b"open" not in customers_details.group(1)
+    queue_details = re.search(rb'<details class="[^"]*admin-email-queue-section[^"]*"([^>]*)>', response.data)
+    assert queue_details and b"open" not in queue_details.group(1)
+    searched_response = client.get("/admin/email?q=verified")
+    searched_customers_details = re.search(rb'<details class="[^"]*admin-email-customers-section[^"]*"([^>]*)>', searched_response.data)
+    assert searched_customers_details and b"open" in searched_customers_details.group(1)
+    filtered_response = client.get("/admin/email?message_status=queued")
+    filtered_queue_details = re.search(rb'<details class="[^"]*admin-email-queue-section[^"]*"([^>]*)>', filtered_response.data)
+    assert filtered_queue_details and b"open" in filtered_queue_details.group(1)
     assert b"Send a promotional email" not in response.data
     assert b"Send an administrator-authored message" not in response.data
     assert b"Service message subject" not in response.data

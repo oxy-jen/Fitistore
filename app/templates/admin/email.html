@@ -22,12 +22,15 @@
     <p>{{ mail_note }}{% if test_address %} Test address: {{ test_address }}{% else %} No test address is configured.{% endif %}</p>
   </div>
 </section>
-<section class="form-card admin-email-section" aria-labelledby="campaign-email-workflow-title">
+<details class="form-card admin-email-section admin-email-campaign-section" aria-labelledby="campaign-email-workflow-title">
+  <summary><span class="admin-email-section-title" role="heading" aria-level="2">Promotional Campaign Workflow</span></summary>
+  <div class="admin-email-section-body">
   <h2 id="campaign-email-workflow-title">Promotional Campaign Workflow</h2>
   <p>Promotional emails are managed through campaigns so every send has a preview, an approval and schedule record, and campaign-level delivery tracking.</p>
   <p>Use the Marketing Campaign Centre to prepare and manage promotional campaigns. Transactional order and account emails continue through their dedicated workflows.</p>
   <a class="btn primary" href="{{ url_for('admin.email_campaigns') }}">Open Marketing Campaign Centre</a>
-</section>
+  </div>
+</details>
 <section class="admin-email-overview" aria-label="Email operations overview">
   <article><span>Eligible verified subscribers</span><strong>{{ eligible_total }}</strong></article>
   <article><span>Opt-in requests awaiting confirmation</span><strong>{{ pending_opt_in_total }}</strong></article>
@@ -56,7 +59,7 @@
   </ul>{% else %}<p>No pending opt-in requests{% if search %} match this search{% endif %}.</p>{% endif %}
   </div>
 </details>
-<details class="form-card admin-email-section">
+<details class="form-card admin-email-section admin-email-customers-section" {% if search %}open{% endif %}>
   <summary><span class="admin-email-section-title" role="heading" aria-level="2">Registered customers</span><span class="admin-email-summary-meta"><span class="admin-email-badge">{{ accounts|length }} account{{ '' if accounts|length == 1 else 's' }}</span></span></summary>
   <div class="admin-email-section-body">
   <h2>Registered customers</h2>
@@ -142,7 +145,7 @@
 </details>
 {% endif %}
 {% if messages_available %}
-<details class="form-card admin-email-section" open>
+<details class="form-card admin-email-section admin-email-queue-section" {% if message_search or message_status_filter %}open{% endif %}>
   <summary><span class="admin-email-section-title" role="heading" aria-level="2">Email queue and recent history</span><span class="admin-email-summary-meta"><span class="admin-email-badge">{{ messages|length }} on this page</span><span class="admin-email-badge">{{ message_status_counts.get('queued', 0) }} queued</span></span></summary>
   <div class="admin-email-section-body">
   <h2>Email queue and recent history</h2>
@@ -158,7 +161,7 @@
   {% for worker in worker_health.workers %}<tr><td data-label="Worker instance">{{ worker.instance_id }}</td><td data-label="Status">{{ worker.status }}</td><td data-label="Last heartbeat">{{ worker.last_heartbeat_at or 'No heartbeat' }}</td><td data-label="Last attempt">{{ worker.last_attempt_at or 'None' }}</td><td data-label="Last success">{{ worker.last_success_at or 'None' }}</td><td data-label="Last error">{{ worker.last_error_category or 'None' }}</td></tr>{% else %}<tr><td colspan="6">No worker heartbeat has been recorded. Queue data alone does not indicate a live worker.</td></tr>{% endfor %}
   </tbody></table></div>
   <div class="table-wrap"><table class="admin-email-table"><thead><tr><th scope="col">Recipient</th><th scope="col">Subject</th><th scope="col">Status</th><th scope="col">Retries</th><th scope="col">Last attempt (UTC)</th><th scope="col">Provider ID</th><th scope="col">Result</th><th scope="col">Legacy payload review</th></tr></thead><tbody>
-  {% for message in messages %}<tr><td data-label="Recipient">{{ message.recipient }}</td><td data-label="Subject">{{ message.subject }}</td><td data-label="Status">{{ message.status }}{% if message.error_category %}<br><small>{{ message.error_category|replace('_', ' ') }}</small>{% endif %}</td><td data-label="Retries">{{ message.retry_count }}</td><td data-label="Last attempt (UTC)">{{ message.last_attempt_at.strftime('%Y-%m-%d %H:%M') if message.last_attempt_at else 'Not attempted' }}</td><td data-label="Provider ID">{{ message.provider_message_id or 'Not provided' }}</td><td data-label="Result">{{ message.failure_reason or 'Provider request recorded' }}</td><td data-label="Legacy payload review">{% if legacy_review_schema_ready and message.status in ['queued', 'failed'] and (not message.html_body or not message.html_body.strip() or not message.text_body or not message.text_body.strip()) %}<form method="post" action="{{ url_for('admin.quarantine_legacy_email_payload', message_id=message.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Review reason<input name="reason" minlength="8" maxlength="2000" required></label><label>Provider outcome<select name="provider_outcome"><option value="unknown">Unknown</option><option value="confirmed_not_accepted">Confirmed not accepted</option><option value="confirmed_accepted">Confirmed accepted</option></select></label><label>Evidence summary<textarea name="provider_evidence" maxlength="4000"></textarea></label><button class="btn">Quarantine for review</button></form>{% elif message.error_category == 'legacy_payload_review' %}Quarantined; retained{% else %}?{% endif %}</td></tr>
+  {% for message in messages %}<tr><td data-label="Recipient">{{ message.recipient }}</td><td data-label="Subject">{{ message.subject }}</td><td data-label="Status">{{ message.status }}{% if message.error_category %}<br><small>{{ message.error_category|replace('_', ' ') }}</small>{% endif %}</td><td data-label="Retries">{{ message.retry_count }}</td><td data-label="Last attempt (UTC)">{{ message.last_attempt_at.strftime('%Y-%m-%d %H:%M') if message.last_attempt_at else 'Not attempted' }}</td><td data-label="Provider ID">{{ message.provider_message_id or 'Not provided' }}</td><td data-label="Result">{{ message.failure_reason or 'Provider request recorded' }}</td><td data-label="Legacy payload review">{% if legacy_review_schema_ready and message.status in ['queued', 'failed'] and (not message.html_body or not message.html_body.strip() or not message.text_body or not message.text_body.strip()) %}<details class="admin-email-row-details"><summary>Review legacy payload</summary><form method="post" action="{{ url_for('admin.quarantine_legacy_email_payload', message_id=message.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Review reason<input name="reason" minlength="8" maxlength="2000" required></label><label>Provider outcome<select name="provider_outcome"><option value="unknown">Unknown</option><option value="confirmed_not_accepted">Confirmed not accepted</option><option value="confirmed_accepted">Confirmed accepted</option></select></label><label>Evidence summary<textarea name="provider_evidence" maxlength="4000"></textarea></label><button class="btn">Quarantine for review</button></form></details>{% elif message.error_category == 'legacy_payload_review' %}Quarantined; retained{% else %}?{% endif %}</td></tr>
   {% else %}<tr><td colspan="8">No recorded email attempts.</td></tr>{% endfor %}
   </tbody></table></div>
   {% if message_page and message_page.pages > 1 %}<nav class="pagination" aria-label="Email history pages">{% if message_page.has_prev %}<a class="btn" href="{{ url_for('admin.email_center', q=search, message_q=message_search, message_status=message_status_filter, message_page=message_page.prev_num) }}">Previous</a>{% endif %}<span>Page {{ message_page.page }} of {{ message_page.pages }} · {{ message_page.total }} messages</span>{% if message_page.has_next %}<a class="btn" href="{{ url_for('admin.email_center', q=search, message_q=message_search, message_status=message_status_filter, message_page=message_page.next_num) }}">Next</a>{% endif %}</nav>{% endif %}
@@ -166,7 +169,7 @@
 </details>
 {% endif %}
 {% if messages_available %}
-<details class="form-card admin-email-section">
+<details class="form-card admin-email-section admin-email-investigations-section" {% if investigations %}open{% endif %}>
   <summary><span class="admin-email-section-title" role="heading" aria-level="2">Ambiguous delivery investigations</span><span class="admin-email-summary-meta"><span class="admin-email-badge{% if investigations %} is-alert{% endif %}">{{ investigations|length }} records</span></span></summary>
   <div class="admin-email-section-body">
   <h2>Ambiguous delivery investigations</h2>
