@@ -179,6 +179,8 @@ def test_campaign_email_uses_branded_feature_and_transparent_product_cards(app, 
         )
 
     assert "mainLogo-160.png" in html
+    assert ">BEI FITS</strong>" in html
+    assert "FASHION<br>COMFORT<br>EVERYDAY ESSENTIALS" not in html
     assert "FITYSTORES PICKS" in html
     assert "More to explore" in html
     assert "transparent-bonnet.png" in html
