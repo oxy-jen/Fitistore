@@ -1791,9 +1791,9 @@
 }
 
 .home-market > .featured-showcase .featured-product-item {
-  width: 190px;
+  width: clamp(132px, 14vw, 170px);
   min-width: 0;
-  flex: 0 0 190px;
+  flex: 0 0 clamp(132px, 14vw, 170px);
 }
 
 .home-market > .featured-showcase .fresh-arrival-product-card {
@@ -1912,11 +1912,6 @@
     display: none;
   }
 
-  .home-market > .featured-showcase .featured-product-item {
-    width: 165px;
-    flex-basis: 165px;
-  }
-
   .home-market > .featured-showcase .fresh-arrival-product-card {
     height: 280px;
     min-height: 0;
@@ -1930,13 +1925,6 @@
 
   .home-market > .featured-showcase .fresh-arrival-product-card > .product-body {
     padding: .3rem .42rem .35rem;
-  }
-}
-
-@media (max-width: 430px) {
-  .home-market > .featured-showcase .featured-product-item {
-    width: 150px;
-    flex-basis: 150px;
   }
 }
 
