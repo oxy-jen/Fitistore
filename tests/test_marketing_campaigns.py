@@ -8,7 +8,7 @@ from app.extensions import db
 from app.models import (
     CustomerAccount, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt,
     EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailMessage,
-    CustomerCart, MarketingAutomationSettings,
+    CustomerCart, CustomerOrderLink, MarketingAutomationSettings, Order, Product,
 )
 
 def _utcnow():
@@ -133,6 +133,86 @@ def test_custom_campaign_uses_its_own_type_gate(marketing_enabled, app_context):
     assert not _marketing_campaign_type_enabled("custom")
 
 
+def test_campaign_email_uses_branded_feature_and_transparent_product_cards(app, app_context, monkeypatch):
+    from app.services import marketing_campaigns
+
+    products = [object(), object(), object()]
+    product_data = [
+        {
+            "name": "Satin Hair Bonnet",
+            "price": "KES 120",
+            "previous_price": "KES 150",
+            "image_url": "https://images.example.test/transparent-bonnet.png",
+            "url": "https://fitystore.example/shop/satin-hair-bonnet",
+        },
+        {
+            "name": "Ankle Socks",
+            "price": "KES 40",
+            "previous_price": "",
+            "image_url": "https://images.example.test/transparent-socks.png",
+            "url": "https://fitystore.example/shop/ankle-socks",
+        },
+        {
+            "name": "Hair Band",
+            "price": "KES 60",
+            "previous_price": "",
+            "image_url": "https://images.example.test/transparent-hair-band.png",
+            "url": "https://fitystore.example/shop/hair-band",
+        },
+    ]
+    monkeypatch.setitem(app.config, "PUBLIC_BASE_URL", "https://fitystore.example")
+    monkeypatch.setattr(marketing_campaigns, "_account_products", lambda _campaign, _account: products)
+    monkeypatch.setattr(
+        marketing_campaigns,
+        "_product_payload",
+        lambda product: product_data[products.index(product)],
+    )
+    campaign = EmailCampaign(
+        name="Daily Fity Goodies", subject="Daily Fity Goodies",
+        body="Everyday picks, with current prices and availability.",
+        campaign_type="daily_goodies", product_ids_json="[]",
+    )
+
+    with app.test_request_context("/"):
+        html, text, _products = marketing_campaigns.render_campaign(
+            campaign, None, "https://fitystore.example/unsubscribe",
+        )
+
+    assert "mainLogo-160.png" in html
+    assert "FITYSTORES PICKS" in html
+    assert "More to explore" in html
+    assert "transparent-bonnet.png" in html
+    assert "object-fit:contain" in html
+    assert "background-color:#ffffff" in html
+    assert "Satin Hair Bonnet" in html
+    assert "Ankle Socks" in html
+    assert "Hair Band" in html
+    assert "Unsubscribe from promotional emails" in html
+    assert "KES 150" in html
+    assert "Satin Hair Bonnet" in text
+
+
+def test_campaign_email_without_products_keeps_shop_and_unsubscribe_links(app, app_context, monkeypatch):
+    from app.services import marketing_campaigns
+
+    monkeypatch.setitem(app.config, "PUBLIC_BASE_URL", "https://fitystore.example")
+    monkeypatch.setattr(marketing_campaigns, "_account_products", lambda _campaign, _account: [])
+    campaign = EmailCampaign(
+        name="See what's new", subject="See what's new",
+        body="Take a look at what's currently available.",
+        campaign_type="re_engagement", product_ids_json="[]",
+    )
+
+    with app.test_request_context("/"):
+        html, _text, _products = marketing_campaigns.render_campaign(
+            campaign, None, "https://fitystore.example/unsubscribe",
+        )
+
+    assert "EXPLORE THE SHOP" in html
+    assert "https://fitystore.example/shop" in html
+    assert "Unsubscribe from promotional emails" in html
+
+
 def test_campaign_type_gate_and_master_gate_both_fail_closed(app, app_context):
     campaign, _account, message = _campaign_with_message()
     from app.services import customer_mail
@@ -176,6 +256,9 @@ def test_admin_can_pause_recurring_automation_and_cancel_queued_campaign(client,
         "daily_goodies_hour": "9",
         "weekly_picks_weekday": "0",
         "weekly_picks_hour": "10",
+        "product_digest_enabled": "1",
+        "re_engagement_enabled": "1",
+        "re_engagement_days": "90",
         "abandoned_cart_enabled": "1",
         "abandoned_cart_minutes": "75",
     }, follow_redirects=True)
@@ -188,6 +271,9 @@ def test_admin_can_pause_recurring_automation_and_cancel_queued_campaign(client,
     assert settings.enabled is True and settings.weekly_picks_enabled is False
     assert settings.abandoned_cart_enabled is True
     assert settings.abandoned_cart_minutes == 75
+    assert settings.product_digest_enabled is True
+    assert settings.re_engagement_enabled is True
+    assert settings.re_engagement_days == 90
     assert campaign.status == "cancelled"
     assert message.status == "suppressed"
 
@@ -242,6 +328,84 @@ def test_paused_abandoned_cart_campaign_is_not_claimed_by_worker(marketing_enabl
     assert result["sent"] == 0
     assert message.status == "queued"
     assert campaign.status == "scheduled"
+    assert delivered == []
+
+
+def test_automated_reengagement_is_suppressed_after_a_recent_paid_purchase(
+    marketing_enabled, app_context, monkeypatch,
+):
+    from app.services import customer_mail
+
+    campaign, account, message = _campaign_with_message("re_engagement")
+    now = _utcnow()
+    account.created_at = now - timedelta(days=120)
+    order = Order(
+        reference="REENGAGEMENT-RECENT", fulfilment_method="collection",
+        status="Completed", payment_status="Paid",
+        created_at=now - timedelta(days=1),
+    )
+    db.session.add(order)
+    db.session.flush()
+    db.session.add(CustomerOrderLink(account_id=account.id, order_id=order.id))
+    campaign.generation_reference = json.dumps({
+        "automated_recurring": True, "period_key": now.date().isoformat(),
+    })
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, re_engagement_enabled=True, re_engagement_days=90,
+    ))
+    marketing_enabled.config["EMAIL_MARKETING_REENGAGEMENT_ENABLED"] = True
+    db.session.commit()
+    monkeypatch.setattr(customer_mail, "mail_configuration_status", lambda: (True, "configured"))
+    delivered = []
+    monkeypatch.setattr(customer_mail, "_send_brevo", lambda *args: delivered.append(args))
+
+    result = customer_mail.process_marketing_email_queue(
+        now=now, confirmation="RUN MARKETING EMAIL QUEUE",
+    )
+
+    db.session.refresh(message)
+    assert result["sent"] == 0
+    assert result["suppressed"] == 1
+    assert message.status == "suppressed"
+    assert message.failure_reason == "re_engagement_no_longer_due"
+    assert delivered == []
+
+
+def test_automated_product_digest_is_suppressed_when_offer_ends(
+    marketing_enabled, app_context, monkeypatch,
+):
+    from app.services import customer_mail
+
+    product = Product.query.filter_by(slug="plain-socks").one()
+    campaign, _account, message = _campaign_with_message("product_digest")
+    campaign.product_ids_json = json.dumps([product.id])
+    campaign.generation_reference = json.dumps({
+        "automated_recurring": True,
+        "new_arrival_product_ids": [],
+        "offer_product_ids": [product.id],
+    })
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, product_digest_enabled=True,
+    ))
+    product.previous_price_cents = product.price_cents
+    marketing_enabled.config.update(
+        EMAIL_MARKETING_NEW_PRODUCTS_ENABLED=True,
+        EMAIL_MARKETING_OFFERS_ENABLED=True,
+    )
+    db.session.commit()
+    monkeypatch.setattr(customer_mail, "mail_configuration_status", lambda: (True, "configured"))
+    delivered = []
+    monkeypatch.setattr(customer_mail, "_send_brevo", lambda *args: delivered.append(args))
+
+    result = customer_mail.process_marketing_email_queue(
+        now=_utcnow(), confirmation="RUN MARKETING EMAIL QUEUE",
+    )
+
+    db.session.refresh(message)
+    assert result["sent"] == 0
+    assert result["suppressed"] == 1
+    assert message.status == "suppressed"
+    assert message.failure_reason == "product_digest_no_longer_current"
     assert delivered == []
 
 

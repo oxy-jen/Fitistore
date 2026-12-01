@@ -78,6 +78,9 @@ APPROVED_MISSING_COLUMNS = {
     ("email_campaign", "generation_reference"),
     ("email_campaign_recipient", "exclusion_reason"),
     ("email_campaign_recipient", "message_id"),
+    ("marketing_automation_settings", "product_digest_enabled"),
+    ("marketing_automation_settings", "re_engagement_enabled"),
+    ("marketing_automation_settings", "re_engagement_days"),
 }
 APPROVED_MISSING_INDEXES = {
     "ix_email_message_provider_message_id", "ix_email_message_template_id",
@@ -123,7 +126,8 @@ def migration_sql() -> str:
     legacy_review = (migrations_dir / "20261117_email_legacy_review.sql").read_text(encoding="utf-8")
     marketing_campaign = (migrations_dir / "20261120_marketing_campaign_queue.sql").read_text(encoding="utf-8")
     campaign_preparation = (migrations_dir / "20261121_marketing_campaign_draft_preparation.sql").read_text(encoding="utf-8")
-    return f"{customer_email}\n{email_studio}\n{email_builder}\n{consent_wording}\n{outbox}\n{delivery_ops}\n{legacy_review}\n{marketing_campaign}\n{campaign_preparation}"
+    marketing_automation = (migrations_dir / "20261203_marketing_digest_reengagement.sql").read_text(encoding="utf-8")
+    return f"{customer_email}\n{email_studio}\n{email_builder}\n{consent_wording}\n{outbox}\n{delivery_ops}\n{legacy_review}\n{marketing_campaign}\n{campaign_preparation}\n{marketing_automation}"
 
 
 def migration_column_defaults() -> dict[tuple[str, str], str | None]:
@@ -954,6 +958,7 @@ def validate_schema(
                 ("20261117_customer_consent_audit_immutable", "app.services.consent_audit", "validate_consent_audit_schema"),
                 ("20261120_marketing_campaign_queue", "app.services.marketing_campaign_schema", "validate_marketing_campaign_schema"),
                 ("20261121_marketing_campaign_draft_preparation", "app.services.marketing_campaign_preparation_schema", "validate_marketing_campaign_preparation_schema"),
+                ("20261203_marketing_digest_reengagement", "app.services.marketing_automation_settings_schema", "validate_marketing_automation_settings_schema"),
             ):
                 if migration_id in migration_ids:
                     try:

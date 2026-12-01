@@ -13,9 +13,9 @@ from sqlalchemy import and_, func, or_, select, update
 
 from app.extensions import db
 from app.models import (
-    CustomerAccount, CustomerCart, CustomerToken, EmailCampaign,
+    CustomerAccount, CustomerCart, CustomerOrderLink, CustomerToken, EmailCampaign,
     EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation,
-    EmailDeliveryInvestigationEvent, EmailMessage, MarketingAutomationSettings, Product,
+    EmailDeliveryInvestigationEvent, EmailMessage, MarketingAutomationSettings, Order, Product,
 )
 from app.services.email_purpose import MARKETING_CAMPAIGN_TYPES, MARKETING_CAMPAIGN_TYPE_KINDS
 
@@ -29,10 +29,16 @@ CAMPAIGN_TYPE_FLAGS = {
     "abandoned_cart": "EMAIL_MARKETING_ABANDONED_CART_ENABLED",
     "seasonal": "EMAIL_MARKETING_SEASONAL_ENABLED",
     "custom": "EMAIL_MARKETING_CUSTOM_ENABLED",
+    "re_engagement": "EMAIL_MARKETING_REENGAGEMENT_ENABLED",
 }
 
 
 def campaign_type_enabled(campaign_type: str) -> bool:
+    if campaign_type == "product_digest":
+        return bool(
+            current_app.config.get("EMAIL_MARKETING_NEW_PRODUCTS_ENABLED", False)
+            or current_app.config.get("EMAIL_MARKETING_OFFERS_ENABLED", False)
+        )
     return (
         campaign_type in MARKETING_CAMPAIGN_TYPES
         and bool(current_app.config.get(CAMPAIGN_TYPE_FLAGS[campaign_type], False))
@@ -83,7 +89,9 @@ def validate_campaign_content(*, name: str, subject: str, body: str, campaign_ty
             for product in products
         ):
             raise ValueError("Special-offer campaigns require selected products with a current reduced price.")
-    if require_products and campaign_type in {"new_product", "daily_goodies", "weekly_picks", "seasonal"} and not product_ids:
+    if require_products and campaign_type in {
+        "new_product", "daily_goodies", "weekly_picks", "seasonal", "product_digest",
+    } and not product_ids:
         raise ValueError("Select at least one product for this campaign type.")
     if campaign_type == "abandoned_cart" and product_ids:
         raise ValueError("Abandoned-cart campaigns use each customer's own cart; do not select shared products.")
@@ -154,6 +162,10 @@ def _account_products(campaign: EmailCampaign, account: CustomerAccount | None):
 def render_campaign(campaign: EmailCampaign, account: CustomerAccount | None, unsubscribe_url: str):
     products = _account_products(campaign, account)
     product_data = [_product_payload(item) for item in products]
+    base_url = current_app.config.get(
+        "PUBLIC_BASE_URL", "https://fitystore.top",
+    ).rstrip("/")
+    site_url = base_url + "/"
     html = current_app.jinja_env.get_template("emails/marketing_campaign.html").render(
         subject=campaign.subject,
         campaign_name=campaign.name,
@@ -161,7 +173,10 @@ def render_campaign(campaign: EmailCampaign, account: CustomerAccount | None, un
         first_name=((account.display_name or "").strip().split() or ["there"])[0] if account else "there",
         products=product_data,
         unsubscribe_url=unsubscribe_url,
-        store_url=current_app.config.get("PUBLIC_BASE_URL", "https://fitystore.top").rstrip("/") + "/shop",
+        store_url=base_url + "/shop",
+        site_url=site_url,
+        logo_url=base_url + url_for("static", filename="images/mainLogo-160.png"),
+        contact_url=base_url + url_for("public.contact"),
     )
     lines = [f"Hi {((account.display_name or '').strip().split() or ['there'])[0] if account else 'there'},",
              "", campaign.body.strip(), ""]
@@ -170,6 +185,47 @@ def render_campaign(campaign: EmailCampaign, account: CustomerAccount | None, un
     lines.extend(["Shop FityStores: " + current_app.config.get("PUBLIC_BASE_URL", "https://fitystore.top").rstrip("/") + "/shop",
                   "FityStores · Bei Fity, Fits Poa.", "Unsubscribe: " + unsubscribe_url])
     return html, "\n".join(lines), products
+
+
+def re_engagement_account_is_eligible(connection, account_id: int, now: datetime,
+                                      inactivity_days: int, *,
+                                      exclude_message_id: int | None = None) -> bool:
+    inactivity_days = max(30, min(365, int(inactivity_days)))
+    account_created_at = connection.execute(select(
+        CustomerAccount.created_at,
+    ).where(CustomerAccount.id == account_id)).scalar_one_or_none()
+    if account_created_at is None:
+        return False
+    last_purchase_at = connection.execute(
+        select(func.max(Order.created_at))
+        .select_from(Order)
+        .join(CustomerOrderLink, CustomerOrderLink.order_id == Order.id)
+        .where(
+            CustomerOrderLink.account_id == account_id,
+            Order.status == "Completed",
+            Order.payment_status == "Paid",
+        )
+    ).scalar_one_or_none()
+    last_activity = last_purchase_at or account_created_at
+    if last_activity > now - timedelta(days=inactivity_days):
+        return False
+    recent_message_statement = select(EmailMessage.id).where(
+        EmailMessage.account_id == account_id,
+        EmailMessage.kind == "marketing_reengagement",
+        or_(
+            EmailMessage.status.in_(("queued", "sending")),
+            and_(
+                EmailMessage.status.in_(("sent", "delivered", "bounced", "complained")),
+                EmailMessage.created_at >= now - timedelta(days=inactivity_days),
+            ),
+        ),
+    )
+    if exclude_message_id is not None:
+        recent_message_statement = recent_message_statement.where(
+            EmailMessage.id != exclude_message_id,
+        )
+    recent_message = connection.execute(recent_message_statement.limit(1)).first()
+    return recent_message is None
 
 
 def audience_snapshot(campaign: EmailCampaign, scheduled_for: datetime):
@@ -188,15 +244,62 @@ def audience_snapshot(campaign: EmailCampaign, scheduled_for: datetime):
             return [], [], {"cart_episode_changed": 1}
         accounts = [CustomerAccount.query.get(targeted_cart.account_id)]
         accounts = [account for account in accounts if account]
+    elif campaign.campaign_type == "re_engagement":
+        settings = db.session.get(MarketingAutomationSettings, 1)
+        try:
+            inactivity_days = max(
+                30, min(365, int(settings.re_engagement_days if settings else 90)),
+            )
+        except (TypeError, ValueError):
+            inactivity_days = 90
+        last_purchase = (
+            db.session.query(
+                CustomerOrderLink.account_id.label("account_id"),
+                func.max(Order.created_at).label("last_purchase_at"),
+            )
+            .join(Order, Order.id == CustomerOrderLink.order_id)
+            .filter(Order.status == "Completed", Order.payment_status == "Paid")
+            .group_by(CustomerOrderLink.account_id)
+            .subquery()
+        )
+        recent_reengagement = select(EmailMessage.id).where(
+            EmailMessage.account_id == CustomerAccount.id,
+            EmailMessage.kind == "marketing_reengagement",
+            or_(
+                EmailMessage.status.in_(("queued", "sending")),
+                and_(
+                    EmailMessage.status.in_(("sent", "delivered", "bounced", "complained")),
+                    EmailMessage.created_at >= scheduled_for - timedelta(days=inactivity_days),
+                ),
+            ),
+        ).exists()
+        accounts = CustomerAccount.query.outerjoin(
+            last_purchase, last_purchase.c.account_id == CustomerAccount.id,
+        ).filter(
+            CustomerAccount.active.is_(True),
+            CustomerAccount.email_verified_at.is_not(None),
+            CustomerAccount.marketing_status == "subscribed",
+            CustomerAccount.marketing_withdrawn_at.is_(None),
+            func.coalesce(last_purchase.c.last_purchase_at, CustomerAccount.created_at)
+            <= scheduled_for - timedelta(days=inactivity_days),
+            ~recent_reengagement,
+        ).order_by(CustomerAccount.id).limit(501).all()
     else:
         accounts = CustomerAccount.query.filter_by(active=True).order_by(CustomerAccount.id).limit(501).all()
     if len(accounts) > 500:
         raise ValueError("Campaign audience exceeds the 500-account safety limit. Split it into separately approved campaigns.")
     eligible, exclusions = [], {}
+    settings = db.session.get(MarketingAutomationSettings, 1)
     for account in accounts:
         decision = evaluate_marketing_eligibility(account, now=scheduled_for)
         if decision.eligible:
-            if campaign.campaign_type == "abandoned_cart":
+            if campaign.campaign_type == "re_engagement":
+                valid = re_engagement_account_is_eligible(
+                    db.session, account.id, scheduled_for,
+                    settings.re_engagement_days if settings else 90,
+                )
+                reason = "" if valid else "re_engagement_no_longer_due"
+            elif campaign.campaign_type == "abandoned_cart":
                 from app.services.marketing_campaign_preparation import cart_is_preparable
                 cart = targeted_cart or CustomerCart.query.filter_by(account_id=account.id).first()
                 settings = db.session.get(MarketingAutomationSettings, 1)

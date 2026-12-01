@@ -344,7 +344,7 @@ def test_special_offer_generation_uses_real_price_markdown(app, app_context):
     assert EmailMessage.query.filter_by(campaign_id=offer.id).count() == 0
 
 
-def test_generated_campaign_auto_schedule_is_gated_and_uses_campaign_worker(app, app_context):
+def test_individual_product_campaigns_remain_drafts_for_the_daily_digest(app, app_context):
     from app.services.marketing_campaign_preparation import prepare_marketing_campaign_drafts
 
     now = _now()
@@ -366,15 +366,140 @@ def test_generated_campaign_auto_schedule_is_gated_and_uses_campaign_worker(app,
     campaign = EmailCampaign.query.filter_by(
         generation_key=f"prepare:new_arrival:product:{product.id}"
     ).one()
+    recipient = EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).first()
+
+    assert result["auto_schedule"]["scheduled"] == 0
+    assert campaign.status == "draft"
+    assert campaign.previewed_at is None
+    assert campaign.approved_at is None
+    assert campaign.scheduled_for is None
+    assert recipient is None
+    assert EmailMessage.query.filter_by(campaign_id=campaign.id).count() == 0
+
+
+def test_daily_product_digest_combines_new_arrivals_and_current_offers_once(
+    app, app_context,
+):
+    from app.services.marketing_campaign_preparation import prepare_marketing_campaign_drafts
+
+    now = _now().replace(minute=0, second=0, microsecond=0)
+    account = _eligible_account("daily-digest@example.test")
+    account.created_at = now - timedelta(days=120)
+    account.email_verified_at = now - timedelta(days=120)
+    account.marketing_consent_at = now - timedelta(days=120)
+    new_product = Product.query.filter_by(slug="unpriced-cap").one()
+    new_product.created_at = now - timedelta(days=1)
+    offer_product = Product.query.filter_by(slug="plain-socks").one()
+    offer_product.created_at = now - timedelta(days=40)
+    settings = MarketingAutomationSettings(
+        id=1, enabled=True, daily_goodies_enabled=False,
+        daily_goodies_hour=(now.hour + 3) % 24,
+        weekly_picks_enabled=False, weekly_picks_weekday=0, weekly_picks_hour=10,
+        product_digest_enabled=True, re_engagement_enabled=False,
+        timezone_name="Africa/Nairobi",
+    )
+    db.session.add(settings)
+    app.config.update(
+        EMAIL_MARKETING_PREPARATION_ENABLED=True,
+        EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED=False,
+        EMAIL_MARKETING_QUEUE_ENABLED=True,
+        EMAIL_MARKETING_NEW_PRODUCTS_ENABLED=True,
+        EMAIL_MARKETING_OFFERS_ENABLED=True,
+        EMAIL_MARKETING_DAILY_GOODIES_ENABLED=False,
+        EMAIL_MARKETING_WEEKLY_PICKS_ENABLED=False,
+        EMAIL_MARKETING_ABANDONED_CART_ENABLED=False,
+    )
+    db.session.commit()
+
+    first = prepare_marketing_campaign_drafts(now=now)
+    second = prepare_marketing_campaign_drafts(now=now + timedelta(minutes=10))
+    campaign = EmailCampaign.query.filter_by(
+        generation_key=f"prepare:product_digest:{now.date().isoformat()}",
+    ).one()
+    recipient = EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).one()
+    message = db.session.get(EmailMessage, recipient.message_id)
+    reference = json.loads(campaign.generation_reference)
+
+    assert first["product_digest"] == 1
+    assert second["product_digest"] == 0
+    assert campaign.campaign_type == "product_digest"
+    assert {new_product.id, offer_product.id} <= set(
+        json.loads(campaign.product_ids_json),
+    )
+    assert reference["new_arrival_product_ids"] == [new_product.id]
+    assert reference["offer_product_ids"] == [offer_product.id]
+    assert campaign.status == "scheduled"
+    assert first["auto_schedule"]["scheduled"] == 1
+    assert recipient.account_id == account.id and recipient.status == "queued"
+    assert message is not None and message.kind == "marketing_campaign"
+    assert EmailCampaign.query.filter_by(
+        generation_key=f"prepare:product_digest:{now.date().isoformat()}",
+    ).count() == 1
+
+
+def test_reengagement_only_schedules_customers_inactive_for_configured_period(
+    app, app_context, monkeypatch,
+):
+    from app.services import customer_mail
+    from app.services.marketing_campaign_preparation import prepare_marketing_campaign_drafts
+    from app.services.marketing_campaigns import re_engagement_account_is_eligible
+
+    now = _now().replace(minute=0, second=0, microsecond=0)
+    old_account = _eligible_account("reengagement-old@example.test")
+    old_account.created_at = now - timedelta(days=120)
+    old_account.email_verified_at = now - timedelta(days=120)
+    old_account.marketing_consent_at = now - timedelta(days=120)
+    recent_account = _eligible_account("reengagement-recent@example.test")
+    recent_account.created_at = now - timedelta(days=30)
+    recent_account.email_verified_at = now - timedelta(days=30)
+    recent_account.marketing_consent_at = now - timedelta(days=30)
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, daily_goodies_enabled=False,
+        daily_goodies_hour=(now.hour + 3) % 24,
+        weekly_picks_enabled=False, weekly_picks_weekday=0, weekly_picks_hour=10,
+        product_digest_enabled=False, re_engagement_enabled=True,
+        re_engagement_days=90, timezone_name="Africa/Nairobi",
+    ))
+    app.config.update(
+        EMAIL_MARKETING_PREPARATION_ENABLED=True,
+        EMAIL_MARKETING_QUEUE_ENABLED=True,
+        EMAIL_MARKETING_REENGAGEMENT_ENABLED=True,
+        EMAIL_MARKETING_NEW_PRODUCTS_ENABLED=False,
+        EMAIL_MARKETING_OFFERS_ENABLED=False,
+        EMAIL_MARKETING_DAILY_GOODIES_ENABLED=False,
+        EMAIL_MARKETING_WEEKLY_PICKS_ENABLED=False,
+        EMAIL_MARKETING_ABANDONED_CART_ENABLED=False,
+    )
+    db.session.commit()
+
+    first = prepare_marketing_campaign_drafts(now=now)
+    second = prepare_marketing_campaign_drafts(now=now + timedelta(minutes=10))
+    campaign = EmailCampaign.query.filter_by(
+        generation_key=f"prepare:re_engagement:{now.date().isoformat()}",
+    ).one()
     recipient = EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).one()
     message = db.session.get(EmailMessage, recipient.message_id)
 
-    assert result["auto_schedule"]["scheduled"] == 1
+    assert first["re_engagement"] == 1
+    assert second["re_engagement"] == 0
     assert campaign.status == "scheduled"
-    assert campaign.previewed_at is not None
-    assert campaign.approved_at is not None
-    assert campaign.scheduled_for >= now + timedelta(minutes=5)
-    assert recipient.account_id == account.id
-    assert recipient.status == "queued"
-    assert message is not None and message.status == "queued"
-    assert message.campaign_id == campaign.id
+    assert recipient.account_id == old_account.id
+    assert recipient.account_id != recent_account.id
+    assert EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).count() == 1
+    monkeypatch.setattr(customer_mail, "mail_configuration_status", lambda: (True, "configured"))
+    delivered = []
+    monkeypatch.setattr(
+        customer_mail, "_send_brevo",
+        lambda *args: delivered.append(args) or "reengagement-provider-id",
+    )
+    dispatch = customer_mail.process_marketing_email_queue(
+        now=_now(), confirmation="RUN MARKETING EMAIL QUEUE",
+    )
+    db.session.refresh(message)
+
+    assert dispatch["sent"] == 1
+    assert message.status == "sent"
+    assert delivered and delivered[0][0] == old_account.email
+    assert re_engagement_account_is_eligible(
+        db.session, old_account.id, now, 90,
+    ) is False

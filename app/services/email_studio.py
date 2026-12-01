@@ -43,6 +43,8 @@ EMAIL_CATEGORIES = {
         "variables": ("customer_name", "unsubscribe_link"),
         "marketing": True,
         "group": "marketing",
+        "automation": "Combined daily digest and manual send",
+        "trigger": "New or recently restocked products and current markdowns can be included in the admin-scheduled daily digest; manual composer is also available.",
     },
     "order_status": {
         "label": "Order status / fulfilment update",
@@ -70,7 +72,7 @@ EMAIL_CATEGORIES = {
         "message": "Hi {{ customer_name }}, here are a few current catalogue picks for you.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
         "automation": "Admin-scheduled recurring and manual send",
-        "trigger": "Generated and scheduled daily when recurring automation is enabled; manual composer is also available.",
+        "trigger": "Generated and scheduled daily when enabled. A scheduled product digest takes the same daily slot to respect the frequency cap; manual composer is also available.",
     },
     "weekly_picks": {
         "label": "Weekly product picks",
@@ -87,8 +89,8 @@ EMAIL_CATEGORIES = {
         "headline": "Meet the latest arrivals",
         "message": "Hi {{ customer_name }}, take a look at products newly added to the FityStores catalogue.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
-        "automation": "Product-triggered automatic campaign and manual send",
-        "trigger": "Generated for recently listed or newly restocked available products when preparation and generated-campaign scheduling are enabled.",
+        "automation": "Included in the combined daily digest and manual send",
+        "trigger": "Recently listed or restocked available products are included in the daily digest when preparation, schedule, and product gates are enabled; individual product campaigns remain available manually.",
     },
     "special_offers": {
         "label": "Special offers",
@@ -96,8 +98,8 @@ EMAIL_CATEGORIES = {
         "headline": "A special FityStores offer",
         "message": "Hi {{ customer_name }}, explore the current offers available in our catalogue.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
-        "automation": "Product-triggered automatic campaign and manual send",
-        "trigger": "Generated for products with a current markdown when preparation and generated-campaign scheduling are enabled.",
+        "automation": "Included in the combined daily digest and manual send",
+        "trigger": "Products with a current markdown are included in the daily digest when preparation, schedule, and offer gates are enabled; individual offer campaigns remain available manually.",
     },
     "back_in_stock": {
         "label": "Back-in-stock announcement",
@@ -123,8 +125,8 @@ EMAIL_CATEGORIES = {
         "headline": "A fresh look at FityStores",
         "message": "Hi {{ customer_name }}, take a look at current products and updates from FityStores.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
-        "automation": "Manual only",
-        "trigger": "Administrator composes, previews, and sends to eligible subscribers; no inactivity trigger is configured.",
+        "automation": "Admin-controlled automatic re-engagement and manual send",
+        "trigger": "Checked daily at the configured Daily Goodies hour for opted-in customers without a completed paid purchase in the configured inactivity period; manual compose remains available.",
     },
     "custom_campaign": {
         "label": "Custom promotional campaign",

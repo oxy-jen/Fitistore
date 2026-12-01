@@ -521,6 +521,8 @@ def email_automation():
             id=1, enabled=False, daily_goodies_enabled=False,
             daily_goodies_hour=9, weekly_picks_enabled=False,
             weekly_picks_weekday=0, weekly_picks_hour=10,
+            product_digest_enabled=True, re_engagement_enabled=True,
+            re_engagement_days=90,
             abandoned_cart_enabled=False, abandoned_cart_minutes=180,
             timezone_name="Africa/Nairobi",
         )
@@ -544,6 +546,9 @@ def email_automation():
             settings.weekly_picks_enabled = request.form.get("weekly_picks_enabled") == "1"
             settings.weekly_picks_weekday = schedule_number("weekly_picks_weekday", 0, 6)
             settings.weekly_picks_hour = schedule_number("weekly_picks_hour", 0, 23)
+            settings.product_digest_enabled = request.form.get("product_digest_enabled") == "1"
+            settings.re_engagement_enabled = request.form.get("re_engagement_enabled") == "1"
+            settings.re_engagement_days = schedule_number("re_engagement_days", 30, 365)
             settings.abandoned_cart_enabled = request.form.get("abandoned_cart_enabled") == "1"
             settings.abandoned_cart_minutes = schedule_number("abandoned_cart_minutes", 5, 10080)
             db.session.add(settings)
@@ -553,6 +558,10 @@ def email_automation():
                 paused_types.append("daily_goodies")
             if not settings.enabled or not settings.weekly_picks_enabled:
                 paused_types.append("weekly_picks")
+            if not settings.enabled or not settings.product_digest_enabled:
+                paused_types.append("product_digest")
+            if not settings.enabled or not settings.re_engagement_enabled:
+                paused_types.append("re_engagement")
             cancellation = cancel_automated_campaigns(paused_types)
             db.session.commit()
         except ValueError as exc:
@@ -582,6 +591,8 @@ def email_automation():
         EmailCampaign.generation_key.like("prepare:daily_goodies:%"),
         EmailCampaign.generation_key.like("prepare:weekly_picks:%"),
         EmailCampaign.generation_key.like("prepare:abandoned_cart:%"),
+        EmailCampaign.generation_key.like("prepare:product_digest:%"),
+        EmailCampaign.generation_key.like("prepare:re_engagement:%"),
     )).order_by(EmailCampaign.created_at.desc(), EmailCampaign.id.desc()).limit(10).all()
     return render_template(
         "admin/email_automation.html", title="Email automation",

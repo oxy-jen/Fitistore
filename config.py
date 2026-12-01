@@ -67,6 +67,10 @@ class Config:
     EMAIL_MARKETING_DAILY_GOODIES_ENABLED = os.environ.get("EMAIL_MARKETING_DAILY_GOODIES_ENABLED", "false").strip().lower() == "true"
     EMAIL_MARKETING_WEEKLY_PICKS_ENABLED = os.environ.get("EMAIL_MARKETING_WEEKLY_PICKS_ENABLED", "false").strip().lower() == "true"
     EMAIL_MARKETING_ABANDONED_CART_ENABLED = os.environ.get("EMAIL_MARKETING_ABANDONED_CART_ENABLED", "false").strip().lower() == "true"
+    EMAIL_MARKETING_REENGAGEMENT_ENABLED = os.environ.get(
+        "EMAIL_MARKETING_REENGAGEMENT_ENABLED",
+        os.environ.get("EMAIL_MARKETING_CUSTOM_ENABLED", "false"),
+    ).strip().lower() == "true"
     EMAIL_MARKETING_SEASONAL_ENABLED = os.environ.get("EMAIL_MARKETING_SEASONAL_ENABLED", "false").strip().lower() == "true"
     EMAIL_MARKETING_CUSTOM_ENABLED = os.environ.get("EMAIL_MARKETING_CUSTOM_ENABLED", "false").strip().lower() == "true"
     GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")

@@ -342,7 +342,7 @@ def run_marketing_automation():
 
 
 def automation_schedule_state(settings, now=None):
-    """Return local period keys and schedules that are due for recurring picks."""
+    """Return local period keys and due types for recurring marketing work."""
     try:
         zone = ZoneInfo(settings.timezone_name if settings else "Africa/Nairobi")
     except ZoneInfoNotFoundError:
@@ -360,9 +360,14 @@ def automation_schedule_state(settings, now=None):
 
     if settings and settings.enabled:
         daily_hour = settings.daily_goodies_hour
-        if (settings.daily_goodies_enabled and 0 <= daily_hour <= 23
-                and local_now.hour >= daily_hour):
-            due_types.add("daily_goodies")
+        daily_due = 0 <= daily_hour <= 23 and local_now.hour >= daily_hour
+        if daily_due:
+            if settings.daily_goodies_enabled:
+                due_types.add("daily_goodies")
+            if settings.product_digest_enabled:
+                due_types.add("product_digest")
+            if settings.re_engagement_enabled:
+                due_types.add("re_engagement")
         weekly_weekday = settings.weekly_picks_weekday
         weekly_hour = settings.weekly_picks_hour
         if (settings.weekly_picks_enabled and 0 <= weekly_weekday <= 6
@@ -394,6 +399,16 @@ def next_scheduled_runs(settings, now=None):
         due=local_now.replace(hour=settings.daily_goodies_hour,minute=0,second=0,microsecond=0)
         if due<=local_now:due+=timedelta(days=1)
         rows.append(("Daily Fity Goodies",due))
+    if (settings.enabled and settings.product_digest_enabled
+            and 0 <= settings.daily_goodies_hour <= 23):
+        due=local_now.replace(hour=settings.daily_goodies_hour,minute=0,second=0,microsecond=0)
+        if due<=local_now:due+=timedelta(days=1)
+        rows.append(("New arrivals and current offers digest",due))
+    if (settings.enabled and settings.re_engagement_enabled
+            and 0 <= settings.daily_goodies_hour <= 23):
+        due=local_now.replace(hour=settings.daily_goodies_hour,minute=0,second=0,microsecond=0)
+        if due<=local_now:due+=timedelta(days=1)
+        rows.append(("Re-engagement eligibility check",due))
     if (settings.enabled and settings.weekly_picks_enabled
             and 0 <= settings.weekly_picks_weekday <= 6
             and 0 <= settings.weekly_picks_hour <= 23):

@@ -15,7 +15,7 @@ from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app, url_for
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -670,13 +670,15 @@ def _claim_marketing_dispatch(record: EmailMessage, *, claim_token: str | None =
         return False, "Marketing message has no linked customer account; sending is paused.", "suppressed"
     try:
         with db.engine.begin() as connection:
-            automated_cart_eligible = True
+            automated_campaign_eligible = True
+            automation_failure_reason = None
             if record.campaign_id is not None:
                 from app.models import EmailCampaign, EmailCampaignRecipient
                 campaign = connection.execute(
                     select(
                         EmailCampaign.status, EmailCampaign.scheduled_for,
                         EmailCampaign.campaign_type, EmailCampaign.generation_reference,
+                        EmailCampaign.product_ids_json,
                     )
                     .where(EmailCampaign.id == record.campaign_id)
                     .with_for_update()
@@ -694,9 +696,43 @@ def _claim_marketing_dispatch(record: EmailMessage, *, claim_token: str | None =
                     except (TypeError, ValueError):
                         reference = {}
                     if isinstance(reference, dict) and reference.get("automated_recurring") is True:
-                        automated_cart_eligible = _automated_cart_is_still_eligible(
+                        automated_campaign_eligible = _automated_cart_is_still_eligible(
                             connection, account_id, campaign["generation_reference"],
                         )
+                        automation_failure_reason = "cart_no_longer_abandoned"
+                elif campaign["campaign_type"] == "re_engagement":
+                    try:
+                        reference = json.loads(campaign["generation_reference"] or "{}")
+                    except (TypeError, ValueError):
+                        reference = {}
+                    if isinstance(reference, dict) and reference.get("automated_recurring") is True:
+                        from app.models import MarketingAutomationSettings
+                        from app.services.marketing_campaigns import re_engagement_account_is_eligible
+
+                        inactivity_days = connection.execute(select(
+                            MarketingAutomationSettings.re_engagement_days,
+                        ).where(MarketingAutomationSettings.id == 1)).scalar_one_or_none()
+                        automated_campaign_eligible = bool(
+                            inactivity_days
+                            and re_engagement_account_is_eligible(
+                                connection, account_id,
+                                datetime.now(timezone.utc).replace(tzinfo=None),
+                                inactivity_days,
+                                exclude_message_id=message_id,
+                            )
+                        )
+                        automation_failure_reason = "re_engagement_no_longer_due"
+                elif campaign["campaign_type"] == "product_digest":
+                    try:
+                        reference = json.loads(campaign["generation_reference"] or "{}")
+                    except (TypeError, ValueError):
+                        reference = {}
+                    if isinstance(reference, dict) and reference.get("automated_recurring") is True:
+                        automated_campaign_eligible = _automated_product_digest_is_current(
+                            connection, campaign["product_ids_json"],
+                            campaign["generation_reference"],
+                        )
+                        automation_failure_reason = "product_digest_no_longer_current"
                 expected_kind = MARKETING_CAMPAIGN_TYPE_KINDS.get(campaign["campaign_type"])
                 recipient_link = connection.execute(select(EmailCampaignRecipient.id).where(
                     EmailCampaignRecipient.campaign_id == record.campaign_id,
@@ -726,7 +762,7 @@ def _claim_marketing_dispatch(record: EmailMessage, *, claim_token: str | None =
                 exclude_message_id=message_id,
             ) if account else None
             reason = (
-                "cart_no_longer_abandoned" if not automated_cart_eligible
+                automation_failure_reason if not automated_campaign_eligible
                 else None if decision and decision.eligible
                 else decision.reason_code if decision else "account_missing"
             )
@@ -1162,7 +1198,13 @@ def _marketing_campaign_type_enabled(campaign_type: str) -> bool:
         "abandoned_cart": "EMAIL_MARKETING_ABANDONED_CART_ENABLED",
         "seasonal": "EMAIL_MARKETING_SEASONAL_ENABLED",
         "custom": "EMAIL_MARKETING_CUSTOM_ENABLED",
+        "re_engagement": "EMAIL_MARKETING_REENGAGEMENT_ENABLED",
     }
+    if campaign_type == "product_digest":
+        return bool(
+            current_app.config.get("EMAIL_MARKETING_NEW_PRODUCTS_ENABLED", False)
+            or current_app.config.get("EMAIL_MARKETING_OFFERS_ENABLED", False)
+        )
     return (
         campaign_type in MARKETING_CAMPAIGN_TYPES
         and bool(current_app.config.get(config_keys[campaign_type], False))
@@ -1171,7 +1213,10 @@ def _marketing_campaign_type_enabled(campaign_type: str) -> bool:
 
 def _automated_recurring_campaign_enabled(connection, campaign_type: str,
                                            generation_reference: str | None) -> bool:
-    if campaign_type not in {"daily_goodies", "weekly_picks", "abandoned_cart"}:
+    if campaign_type not in {
+        "daily_goodies", "weekly_picks", "abandoned_cart",
+        "product_digest", "re_engagement",
+    }:
         return True
     try:
         reference = json.loads(generation_reference or "{}")
@@ -1186,6 +1231,8 @@ def _automated_recurring_campaign_enabled(connection, campaign_type: str,
         "daily_goodies": MarketingAutomationSettings.daily_goodies_enabled,
         "weekly_picks": MarketingAutomationSettings.weekly_picks_enabled,
         "abandoned_cart": MarketingAutomationSettings.abandoned_cart_enabled,
+        "product_digest": MarketingAutomationSettings.product_digest_enabled,
+        "re_engagement": MarketingAutomationSettings.re_engagement_enabled,
     }[campaign_type]
     row = connection.execute(select(
         MarketingAutomationSettings.enabled, setting,
@@ -1231,6 +1278,86 @@ def _automated_cart_is_still_eligible(connection, account_id: int,
         return False
     idle_minutes = max(5, min(10080, int(idle_minutes)))
     return cart["updated_at"] <= now - timedelta(minutes=idle_minutes)
+
+
+def _automated_product_digest_is_current(connection, product_ids_json: str | None,
+                                          generation_reference: str | None) -> bool:
+    from app.models import InventoryMovement, Product, ProductVariant
+
+    try:
+        product_ids = json.loads(product_ids_json or "[]")
+        reference = json.loads(generation_reference or "{}")
+        if not isinstance(product_ids, list) or not product_ids or not isinstance(reference, dict):
+            return False
+        product_ids = list(dict.fromkeys(int(product_id) for product_id in product_ids))
+        arrival_ids = {int(product_id) for product_id in reference.get("new_arrival_product_ids", [])}
+        offer_ids = {int(product_id) for product_id in reference.get("offer_product_ids", [])}
+    except (TypeError, ValueError):
+        return False
+    if not arrival_ids.issubset(product_ids) or not offer_ids.issubset(product_ids):
+        return False
+
+    products = connection.execute(select(
+        Product.id, Product.active, Product.created_at,
+        Product.stock_quantity, Product.reserved_quantity,
+        Product.price_cents, Product.previous_price_cents,
+    ).where(Product.id.in_(product_ids))).mappings().all()
+    if len(products) != len(product_ids):
+        return False
+    active_variant_totals = dict(connection.execute(select(
+        ProductVariant.product_id,
+        func.sum(case(
+            (ProductVariant.stock_quantity > ProductVariant.reserved_quantity,
+             ProductVariant.stock_quantity - ProductVariant.reserved_quantity),
+            else_=0,
+        )),
+    ).where(
+        ProductVariant.product_id.in_(product_ids),
+        ProductVariant.active.is_(True),
+    ).group_by(ProductVariant.product_id)).all())
+    variant_product_ids = set(connection.execute(select(
+        ProductVariant.product_id,
+    ).where(
+        ProductVariant.product_id.in_(product_ids),
+        ProductVariant.active.is_(True),
+    ).distinct()).scalars().all())
+    lookback_days = max(1, min(30, int(
+        current_app.config.get("EMAIL_MARKETING_NEW_ARRIVAL_LOOKBACK_DAYS", 7),
+    )))
+    recent_arrival_ids = {
+        product["id"] for product in products
+        if product["created_at"] and product["created_at"] >= (
+            datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=lookback_days)
+        )
+    }
+    recent_arrival_ids.update(connection.execute(select(
+        InventoryMovement.product_id,
+    ).where(
+        InventoryMovement.product_id.in_(arrival_ids),
+        InventoryMovement.created_at >= datetime.now(timezone.utc).replace(tzinfo=None)
+        - timedelta(days=lookback_days),
+        InventoryMovement.change > 0,
+    ).distinct()).scalars().all())
+    if not arrival_ids.issubset(recent_arrival_ids):
+        return False
+    for product in products:
+        product_id = product["id"]
+        if not product["active"]:
+            return False
+        available = (
+            active_variant_totals.get(product_id, 0)
+            if product_id in variant_product_ids
+            else max(0, (product["stock_quantity"] or 0) - (product["reserved_quantity"] or 0))
+        )
+        if available <= 0:
+            return False
+        if product_id in offer_ids and not (
+            product["price_cents"] is not None
+            and product["previous_price_cents"] is not None
+            and product["previous_price_cents"] > product["price_cents"]
+        ):
+            return False
+    return True
 
 
 def process_marketing_email_queue(*, limit: int = 25, now: datetime | None = None,

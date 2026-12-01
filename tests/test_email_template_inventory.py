@@ -65,7 +65,9 @@ def test_inventory_groups_existing_and_missing_system_templates_without_duplicat
     assert next(item for item in entries if item["id"] == "cart_reminder")["automation"].startswith(
         "Admin-controlled automatic reminder",
     )
-    assert next(item for item in entries if item["id"] == "re_engagement")["automation"] == "Manual only"
+    assert next(item for item in entries if item["id"] == "re_engagement")["automation"].startswith(
+        "Admin-controlled automatic re-engagement",
+    )
 
 
 def test_operational_inventory_is_not_a_customer_campaign():

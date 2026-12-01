@@ -980,6 +980,8 @@ def register_cli(app: Flask):
                         apply_marketing_campaign_schema(connection, dialect)
                         from .services.marketing_campaign_preparation_schema import apply_marketing_campaign_preparation_schema
                         apply_marketing_campaign_preparation_schema(connection, dialect)
+                        from .services.marketing_automation_settings_schema import apply_marketing_automation_settings_schema
+                        apply_marketing_automation_settings_schema(connection, dialect)
                         validate_columns(connection)
                         from .services.consent_audit import apply_customer_data_erasure_migration
                         apply_customer_data_erasure_migration(connection, dialect)
@@ -1037,6 +1039,8 @@ def register_cli(app: Flask):
                     apply_marketing_campaign_schema(connection, dialect)
                     from .services.marketing_campaign_preparation_schema import apply_marketing_campaign_preparation_schema
                     apply_marketing_campaign_preparation_schema(connection, dialect)
+                    from .services.marketing_automation_settings_schema import apply_marketing_automation_settings_schema
+                    apply_marketing_automation_settings_schema(connection, dialect)
                     validate_columns(connection)
                     from .services.consent_audit import apply_customer_data_erasure_migration
                     apply_customer_data_erasure_migration(connection, dialect)

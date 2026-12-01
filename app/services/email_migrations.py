@@ -31,6 +31,7 @@ CUSTOMER_EMAIL_ADDITIVE_MIGRATIONS = (
     "20261124_customer_data_erasure_guard",
     "20261120_marketing_campaign_queue",
     "20261121_marketing_campaign_draft_preparation",
+    "20261203_marketing_digest_reengagement",
 )
 HISTORY_TABLE = "email_migration_history"
 _HISTORY_DDL = """CREATE TABLE IF NOT EXISTS email_migration_history (
@@ -66,6 +67,9 @@ def migration_checksum(migration_id: str) -> str:
         return checksum()
     if migration_id == "20261121_marketing_campaign_draft_preparation":
         from app.services.marketing_campaign_preparation_schema import migration_checksum as checksum
+        return checksum()
+    if migration_id == "20261203_marketing_digest_reengagement":
+        from app.services.marketing_automation_settings_schema import migration_checksum as checksum
         return checksum()
     path = Path(__file__).resolve().parents[2] / "migrations" / f"{migration_id}.sql"
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -147,6 +151,7 @@ def validate_history_checksums(connection) -> list[str]:
         "20261124_customer_data_erasure_guard",
         "20261120_marketing_campaign_queue",
         "20261121_marketing_campaign_draft_preparation",
+        "20261203_marketing_digest_reengagement",
     }
     unexpected = set(rows) - expected_ids
     if unexpected:

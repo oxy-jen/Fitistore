@@ -64,12 +64,12 @@ jobs:
           EXPECTED_DATABASE_SCHEMA: ${{ vars.NEON_DATABASE_SCHEMA }}
           EXPECTED_DATABASE_HOST: ${{ vars.NEON_DATABASE_HOST }}
         run: python scripts/customer_email_schema_guard.py settings
-      - name: Read-only schema and identity preflight
+      - name: Strict schema and identity verification
         env:
           EXPECTED_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME }}
           EXPECTED_DATABASE_SCHEMA: ${{ vars.NEON_DATABASE_SCHEMA }}
           EXPECTED_DATABASE_HOST: ${{ vars.NEON_DATABASE_HOST }}
-        run: python scripts/customer_email_schema_guard.py preflight
+        run: python scripts/customer_email_schema_guard.py postcheck
       - name: Prepare generated campaigns and optionally schedule them
         env:
           FLASK_APP: manage:app
@@ -78,8 +78,9 @@ jobs:
           EMAIL_MARKETING_PREPARATION_ENABLED: ${{ vars.EMAIL_MARKETING_PREPARATION_ENABLED }}
           EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED: ${{ vars.EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED }}
           EMAIL_MARKETING_QUEUE_ENABLED: ${{ vars.EMAIL_MARKETING_QUEUE_ENABLED }}
-          EMAIL_MARKETING_NEW_PRODUCTS_ENABLED: ${{ vars.EMAIL_MARKETING_NEW_PRODUCTS_ENABLED }}
-          EMAIL_MARKETING_OFFERS_ENABLED: ${{ vars.EMAIL_MARKETING_OFFERS_ENABLED }}
+          EMAIL_MARKETING_NEW_PRODUCTS_ENABLED: ${{ vars.EMAIL_MARKETING_NEW_PRODUCTS_ENABLED || 'true' }}
+          EMAIL_MARKETING_OFFERS_ENABLED: ${{ vars.EMAIL_MARKETING_OFFERS_ENABLED || 'true' }}
+          EMAIL_MARKETING_REENGAGEMENT_ENABLED: ${{ vars.EMAIL_MARKETING_REENGAGEMENT_ENABLED || 'true' }}
           EMAIL_MARKETING_DAILY_GOODIES_ENABLED: ${{ vars.EMAIL_MARKETING_DAILY_GOODIES_ENABLED || 'true' }}
           EMAIL_MARKETING_WEEKLY_PICKS_ENABLED: ${{ vars.EMAIL_MARKETING_WEEKLY_PICKS_ENABLED }}
           EMAIL_MARKETING_ABANDONED_CART_ENABLED: ${{ vars.EMAIL_MARKETING_ABANDONED_CART_ENABLED }}
@@ -124,12 +125,12 @@ jobs:
           EXPECTED_DATABASE_SCHEMA: ${{ vars.NEON_DATABASE_SCHEMA }}
           EXPECTED_DATABASE_HOST: ${{ vars.NEON_DATABASE_HOST }}
         run: python scripts/customer_email_schema_guard.py settings
-      - name: Read-only schema and identity preflight
+      - name: Strict schema and identity verification
         env:
           EXPECTED_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME }}
           EXPECTED_DATABASE_SCHEMA: ${{ vars.NEON_DATABASE_SCHEMA }}
           EXPECTED_DATABASE_HOST: ${{ vars.NEON_DATABASE_HOST }}
-        run: python scripts/customer_email_schema_guard.py preflight
+        run: python scripts/customer_email_schema_guard.py postcheck
       - name: Process one approved campaign batch
         env:
           FLASK_APP: manage:app
@@ -146,8 +147,9 @@ jobs:
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
           EMAIL_MARKETING_QUEUE_ENABLED: ${{ vars.EMAIL_MARKETING_QUEUE_ENABLED }}
-          EMAIL_MARKETING_NEW_PRODUCTS_ENABLED: ${{ vars.EMAIL_MARKETING_NEW_PRODUCTS_ENABLED }}
-          EMAIL_MARKETING_OFFERS_ENABLED: ${{ vars.EMAIL_MARKETING_OFFERS_ENABLED }}
+          EMAIL_MARKETING_NEW_PRODUCTS_ENABLED: ${{ vars.EMAIL_MARKETING_NEW_PRODUCTS_ENABLED || 'true' }}
+          EMAIL_MARKETING_OFFERS_ENABLED: ${{ vars.EMAIL_MARKETING_OFFERS_ENABLED || 'true' }}
+          EMAIL_MARKETING_REENGAGEMENT_ENABLED: ${{ vars.EMAIL_MARKETING_REENGAGEMENT_ENABLED || 'true' }}
           EMAIL_MARKETING_DAILY_GOODIES_ENABLED: ${{ vars.EMAIL_MARKETING_DAILY_GOODIES_ENABLED || 'true' }}
           EMAIL_MARKETING_WEEKLY_PICKS_ENABLED: ${{ vars.EMAIL_MARKETING_WEEKLY_PICKS_ENABLED }}
           EMAIL_MARKETING_ABANDONED_CART_ENABLED: ${{ vars.EMAIL_MARKETING_ABANDONED_CART_ENABLED }}

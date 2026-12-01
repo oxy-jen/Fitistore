@@ -3,19 +3,19 @@
 <section class="page-head">
   <p class="eyebrow">Email tools</p>
   <h1>Automated campaigns</h1>
-  <p>Configure recurring product picks and automatic reminders for idle carts. The free GitHub Actions worker checks every five minutes; GitHub may delay scheduled runs.</p>
+  <p>Configure recurring product emails, re-engagement, and automatic reminders for idle carts. The GitHub Actions worker checks every five minutes; GitHub may delay scheduled runs.</p>
 </section>
 
 {% if not schema_ready %}
 <section class="form-card">
   <h2>Automation setup unavailable</h2>
-  <p>The existing customer email and campaign schema is not complete. Apply the existing email schema migration before changing automation settings. No messages were sent.</p>
+  <p>The customer email, campaign, and marketing automation schema is not complete. Apply the required additive migrations before changing automation settings. No messages were sent.</p>
   <p>Missing: {{ missing|join(", ") }}</p>
   <a class="btn primary" href="{{ url_for('admin.email_center') }}">Open customer email centre</a>
 </section>
 {% else %}
 <section class="form-card">
-  <h2>Recurring product picks and cart reminders</h2>
+  <h2>Recurring marketing automations</h2>
   <p>Generated campaigns use current in-stock products. Sending still requires the worker, provider configuration, verified customer consent, suppression checks, and the 24-hour frequency cap.</p>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -28,8 +28,20 @@
         <input type="checkbox" name="daily_goodies_enabled" value="1" {% if automation_settings.daily_goodies_enabled %}checked{% endif %}>
         Send Daily Fity Goodies
       </label>
-      <label>Daily send hour (0-23, {{ automation_settings.timezone_name }})
+      <label>Daily send hour for Goodies, digest and re-engagement checks (0-23, {{ automation_settings.timezone_name }})
         <input type="number" name="daily_goodies_hour" min="0" max="23" required value="{{ automation_settings.daily_goodies_hour }}">
+      </label>
+      <label class="check">
+        <input type="checkbox" name="product_digest_enabled" value="1" {% if automation_settings.product_digest_enabled %}checked{% endif %}>
+        Send one daily combined new-arrivals and current-offers digest
+      </label>
+      <p class="field-help">Uses the Daily Fity Goodies send hour. When the digest is scheduled, it takes that day's Goodies slot to respect the 24-hour marketing frequency cap. Qualifying current picks can be included in the same digest.</p>
+      <label class="check">
+        <input type="checkbox" name="re_engagement_enabled" value="1" {% if automation_settings.re_engagement_enabled %}checked{% endif %}>
+        Automatically re-engage inactive subscribers
+      </label>
+      <label>Days without a completed paid purchase (30-365)
+        <input type="number" name="re_engagement_days" min="30" max="365" required value="{{ automation_settings.re_engagement_days }}">
       </label>
       <label class="check">
         <input type="checkbox" name="weekly_picks_enabled" value="1" {% if automation_settings.weekly_picks_enabled %}checked{% endif %}>
@@ -58,7 +70,8 @@
         <input type="number" name="abandoned_cart_minutes" min="5" max="10080" required value="{{ automation_settings.abandoned_cart_minutes }}">
       </label>
     </div>
-    <p>Pausing daily or weekly picks cancels their pending automated campaigns. Pausing cart reminders stops new scheduling and dispatch; a message already claimed by the provider cannot be recalled. The application and GitHub worker must also have the marketing preparation, queue, and campaign-type gates enabled.</p>
+    <p>Re-engagement runs at the daily send hour and only targets opted-in customers whose last completed paid purchase (or account creation if they have never purchased) is at least the configured number of days old; it will not repeat for that customer within the same interval. Pausing an automation cancels its pending campaigns. Messages already accepted by the provider cannot be recalled. Marketing consent, suppression and frequency checks continue to apply.</p>
+    <p>The application and GitHub worker must also have marketing preparation, queue, and relevant campaign-type gates enabled.</p>
     <button class="btn primary" type="submit">Save automation settings</button>
   </form>
 </section>

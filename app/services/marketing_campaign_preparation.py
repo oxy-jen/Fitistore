@@ -149,6 +149,7 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
     if not current_app.config.get("EMAIL_MARKETING_PREPARATION_ENABLED", False):
         return {"status": "disabled", "created": 0,
                 "new_arrivals": 0, "abandoned_carts": 0, "daily_goodies": 0, "weekly_picks": 0,
+                "product_digest": 0, "re_engagement": 0,
                 "special_offers": 0, "auto_schedule": {"status": "disabled", "scheduled": 0, "skipped": 0}}
 
     now = now or _now()
@@ -156,6 +157,7 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
     if not admin:
         return {"status": "no_admin", "created": 0,
                 "new_arrivals": 0, "abandoned_carts": 0, "daily_goodies": 0, "weekly_picks": 0,
+                "product_digest": 0, "re_engagement": 0,
                 "special_offers": 0, "auto_schedule": {"status": "disabled", "scheduled": 0, "skipped": 0}}
 
     settings = db.session.get(MarketingAutomationSettings, 1)
@@ -163,7 +165,8 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
     schedule_state = automation_schedule_state(settings, now)
     created = {
         "new_arrivals": 0, "abandoned_carts": 0, "daily_goodies": 0,
-        "weekly_picks": 0, "special_offers": 0,
+        "weekly_picks": 0, "special_offers": 0, "product_digest": 0,
+        "re_engagement": 0,
     }
     lookback_days = max(1, min(30, int(current_app.config.get("EMAIL_MARKETING_NEW_ARRIVAL_LOOKBACK_DAYS", 7))))
     lookback_start = now - timedelta(days=lookback_days)
@@ -245,7 +248,134 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
         ):
             created["special_offers"] += 1
 
-    if "daily_goodies" in schedule_state["due_types"]:
+    if "product_digest" in schedule_state["due_types"] and (
+        current_app.config.get("EMAIL_MARKETING_NEW_PRODUCTS_ENABLED", False)
+        or current_app.config.get("EMAIL_MARKETING_OFFERS_ENABLED", False)
+    ):
+        daily_key = schedule_state["daily_key"]
+        if not EmailCampaign.query.filter_by(
+            generation_key=_campaign_key("product_digest", daily_key),
+        ).first():
+            arrival_ids = []
+            if current_app.config.get("EMAIL_MARKETING_NEW_PRODUCTS_ENABLED", False):
+                arrivals = Product.query.filter(
+                    Product.active.is_(True),
+                    or_(
+                        Product.created_at >= lookback_start,
+                        Product.id.in_(select(InventoryMovement.product_id).where(
+                            InventoryMovement.created_at >= lookback_start,
+                            InventoryMovement.change > 0,
+                        )),
+                    ),
+                ).order_by(Product.created_at.desc(), Product.id.desc()).limit(100).all()
+                arrival_ids = [product.id for product in arrivals if _available(product)][:5]
+
+            offer_ids = []
+            if current_app.config.get("EMAIL_MARKETING_OFFERS_ENABLED", False):
+                current_offers = Product.query.filter(
+                    Product.active.is_(True),
+                    Product.price_cents.is_not(None),
+                    Product.previous_price_cents.is_not(None),
+                    Product.previous_price_cents > Product.price_cents,
+                ).order_by(Product.id).limit(100).all()
+                offer_ids = [product.id for product in current_offers if _available(product)][:5]
+
+            products_by_id = {
+                product.id: product
+                for product in Product.query.filter(
+                    Product.id.in_(list(dict.fromkeys(arrival_ids + offer_ids))),
+                    Product.active.is_(True),
+                ).all()
+            }
+            digest_products = [
+                products_by_id[product_id]
+                for product_id in dict.fromkeys(arrival_ids + offer_ids)
+                if product_id in products_by_id
+            ][:10]
+            if settings and settings.daily_goodies_enabled and len(digest_products) < 10:
+                from app.services.marketing_automation import _choose_products
+                goodie_products, _intro = _choose_products(
+                    "daily_goodies",
+                    day_index=schedule_state["local_now"].timetuple().tm_yday,
+                )
+                known_ids = {product.id for product in digest_products}
+                digest_products.extend(
+                    product for product in goodie_products
+                    if product.id not in known_ids and _available(product)
+                )
+                digest_products = digest_products[:10]
+
+            if arrival_ids or offer_ids:
+                if _save_generated_draft(
+                    admin=admin, source="product_digest", key_ref=daily_key,
+                    name=f"New arrivals and offers — {daily_key}",
+                    subject="New arrivals and current offers at FityStores",
+                    body=(
+                        "Here are new or recently available products, current offers, "
+                        "and today's selected FityStore picks. Prices and availability "
+                        "may change; check each product page for current details."
+                    ),
+                    campaign_type="product_digest", products=digest_products,
+                    reason=(
+                        f"Daily digest includes {len(arrival_ids)} recent arrival(s) "
+                        f"and {len(offer_ids)} current offer(s); product data is rechecked before dispatch."
+                    ),
+                    reference={
+                        "new_arrival_product_ids": arrival_ids,
+                        "offer_product_ids": offer_ids,
+                        "lookback_days": lookback_days,
+                    },
+                ):
+                    created["product_digest"] += 1
+
+    if ("re_engagement" in schedule_state["due_types"]
+            and settings and settings.re_engagement_enabled):
+        daily_key = schedule_state["daily_key"]
+        existing = EmailCampaign.query.filter_by(
+            generation_key=_campaign_key("re_engagement", daily_key),
+        ).first()
+        if not existing:
+            from app.services.marketing_campaigns import audience_snapshot
+            preview_campaign = EmailCampaign(
+                name="Re-engagement preview", subject="See what's new at FityStores",
+                body="Take a look at what's currently available at FityStores.",
+                campaign_type="re_engagement", product_ids_json="[]",
+            )
+            try:
+                _accounts, eligible, _exclusions = audience_snapshot(preview_campaign, now)
+            except ValueError as exc:
+                eligible = []
+                from flask import current_app
+                current_app.logger.info(
+                    "re_engagement_draft_not_prepared reason=%s", str(exc)[:180],
+                )
+            if eligible and _save_generated_draft(
+                admin=admin, source="re_engagement", key_ref=daily_key,
+                name=f"Re-engagement — {daily_key}",
+                subject="See what's new at FityStores",
+                body=(
+                    "It's been a while since your last completed purchase. "
+                    "Take a look at what's currently available at FityStores."
+                ),
+                campaign_type="re_engagement", products=[],
+                reason=(
+                    "For customers with no completed paid purchase in the configured "
+                    f"{settings.re_engagement_days}-day inactivity period."
+                ),
+            ):
+                created["re_engagement"] += 1
+
+    digest_slot_enabled = bool(
+        settings and settings.product_digest_enabled
+        and (
+            current_app.config.get("EMAIL_MARKETING_NEW_PRODUCTS_ENABLED", False)
+            or current_app.config.get("EMAIL_MARKETING_OFFERS_ENABLED", False)
+        )
+        and EmailCampaign.query.filter_by(
+            generation_key=_campaign_key("product_digest", schedule_state["daily_key"]),
+        ).first()
+    )
+    if "daily_goodies" in schedule_state["due_types"] and not digest_slot_enabled:
         daily_key = schedule_state["daily_key"]
         if not EmailCampaign.query.filter_by(
             generation_key=_campaign_key("daily_goodies", daily_key),

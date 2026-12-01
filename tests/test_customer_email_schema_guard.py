@@ -506,6 +506,7 @@ def test_campaign_preparation_schema_is_an_approved_preflight_gap():
             from app.services.consent_audit import apply_consent_audit_migration
             from app.services.marketing_campaign_schema import apply_marketing_campaign_schema
             from app.services.marketing_campaign_preparation_schema import apply_marketing_campaign_preparation_schema
+            from app.services.marketing_automation_settings_schema import apply_marketing_automation_settings_schema
             apply_email_outbox_migration(connection, "sqlite")
             apply_email_test_purpose_migration(connection, "sqlite")
             apply_email_delivery_ops_migration(connection, "sqlite")
@@ -844,6 +845,7 @@ def test_complete_local_schema_passes_strict_postcheck():
             from app.services.consent_audit import apply_consent_audit_migration
             from app.services.marketing_campaign_schema import apply_marketing_campaign_schema
             from app.services.marketing_campaign_preparation_schema import apply_marketing_campaign_preparation_schema
+            from app.services.marketing_automation_settings_schema import apply_marketing_automation_settings_schema
             with connection.begin():
                 apply_email_outbox_migration(connection, "sqlite")
                 apply_email_test_purpose_migration(connection, "sqlite")
@@ -854,6 +856,8 @@ def test_complete_local_schema_passes_strict_postcheck():
                 assert not apply_marketing_campaign_schema(connection, "sqlite")
                 apply_marketing_campaign_preparation_schema(connection, "sqlite")
                 assert not apply_marketing_campaign_preparation_schema(connection, "sqlite")
+                apply_marketing_automation_settings_schema(connection, "sqlite")
+                assert not apply_marketing_automation_settings_schema(connection, "sqlite")
             legacy_columns = {
                 column["name"]: column
                 for column in inspect(connection).get_columns("email_legacy_payload_review_event")

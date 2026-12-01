@@ -24,6 +24,7 @@ def test_marketing_queue_workflow_keeps_schedule_and_dispatch_gates():
         "EMAIL_MARKETING_OFFERS_ENABLED",
         "EMAIL_MARKETING_WEEKLY_PICKS_ENABLED",
         "EMAIL_MARKETING_ABANDONED_CART_ENABLED",
+        "EMAIL_MARKETING_REENGAGEMENT_ENABLED",
         "EMAIL_MARKETING_SEASONAL_ENABLED",
         "EMAIL_MARKETING_CUSTOM_ENABLED",
     ):

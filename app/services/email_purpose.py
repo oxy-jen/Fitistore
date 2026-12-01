@@ -52,7 +52,7 @@ MARKETING_EMAIL_KINDS = frozenset({
 
 MARKETING_CAMPAIGN_TYPES = frozenset({
     "new_product", "special_offer", "daily_goodies", "weekly_picks",
-    "abandoned_cart", "seasonal", "custom",
+    "abandoned_cart", "seasonal", "custom", "product_digest", "re_engagement",
 })
 
 MARKETING_CAMPAIGN_TYPE_KINDS = {
@@ -63,6 +63,8 @@ MARKETING_CAMPAIGN_TYPE_KINDS = {
     "abandoned_cart": "marketing_abandoned_cart",
     "seasonal": "marketing_custom_campaign",
     "custom": "marketing_custom_campaign",
+    "product_digest": "marketing_campaign",
+    "re_engagement": "marketing_reengagement",
 }
 
 if not set(MARKETING_CAMPAIGN_TYPE_KINDS.values()) <= MARKETING_EMAIL_KINDS:

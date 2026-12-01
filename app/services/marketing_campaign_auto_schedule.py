@@ -9,8 +9,8 @@ from flask import current_app
 from app.extensions import db
 from app.models import EmailCampaign, MarketingAutomationSettings
 
-AUTO_TYPES = ("special_offer", "new_product", "abandoned_cart")
-RECURRING_TYPES = ("daily_goodies", "weekly_picks")
+AUTO_TYPES = ("abandoned_cart",)
+RECURRING_TYPES = ("re_engagement", "product_digest", "daily_goodies", "weekly_picks")
 
 
 def cancel_automated_campaigns(campaign_types, *, keep_generation_keys=None) -> dict[str, int]:
@@ -51,11 +51,11 @@ def cancel_automated_campaigns(campaign_types, *, keep_generation_keys=None) -> 
 
 
 def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 100) -> dict:
-    """Schedule recurring picks, enabled cart reminders, and gated product campaigns.
+    """Schedule recurring automation and enabled cart reminders.
 
-    Daily and weekly broadcasts require the admin automation settings. Other
-    product-generated campaign types retain their separate environment-variable
-    gate. Abandoned-cart campaigns use their dedicated admin setting.
+    Product arrivals and offers are sent together in the admin-scheduled daily
+    digest instead of scheduling one campaign per product. Cart reminders use
+    their dedicated admin setting.
     """
     from app.services.marketing_automation import automation_schedule_state
     from app.services.marketing_campaigns import (
@@ -76,12 +76,19 @@ def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 10
             keep_keys["daily_goodies"] = f"prepare:daily_goodies:{schedule_state['daily_key']}"
         if settings.weekly_picks_enabled and "weekly_picks" in schedule_state["due_types"]:
             keep_keys["weekly_picks"] = f"prepare:weekly_picks:{schedule_state['weekly_key']}"
+        if settings.product_digest_enabled and "product_digest" in schedule_state["due_types"]:
+            keep_keys["product_digest"] = f"prepare:product_digest:{schedule_state['daily_key']}"
+        if settings.re_engagement_enabled and "re_engagement" in schedule_state["due_types"]:
+            keep_keys["re_engagement"] = f"prepare:re_engagement:{schedule_state['daily_key']}"
     cancelled = cancel_automated_campaigns(RECURRING_TYPES, keep_generation_keys=keep_keys)
 
     scheduled = skipped = 0
+    product_digest_scheduled = False
     scheduled_for = now + timedelta(minutes=5)
     recurring_scheduled_for = now
     for campaign_type in RECURRING_TYPES:
+        if campaign_type == "daily_goodies" and product_digest_scheduled:
+            continue
         if (not settings or not settings.enabled
                 or campaign_type not in schedule_state["due_types"]
                 or not campaign_type_enabled(campaign_type)):
@@ -99,7 +106,7 @@ def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 10
             validate_campaign_content(
                 name=campaign.name, subject=campaign.subject, body=campaign.body,
                 campaign_type=campaign.campaign_type, product_ids=product_ids,
-                require_products=True,
+                require_products=campaign_type != "re_engagement",
             )
             _, eligible, _ = audience_snapshot(
                 campaign, recurring_scheduled_for,
@@ -109,15 +116,26 @@ def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 10
                 continue
             with db.session.begin_nested():
                 campaign.previewed_at = now
-                campaign.generation_reference = json.dumps({
+                reference = {
                     "automated_recurring": True,
                     "period_key": generation_key.rsplit(":", 1)[-1],
-                }, separators=(",", ":"))
+                }
+                try:
+                    generated_reference = json.loads(campaign.generation_reference or "{}")
+                except (TypeError, ValueError):
+                    generated_reference = {}
+                if isinstance(generated_reference, dict):
+                    for field in ("new_arrival_product_ids", "offer_product_ids"):
+                        if field in generated_reference:
+                            reference[field] = generated_reference[field]
+                campaign.generation_reference = json.dumps(reference, separators=(",", ":"))
                 schedule_campaign(
                     campaign, recurring_scheduled_for,
                     confirmed_count=f"SCHEDULE {len(eligible)}",
                 )
             scheduled += 1
+            if campaign_type == "product_digest":
+                product_digest_scheduled = True
         except ValueError as exc:
             skipped += 1
             current_app.logger.info(
@@ -183,8 +201,4 @@ def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 10
                     )
     db.session.commit()
     status = "processed" if settings and settings.enabled else "paused"
-    if current_app.config.get("EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED", False) or (
-        settings and settings.enabled and settings.abandoned_cart_enabled
-    ):
-        status = "processed"
     return {"status": status, "scheduled": scheduled, "skipped": skipped, **cancelled}
