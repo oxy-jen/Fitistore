@@ -1560,10 +1560,11 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
             slug="featured-home-test-product",
             category=category,
             price_cents=5000,
+            previous_price_cents=7000,
             stock_quantity=2,
             active=True,
             featured=True,
-            created_at=datetime(2000, 1, 1),
+            created_at=datetime(2099, 1, 1),
         )
         options_product = Product(
             name="Featured options home test product",
@@ -1596,7 +1597,12 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
     home = client.get("/")
     assert home.status_code == 200
     assert b'class="featured-products-grid"' in home.data
-    assert b'class="product-marquee"' not in home.data
+    assert b'class="product-marquee"' in home.data
+    assert home.data.count(b'class="marquee-group"') == 4
+    featured_start = home.data.index(b'<section class="deal-strip featured-showcase" id="featured-picks">')
+    featured_end = home.data.index(b"</section>", featured_start)
+    featured_section = home.data[featured_start:featured_end]
+    assert b"Featured home test product" in featured_section
     assert b'fresh-arrival-product-card home-quick-add-card' in home.data
     assert b'class="home-card-quick-add add-cart"' in home.data
     assert b'data-compact-add' in home.data

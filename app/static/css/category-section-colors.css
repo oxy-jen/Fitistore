@@ -1787,15 +1787,13 @@
 }
 
 .home-market > .featured-showcase .featured-products-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: 1fr;
-  align-items: stretch;
-  gap: .75rem;
+  min-width: 0;
 }
 
 .home-market > .featured-showcase .featured-product-item {
+  width: 190px;
   min-width: 0;
+  flex: 0 0 190px;
 }
 
 .home-market > .featured-showcase .fresh-arrival-product-card {
@@ -1882,12 +1880,6 @@
   line-height: 1.1;
 }
 
-@media (max-width: 980px) {
-  .home-market > .featured-showcase .featured-products-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 720px) {
   .home-market .section-title {
     align-items: center;
@@ -1920,9 +1912,9 @@
     display: none;
   }
 
-  .home-market > .featured-showcase .featured-products-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .55rem;
+  .home-market > .featured-showcase .featured-product-item {
+    width: 165px;
+    flex-basis: 165px;
   }
 
   .home-market > .featured-showcase .fresh-arrival-product-card {
@@ -1938,5 +1930,18 @@
 
   .home-market > .featured-showcase .fresh-arrival-product-card > .product-body {
     padding: .3rem .42rem .35rem;
+  }
+}
+
+@media (max-width: 430px) {
+  .home-market > .featured-showcase .featured-product-item {
+    width: 150px;
+    flex-basis: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-market > .featured-showcase .marquee-group:not(:first-child) {
+    display: none;
   }
 }

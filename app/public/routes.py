@@ -293,15 +293,10 @@ UPCOMING_MERCHANDISE = [
 
 @public_bp.route("/")
 def home():
-    fresh_arrivals = product_list_options(Product.query.filter_by(active=True)).order_by(Product.created_at.desc(), Product.id.desc()).limit(8).all()
-    used_product_ids = {product.id for product in fresh_arrivals}
-
     discounted = current_discounted_products()
-    used_product_ids.update(product.id for product in discounted)
-
-    featured_query = Product.query.filter_by(active=True, featured=True).filter(Product.id.notin_(used_product_ids))
-    featured = product_list_options(featured_query).order_by(Product.updated_at.desc(), Product.id.desc()).limit(8).all()
-    used_product_ids.update(product.id for product in featured)
+    featured = product_list_options(
+        Product.query.filter_by(active=True, featured=True)
+    ).order_by(Product.updated_at.desc(), Product.id.desc()).limit(8).all()
 
     top_added_candidates = [product for product in product_list_options(Product.query.join(CartAddCount, CartAddCount.product_id == Product.id).filter(Product.active.is_(True)).order_by(CartAddCount.add_count.desc(), Product.name.asc())).all() if product.display_stock_quantity > 0]
     product_like_counts = {}
@@ -396,7 +391,7 @@ def home():
         "home.html", title="FityStores essentials", seo_title=section_title + " | FityStores",
         seo_description=section_description, canonical_url=home_canonical, og_image=home_og_image,
         og_image_width=1200, og_image_height=630, og_image_type="image/png", og_image_alt=section_title + " at FityStores",
-        fresh_arrivals=fresh_arrivals, featured=featured, top_added=top_added, discounted=discounted,
+        featured=featured, top_added=top_added, discounted=discounted,
         cart_add_counts=cart_add_counts, product_like_counts=product_like_counts,
         liked_product_ids=liked_product_ids, product_likes_enabled=likes_enabled,
         home_category_cards=home_category_cards, category_sections=category_sections,
