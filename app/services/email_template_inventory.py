@@ -55,6 +55,7 @@ def build_email_template_inventory(categories):
             "id": key, "name": definition["label"], "group": group,
             "purpose": definition.get("purpose", definition["label"]),
             "trigger": definition.get("trigger", "Administrator-selected manual compose/preview; automation is not implied"),
+            "automation": definition.get("automation", "Manual Email Studio send"),
             "source": "emails/promotion_message.html" if key in {"promotion", "daily_goodies", "weekly_picks", "new_product_announcement", "special_offers", "back_in_stock", "marketing_welcome", "re_engagement", "custom_campaign"} else "emails/studio_message.html",
             "implemented": True, "preview": True, "enabled": True,
             "management": "Administrator-editable",

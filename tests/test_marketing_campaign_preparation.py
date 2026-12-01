@@ -200,6 +200,76 @@ def test_abandoned_cart_draft_requires_idle_eligible_cart_and_targets_one_episod
     assert EmailMessage.query.filter_by(campaign_id=draft.id).count() == 0
 
 
+def test_enabled_abandoned_cart_automation_schedules_and_dispatches(app, app_context, monkeypatch):
+    from app.services import customer_mail
+    from app.services.marketing_campaign_preparation import prepare_marketing_campaign_drafts
+
+    now = _now()
+    account = _eligible_account("automatic-cart@example.test")
+    cart = CustomerCart(
+        account_id=account.id, items_json='[{"product_id":1,"quantity":1}]',
+        episode_key="automatic-cart-episode", updated_at=now - timedelta(hours=4),
+    )
+    db.session.add(cart)
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, daily_goodies_enabled=False, daily_goodies_hour=9,
+        weekly_picks_enabled=False, weekly_picks_weekday=0, weekly_picks_hour=10,
+        abandoned_cart_enabled=True, abandoned_cart_minutes=180,
+        timezone_name="Africa/Nairobi",
+    ))
+    app.config.update(
+        EMAIL_MARKETING_PREPARATION_ENABLED=True,
+        EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED=False,
+        EMAIL_MARKETING_QUEUE_ENABLED=True,
+        EMAIL_MARKETING_ABANDONED_CART_ENABLED=True,
+        EMAIL_MARKETING_NEW_PRODUCTS_ENABLED=False,
+        EMAIL_MARKETING_OFFERS_ENABLED=False,
+        EMAIL_MARKETING_DAILY_GOODIES_ENABLED=False,
+        EMAIL_MARKETING_WEEKLY_PICKS_ENABLED=False,
+    )
+    db.session.commit()
+
+    first = prepare_marketing_campaign_drafts(now=now)
+    second = prepare_marketing_campaign_drafts(now=now + timedelta(minutes=10))
+    campaign = EmailCampaign.query.filter_by(generation_source="abandoned_cart").one()
+    recipient = EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).one()
+    message = db.session.get(EmailMessage, recipient.message_id)
+
+    assert first["abandoned_carts"] == 1
+    assert first["auto_schedule"]["scheduled"] == 1
+    assert second["auto_schedule"]["scheduled"] == 0
+    assert campaign.status == "scheduled"
+    assert campaign.scheduled_for == now + timedelta(minutes=5)
+    reference = json.loads(campaign.generation_reference)
+    assert reference == {
+        "cart_id": cart.id, "episode_key": "automatic-cart-episode",
+        "automated_recurring": True,
+    }
+    assert recipient.account_id == account.id and recipient.status == "queued"
+    assert message is not None and message.status == "queued"
+    campaign.scheduled_for = _now() - timedelta(minutes=1)
+    message.next_attempt_at = campaign.scheduled_for
+    db.session.commit()
+
+    delivered = []
+    monkeypatch.setattr(customer_mail, "mail_configuration_status", lambda: (True, "configured"))
+    monkeypatch.setattr(
+        customer_mail, "_send_brevo",
+        lambda *args: delivered.append(args) or "cart-reminder-provider-id",
+    )
+    result = customer_mail.process_marketing_email_queue(
+        now=_now(), confirmation="RUN MARKETING EMAIL QUEUE",
+    )
+
+    db.session.refresh(message)
+    db.session.refresh(campaign)
+    db.session.refresh(cart)
+    assert result["sent"] == 1
+    assert len(delivered) == 1 and delivered[0][0] == account.email
+    assert message.status == "sent" and campaign.status == "sent"
+    assert cart.reminder_sent_at is not None
+
+
 def test_recent_cart_and_terminal_order_are_excluded(app, app_context):
     from app.services.marketing_campaign_preparation import cart_is_preparable
 
@@ -224,6 +294,33 @@ def test_recent_cart_and_terminal_order_are_excluded(app, app_context):
 
     assert cart_is_preparable(recent, now)[0] is False
     assert cart_is_preparable(old_cart, now)[:2] == (False, "terminal_order_exists")
+
+
+def test_cart_idle_threshold_uses_admin_setting(app, app_context):
+    from app.services.marketing_campaign_preparation import cart_is_preparable
+
+    now = _now()
+    account = _eligible_account("cart-threshold@example.test")
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, daily_goodies_enabled=False, daily_goodies_hour=9,
+        weekly_picks_enabled=False, weekly_picks_weekday=0, weekly_picks_hour=10,
+        abandoned_cart_enabled=True, abandoned_cart_minutes=120,
+        timezone_name="Africa/Nairobi",
+    ))
+    recent = CustomerCart(
+        account_id=account.id, items_json='[{"product_id":1,"quantity":1}]',
+        episode_key="recent-threshold", updated_at=now - timedelta(minutes=90),
+    )
+    idle = CustomerCart(
+        account_id=_eligible_account("cart-threshold-idle@example.test").id,
+        items_json='[{"product_id":1,"quantity":1}]',
+        episode_key="idle-threshold", updated_at=now - timedelta(minutes=130),
+    )
+    db.session.add_all([recent, idle])
+    db.session.commit()
+
+    assert cart_is_preparable(recent, now)[0] is False
+    assert cart_is_preparable(idle, now)[0] is True
 
 
 def test_special_offer_generation_uses_real_price_markdown(app, app_context):

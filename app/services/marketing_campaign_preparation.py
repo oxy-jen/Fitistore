@@ -58,16 +58,26 @@ def cart_has_terminal_order(cart: CustomerCart, products: list[Product]) -> bool
     )
 
 
-def _cart_threshold() -> timedelta:
+def _cart_threshold(settings: MarketingAutomationSettings | None = None) -> timedelta:
     from flask import current_app
-    minutes = max(5, min(10080, int(current_app.config.get("EMAIL_MARKETING_ABANDONED_CART_IDLE_MINUTES", 180))))
+    settings = settings or db.session.get(MarketingAutomationSettings, 1)
+    configured_minutes = (
+        settings.abandoned_cart_minutes if settings
+        else current_app.config.get("EMAIL_MARKETING_ABANDONED_CART_IDLE_MINUTES", 180)
+    )
+    minutes = max(5, min(10080, int(configured_minutes)))
     return timedelta(minutes=minutes)
 
 
-def cart_is_preparable(cart: CustomerCart, now: datetime) -> tuple[bool, str, list[Product]]:
+def cart_is_preparable(
+    cart: CustomerCart, now: datetime, *,
+    settings: MarketingAutomationSettings | None = None,
+) -> tuple[bool, str, list[Product]]:
     if cart.checkout_until and cart.checkout_until > now:
         return False, "checkout_in_progress", []
-    if cart.updated_at > now - _cart_threshold():
+    if cart.reminder_sent_at:
+        return False, "reminder_already_sent", []
+    if cart.updated_at > now - _cart_threshold(settings):
         return False, "cart_not_idle", []
     products = _cart_products(cart)
     if not products:
@@ -107,14 +117,18 @@ def _save_generated_draft(*, admin: AdminUser, source: str, key_ref: str,
     return True
 
 
-def _eligible_cart_accounts(now: datetime):
+def _eligible_cart_accounts(
+    now: datetime, settings: MarketingAutomationSettings | None = None,
+):
     from app.services.marketing_eligibility import evaluate_marketing_eligibility
     last_id = 0
+    threshold = _cart_threshold(settings)
     while True:
         carts = CustomerCart.query.join(CustomerAccount).filter(
             CustomerCart.id > last_id, CustomerAccount.active.is_(True),
             CustomerCart.items_json != "[]",
-            CustomerCart.updated_at <= now - _cart_threshold(),
+            CustomerCart.reminder_sent_at.is_(None),
+            CustomerCart.updated_at <= now - threshold,
             (CustomerCart.checkout_until.is_(None)) | (CustomerCart.checkout_until <= now),
         ).order_by(CustomerCart.id).limit(100).all()
         if not carts:
@@ -124,7 +138,7 @@ def _eligible_cart_accounts(now: datetime):
             account = db.session.get(CustomerAccount, cart.account_id)
             if not account or not evaluate_marketing_eligibility(account, now=now).eligible:
                 continue
-            valid, _reason, products = cart_is_preparable(cart, now)
+            valid, _reason, products = cart_is_preparable(cart, now, settings=settings)
             if valid:
                 yield cart, products
 
@@ -191,10 +205,13 @@ def prepare_marketing_campaign_drafts(*, now: datetime | None = None) -> dict:
                 if created["new_arrivals"] >= 200:
                     break
 
-    for cart, products in _eligible_cart_accounts(now):
+    for cart, products in _eligible_cart_accounts(now, settings=settings):
         episode = (cart.episode_key or cart.updated_at.isoformat())[:64]
         key_ref = f"cart:{cart.id}:{episode}"
-        reason = f"Cart inactive for at least {int(_cart_threshold().total_seconds() // 60)} minutes; {len(products)} currently available item(s)."
+        reason = (
+            f"Cart inactive for at least {int(_cart_threshold(settings).total_seconds() // 60)} minutes; "
+            f"{len(products)} currently available item(s)."
+        )
         if _save_generated_draft(
             admin=admin, source="abandoned_cart", key_ref=key_ref,
             name=f"Abandoned cart follow-up — {now:%Y-%m-%d} #{cart.id}",

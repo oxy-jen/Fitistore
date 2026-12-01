@@ -3,7 +3,7 @@
 <section class="page-head">
   <p class="eyebrow">Email tools</p>
   <h1>Automated campaigns</h1>
-  <p>Choose when FityStores prepares and schedules recurring product picks. The free GitHub Actions worker checks the queue on its schedule; GitHub may delay scheduled runs.</p>
+  <p>Configure recurring product picks and automatic reminders for idle carts. The free GitHub Actions worker checks every five minutes; GitHub may delay scheduled runs.</p>
 </section>
 
 {% if not schema_ready %}
@@ -15,13 +15,13 @@
 </section>
 {% else %}
 <section class="form-card">
-  <h2>Daily and weekly product picks</h2>
+  <h2>Recurring product picks and cart reminders</h2>
   <p>Generated campaigns use current in-stock products. Sending still requires the worker, provider configuration, verified customer consent, suppression checks, and the 24-hour frequency cap.</p>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label class="check">
       <input type="checkbox" name="enabled" value="1" {% if automation_settings.enabled %}checked{% endif %}>
-      Enable recurring campaign automation
+      Enable automated campaign processing
     </label>
     <div class="field-grid">
       <label class="check">
@@ -46,7 +46,19 @@
         <input type="number" name="weekly_picks_hour" min="0" max="23" required value="{{ automation_settings.weekly_picks_hour }}">
       </label>
     </div>
-    <p>Pausing a schedule cancels pending automatically scheduled picks. A message already claimed by the email provider cannot be recalled.</p>
+    <hr>
+    <h3>Abandoned-cart reminder</h3>
+    <p>When enabled, the worker checks saved carts continuously. It prepares one reminder after the idle period below, only if checkout is inactive and the cart still contains available products. A changed cart starts a new episode; consent, suppression, unsubscribe, and frequency checks still apply.</p>
+    <div class="field-grid">
+      <label class="check">
+        <input type="checkbox" name="abandoned_cart_enabled" value="1" {% if automation_settings.abandoned_cart_enabled %}checked{% endif %}>
+        Automatically remind eligible customers about idle carts
+      </label>
+      <label>Cart idle time before reminder (minutes)
+        <input type="number" name="abandoned_cart_minutes" min="5" max="10080" required value="{{ automation_settings.abandoned_cart_minutes }}">
+      </label>
+    </div>
+    <p>Pausing daily or weekly picks cancels their pending automated campaigns. Pausing cart reminders stops new scheduling and dispatch; a message already claimed by the provider cannot be recalled. The application and GitHub worker must also have the marketing preparation, queue, and campaign-type gates enabled.</p>
     <button class="btn primary" type="submit">Save automation settings</button>
   </form>
 </section>
@@ -56,7 +68,7 @@
   {% if upcoming %}
   <ul>{% for label, scheduled in upcoming %}<li><strong>{{ label }}:</strong> {{ scheduled }} {{ automation_settings.timezone_name }}</li>{% endfor %}</ul>
   {% else %}
-  <p>Recurring automation is paused or no schedule is enabled.</p>
+  <p>Recurring automation is paused or no schedule is enabled. Cart reminders are event-triggered after the idle period, not sent at a fixed hour.</p>
   {% endif %}
 </section>
 
@@ -78,7 +90,7 @@
     </table>
   </div>
   {% else %}
-  <p>No daily or weekly campaigns have been generated yet.</p>
+  <p>No automated campaign drafts have been generated yet.</p>
   {% endif %}
 </section>
 {% endif %}

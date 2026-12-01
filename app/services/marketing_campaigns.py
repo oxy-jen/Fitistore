@@ -15,7 +15,7 @@ from app.extensions import db
 from app.models import (
     CustomerAccount, CustomerCart, CustomerToken, EmailCampaign,
     EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation,
-    EmailDeliveryInvestigationEvent, EmailMessage, Product,
+    EmailDeliveryInvestigationEvent, EmailMessage, MarketingAutomationSettings, Product,
 )
 from app.services.email_purpose import MARKETING_CAMPAIGN_TYPES, MARKETING_CAMPAIGN_TYPE_KINDS
 
@@ -199,7 +199,11 @@ def audience_snapshot(campaign: EmailCampaign, scheduled_for: datetime):
             if campaign.campaign_type == "abandoned_cart":
                 from app.services.marketing_campaign_preparation import cart_is_preparable
                 cart = targeted_cart or CustomerCart.query.filter_by(account_id=account.id).first()
-                valid, reason, _products = cart_is_preparable(cart, scheduled_for) if cart else (False, "no_active_cart_items", [])
+                settings = db.session.get(MarketingAutomationSettings, 1)
+                valid, reason, _products = (
+                    cart_is_preparable(cart, scheduled_for, settings=settings)
+                    if cart else (False, "no_active_cart_items", [])
+                )
             else:
                 reason = ""
         else:

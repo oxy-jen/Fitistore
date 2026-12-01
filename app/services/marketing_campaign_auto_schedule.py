@@ -51,10 +51,11 @@ def cancel_automated_campaigns(campaign_types, *, keep_generation_keys=None) -> 
 
 
 def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 100) -> dict:
-    """Schedule due daily/weekly picks and optionally other generated campaigns.
+    """Schedule recurring picks, enabled cart reminders, and gated product campaigns.
 
     Daily and weekly broadcasts require the admin automation settings. Other
-    generated campaign types retain their separate environment-variable gate.
+    product-generated campaign types retain their separate environment-variable
+    gate. Abandoned-cart campaigns use their dedicated admin setting.
     """
     from app.services.marketing_automation import automation_schedule_state
     from app.services.marketing_campaigns import (
@@ -124,8 +125,15 @@ def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 10
                 campaign.id, campaign_type, str(exc)[:180],
             )
 
-    if current_app.config.get("EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED", False):
+    if current_app.config.get("EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED", False) or (
+        settings and settings.enabled and settings.abandoned_cart_enabled
+    ):
         for campaign_type in AUTO_TYPES:
+            if campaign_type == "abandoned_cart":
+                if not settings or not settings.enabled or not settings.abandoned_cart_enabled:
+                    continue
+            elif not current_app.config.get("EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED", False):
+                continue
             if not campaign_type_enabled(campaign_type):
                 continue
             candidates = EmailCampaign.query.filter(
@@ -150,6 +158,17 @@ def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 10
                         continue
                     with db.session.begin_nested():
                         campaign.previewed_at = now
+                        if campaign_type == "abandoned_cart":
+                            try:
+                                reference = json.loads(campaign.generation_reference or "{}")
+                            except (TypeError, ValueError):
+                                reference = {}
+                            if not isinstance(reference, dict):
+                                raise ValueError("Generated cart draft has invalid source metadata.")
+                            reference["automated_recurring"] = True
+                            campaign.generation_reference = json.dumps(
+                                reference, separators=(",", ":"),
+                            )
                         schedule_campaign(
                             campaign, scheduled_for,
                             confirmed_count=f"SCHEDULE {len(eligible)}",
@@ -164,6 +183,8 @@ def auto_schedule_generated_campaigns(*, now: datetime, limit_per_type: int = 10
                     )
     db.session.commit()
     status = "processed" if settings and settings.enabled else "paused"
-    if current_app.config.get("EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED", False):
+    if current_app.config.get("EMAIL_MARKETING_AUTO_SCHEDULE_GENERATED_ENABLED", False) or (
+        settings and settings.enabled and settings.abandoned_cart_enabled
+    ):
         status = "processed"
     return {"status": status, "scheduled": scheduled, "skipped": skipped, **cancelled}

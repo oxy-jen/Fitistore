@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import json
 
 import pytest
 
@@ -7,7 +8,7 @@ from app.extensions import db
 from app.models import (
     CustomerAccount, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt,
     EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailMessage,
-    MarketingAutomationSettings,
+    CustomerCart, MarketingAutomationSettings,
 )
 
 def _utcnow():
@@ -167,13 +168,16 @@ def test_admin_can_pause_recurring_automation_and_cancel_queued_campaign(client,
     client.post("/admin/login", data={"username": "owner", "password": "secret123"})
     page = client.get("/admin/email/automation")
     assert page.status_code == 200
-    assert b"Enable recurring campaign automation" in page.data
+    assert b"Enable automated campaign processing" in page.data
+    assert b"Abandoned-cart reminder" in page.data
 
     response = client.post("/admin/email/automation", data={
         "enabled": "1",
         "daily_goodies_hour": "9",
         "weekly_picks_weekday": "0",
         "weekly_picks_hour": "10",
+        "abandoned_cart_enabled": "1",
+        "abandoned_cart_minutes": "75",
     }, follow_redirects=True)
 
     db.session.refresh(settings)
@@ -182,6 +186,8 @@ def test_admin_can_pause_recurring_automation_and_cancel_queued_campaign(client,
     assert response.status_code == 200
     assert b"Automation settings saved" in response.data
     assert settings.enabled is True and settings.weekly_picks_enabled is False
+    assert settings.abandoned_cart_enabled is True
+    assert settings.abandoned_cart_minutes == 75
     assert campaign.status == "cancelled"
     assert message.status == "suppressed"
 
@@ -211,6 +217,79 @@ def test_paused_recurring_campaign_is_not_claimed_by_worker(marketing_enabled, a
     db.session.refresh(message)
     assert result["sent"] == 0
     assert message.status == "queued"
+    assert delivered == []
+
+
+def test_paused_abandoned_cart_campaign_is_not_claimed_by_worker(marketing_enabled, app_context, monkeypatch):
+    from app.services import customer_mail
+
+    campaign, _account, message = _campaign_with_message("abandoned_cart")
+    campaign.generation_reference = '{"automated_recurring":true,"cart_id":1,"episode_key":"test"}'
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, abandoned_cart_enabled=False,
+    ))
+    marketing_enabled.config["EMAIL_MARKETING_ABANDONED_CART_ENABLED"] = True
+    db.session.commit()
+    monkeypatch.setattr(customer_mail, "mail_configuration_status", lambda: (True, "configured"))
+    delivered = []
+    monkeypatch.setattr(customer_mail, "_send_brevo", lambda *args: delivered.append(args))
+
+    result = customer_mail.process_marketing_email_queue(
+        now=_utcnow(), confirmation="RUN MARKETING EMAIL QUEUE",
+    )
+
+    db.session.refresh(message)
+    assert result["sent"] == 0
+    assert message.status == "queued"
+    assert campaign.status == "scheduled"
+    assert delivered == []
+
+
+@pytest.mark.parametrize("cart_change", ["checkout", "episode", "cleared", "reminded"])
+def test_automated_cart_campaign_is_suppressed_when_cart_is_no_longer_eligible(
+    cart_change, marketing_enabled, app_context, monkeypatch,
+):
+    from app.services import customer_mail
+
+    campaign, account, message = _campaign_with_message("abandoned_cart")
+    now = _utcnow()
+    cart = CustomerCart(
+        account_id=account.id, items_json='[{"product_id":1,"quantity":1}]',
+        episode_key="scheduled-episode", updated_at=now - timedelta(hours=4),
+    )
+    db.session.add(cart)
+    db.session.flush()
+    campaign.generation_reference = json.dumps({
+        "automated_recurring": True, "cart_id": cart.id,
+        "episode_key": cart.episode_key,
+    })
+    db.session.add(MarketingAutomationSettings(
+        id=1, enabled=True, abandoned_cart_enabled=True, abandoned_cart_minutes=180,
+    ))
+    if cart_change == "checkout":
+        cart.checkout_until = now + timedelta(minutes=20)
+    elif cart_change == "episode":
+        cart.episode_key = "changed-episode"
+    elif cart_change == "cleared":
+        cart.items_json = "[]"
+    elif cart_change == "reminded":
+        cart.reminder_sent_at = now
+    marketing_enabled.config["EMAIL_MARKETING_ABANDONED_CART_ENABLED"] = True
+    db.session.commit()
+    monkeypatch.setattr(customer_mail, "mail_configuration_status", lambda: (True, "configured"))
+    delivered = []
+    monkeypatch.setattr(customer_mail, "_send_brevo", lambda *args: delivered.append(args))
+
+    result = customer_mail.process_marketing_email_queue(
+        now=_utcnow(), confirmation="RUN MARKETING EMAIL QUEUE",
+    )
+
+    db.session.refresh(message)
+    recipient = EmailCampaignRecipient.query.filter_by(campaign_id=campaign.id).one()
+    assert result["sent"] == 0
+    assert result["suppressed"] == 1
+    assert message.status == recipient.status == "suppressed"
+    assert message.failure_reason == "cart_no_longer_abandoned"
     assert delivered == []
 
 

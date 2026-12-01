@@ -670,6 +670,7 @@ def _claim_marketing_dispatch(record: EmailMessage, *, claim_token: str | None =
         return False, "Marketing message has no linked customer account; sending is paused.", "suppressed"
     try:
         with db.engine.begin() as connection:
+            automated_cart_eligible = True
             if record.campaign_id is not None:
                 from app.models import EmailCampaign, EmailCampaignRecipient
                 campaign = connection.execute(
@@ -687,6 +688,15 @@ def _claim_marketing_dispatch(record: EmailMessage, *, claim_token: str | None =
                             connection, campaign["campaign_type"], campaign["generation_reference"],
                         )):
                     return False, None, "queued"
+                if campaign["campaign_type"] == "abandoned_cart":
+                    try:
+                        reference = json.loads(campaign["generation_reference"] or "{}")
+                    except (TypeError, ValueError):
+                        reference = {}
+                    if isinstance(reference, dict) and reference.get("automated_recurring") is True:
+                        automated_cart_eligible = _automated_cart_is_still_eligible(
+                            connection, account_id, campaign["generation_reference"],
+                        )
                 expected_kind = MARKETING_CAMPAIGN_TYPE_KINDS.get(campaign["campaign_type"])
                 recipient_link = connection.execute(select(EmailCampaignRecipient.id).where(
                     EmailCampaignRecipient.campaign_id == record.campaign_id,
@@ -715,7 +725,11 @@ def _claim_marketing_dispatch(record: EmailMessage, *, claim_token: str | None =
                 frequency_override=False,
                 exclude_message_id=message_id,
             ) if account else None
-            reason = None if decision and decision.eligible else (decision.reason_code if decision else "account_missing")
+            reason = (
+                "cart_no_longer_abandoned" if not automated_cart_eligible
+                else None if decision and decision.eligible
+                else decision.reason_code if decision else "account_missing"
+            )
             if reason:
                 changed = connection.execute(
                     update(EmailMessage).where(EmailMessage.id == message_id, EmailMessage.status == "queued")
@@ -979,11 +993,31 @@ def _finalize_dispatch(record: EmailMessage, claim_token: str, **values) -> bool
             )
         if changed == 1 and values["status"] == "sent" and _is_marketing_kind(record.kind) and record.kind == "marketing_abandoned_cart":
             episode_key = str(record.idempotency_key or "").split(":", 1)[-1]
+            cart_id = None
+            if record.campaign_id:
+                from app.models import EmailCampaign
+
+                generation_reference = connection.execute(select(
+                    EmailCampaign.generation_reference,
+                ).where(EmailCampaign.id == record.campaign_id)).scalar_one_or_none()
+                try:
+                    reference = json.loads(generation_reference or "{}")
+                except (TypeError, ValueError):
+                    reference = {}
+                if isinstance(reference, dict):
+                    try:
+                        cart_id = int(reference.get("cart_id"))
+                    except (TypeError, ValueError):
+                        cart_id = None
+                    episode_key = str(reference.get("episode_key") or episode_key)
             if episode_key:
-                connection.execute(update(CustomerCart).where(
+                cart_statement = update(CustomerCart).where(
                     CustomerCart.account_id == record.account_id,
                     CustomerCart.episode_key == episode_key,
-                ).values(
+                )
+                if cart_id is not None:
+                    cart_statement = cart_statement.where(CustomerCart.id == cart_id)
+                connection.execute(cart_statement.values(
                     reminder_sent_at=values.get("sent_at") or datetime.utcnow(),
                     # Reminder bookkeeping must not make an idle cart look newly active.
                     updated_at=CustomerCart.updated_at,
@@ -1137,7 +1171,7 @@ def _marketing_campaign_type_enabled(campaign_type: str) -> bool:
 
 def _automated_recurring_campaign_enabled(connection, campaign_type: str,
                                            generation_reference: str | None) -> bool:
-    if campaign_type not in {"daily_goodies", "weekly_picks"}:
+    if campaign_type not in {"daily_goodies", "weekly_picks", "abandoned_cart"}:
         return True
     try:
         reference = json.loads(generation_reference or "{}")
@@ -1151,11 +1185,52 @@ def _automated_recurring_campaign_enabled(connection, campaign_type: str,
     setting = {
         "daily_goodies": MarketingAutomationSettings.daily_goodies_enabled,
         "weekly_picks": MarketingAutomationSettings.weekly_picks_enabled,
+        "abandoned_cart": MarketingAutomationSettings.abandoned_cart_enabled,
     }[campaign_type]
     row = connection.execute(select(
         MarketingAutomationSettings.enabled, setting,
     ).where(MarketingAutomationSettings.id == 1)).first()
     return bool(row and row[0] and row[1])
+
+
+def _automated_cart_is_still_eligible(connection, account_id: int,
+                                      generation_reference: str | None) -> bool:
+    from app.models import MarketingAutomationSettings
+
+    try:
+        reference = json.loads(generation_reference or "{}")
+        cart_id = int(reference.get("cart_id"))
+        episode = str(reference.get("episode_key") or "")
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if not isinstance(reference, dict) or not episode:
+        return False
+
+    cart = connection.execute(select(
+        CustomerCart.account_id, CustomerCart.items_json, CustomerCart.updated_at,
+        CustomerCart.checkout_until, CustomerCart.reminder_sent_at, CustomerCart.episode_key,
+    ).where(CustomerCart.id == cart_id)).mappings().first()
+    if (not cart or cart["account_id"] != account_id
+            or (cart["episode_key"] or "") != episode
+            or cart["reminder_sent_at"] is not None):
+        return False
+    try:
+        items = json.loads(cart["items_json"] or "[]")
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(items, list) or not items:
+        return False
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if cart["checkout_until"] and cart["checkout_until"] > now:
+        return False
+    idle_minutes = connection.execute(select(
+        MarketingAutomationSettings.abandoned_cart_minutes,
+    ).where(MarketingAutomationSettings.id == 1)).scalar_one_or_none()
+    if idle_minutes is None or cart["updated_at"] is None:
+        return False
+    idle_minutes = max(5, min(10080, int(idle_minutes)))
+    return cart["updated_at"] <= now - timedelta(minutes=idle_minutes)
 
 
 def process_marketing_email_queue(*, limit: int = 25, now: datetime | None = None,

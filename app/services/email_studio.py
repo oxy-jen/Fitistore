@@ -16,13 +16,15 @@ EMAIL_CATEGORIES = {
         "group": "transactional",
     },
     "cart_reminder": {
-        "label": "Cart reminder (manual only)",
+        "label": "Cart reminder",
         "subject": "Still interested in your picks at FityStores?",
         "headline": "Your cart is still here",
         "message": "Hi {{ customer_name }}, you left these items in your cart. Would you like to continue shopping? Availability and prices can change.",
         "variables": ("customer_name", "cart_item_count", "cart_total", "unsubscribe_link"),
         "marketing": True,
         "group": "marketing",
+        "automation": "Admin-controlled automatic reminder and manual send",
+        "trigger": "Automatic after the configured idle period when enabled; manual composer is also available.",
     },
     "thank_you": {
         "label": "Thank-you email",
@@ -67,6 +69,8 @@ EMAIL_CATEGORIES = {
         "headline": "A little Fity goodness for today",
         "message": "Hi {{ customer_name }}, here are a few current catalogue picks for you.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Admin-scheduled recurring and manual send",
+        "trigger": "Generated and scheduled daily when recurring automation is enabled; manual composer is also available.",
     },
     "weekly_picks": {
         "label": "Weekly product picks",
@@ -74,6 +78,8 @@ EMAIL_CATEGORIES = {
         "headline": "Your weekly Fity picks",
         "message": "Hi {{ customer_name }}, explore this week's selected products from our catalogue.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Admin-scheduled recurring and manual send",
+        "trigger": "Generated and scheduled weekly on the configured day and hour when enabled; manual composer is also available.",
     },
     "new_product_announcement": {
         "label": "New product announcement",
@@ -81,6 +87,8 @@ EMAIL_CATEGORIES = {
         "headline": "Meet the latest arrivals",
         "message": "Hi {{ customer_name }}, take a look at products newly added to the FityStores catalogue.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Product-triggered automatic campaign and manual send",
+        "trigger": "Generated for recently listed or newly restocked available products when preparation and generated-campaign scheduling are enabled.",
     },
     "special_offers": {
         "label": "Special offers",
@@ -88,6 +96,8 @@ EMAIL_CATEGORIES = {
         "headline": "A special FityStores offer",
         "message": "Hi {{ customer_name }}, explore the current offers available in our catalogue.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Product-triggered automatic campaign and manual send",
+        "trigger": "Generated for products with a current markdown when preparation and generated-campaign scheduling are enabled.",
     },
     "back_in_stock": {
         "label": "Back-in-stock announcement",
@@ -95,6 +105,8 @@ EMAIL_CATEGORIES = {
         "headline": "Back in the catalogue",
         "message": "Hi {{ customer_name }}, a product you may like is available again. Check the current listing for availability.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Manual Studio campaign; separate restock-alert workflow is automatic",
+        "trigger": "This Studio campaign is manual. A separate transactional restock notice is sent only to customers who explicitly requested a restock alert.",
     },
     "marketing_welcome": {
         "label": "Marketing welcome",
@@ -102,6 +114,8 @@ EMAIL_CATEGORIES = {
         "headline": "Welcome to FityStores updates",
         "message": "Hi {{ customer_name }}, thanks for choosing to receive FityStores product and offer updates.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Manual Studio campaign; registration welcome is separate",
+        "trigger": "This marketing campaign is manual. Account-registration welcome is a separate system-triggered transactional email.",
     },
     "re_engagement": {
         "label": "Re-engagement campaign",
@@ -109,6 +123,8 @@ EMAIL_CATEGORIES = {
         "headline": "A fresh look at FityStores",
         "message": "Hi {{ customer_name }}, take a look at current products and updates from FityStores.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Manual only",
+        "trigger": "Administrator composes, previews, and sends to eligible subscribers; no inactivity trigger is configured.",
     },
     "custom_campaign": {
         "label": "Custom promotional campaign",
@@ -116,6 +132,8 @@ EMAIL_CATEGORIES = {
         "headline": "A note from FityStores",
         "message": "Hi {{ customer_name }},\n\nAdd your campaign message here.",
         "variables": ("customer_name", "unsubscribe_link"), "marketing": True, "group": "marketing",
+        "automation": "Manual only",
+        "trigger": "Administrator composes, previews, and sends to eligible subscribers.",
     },
 }
 

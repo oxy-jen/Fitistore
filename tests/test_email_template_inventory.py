@@ -62,6 +62,10 @@ def test_inventory_groups_existing_and_missing_system_templates_without_duplicat
     assert "refund_confirmation" in set(ids)
     assert next(item for item in entries if item["id"] == "refund_confirmation")["enabled"] is True
     assert next(item for item in entries if item["id"] == "verify_email")["preview"] is True
+    assert next(item for item in entries if item["id"] == "cart_reminder")["automation"].startswith(
+        "Admin-controlled automatic reminder",
+    )
+    assert next(item for item in entries if item["id"] == "re_engagement")["automation"] == "Manual only"
 
 
 def test_operational_inventory_is_not_a_customer_campaign():

@@ -17,7 +17,7 @@
     <strong>Queue gate:</strong>
     <span class="admin-email-badge {{ 'is-alert' if not queue_enabled else '' }}">{{ 'enabled in this application context' if queue_enabled else 'disabled' }}</span>
     <span>Each campaign type also has an independent setting. Scheduling requires the queue gate; an approved send-now action dispatches directly. Production configuration is not changed by this page.</span>
-    <span><strong>Automatic draft preparation:</strong> {{ 'enabled in this application context' if preparation_enabled else 'disabled' }}. Daily and weekly recurring sends are controlled in <a href="{{ url_for('admin.email_automation') }}">automation settings</a>; other generated campaign types use a separate scheduling gate.</span>
+    <span><strong>Automatic draft preparation:</strong> {{ 'enabled in this application context' if preparation_enabled else 'disabled' }}. Daily, weekly, and abandoned-cart sends are controlled in <a href="{{ url_for('admin.email_automation') }}">automation settings</a>; new-product and special-offer campaigns use a separate operations gate.</span>
   </section>
 
   {% if campaign %}
