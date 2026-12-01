@@ -22,11 +22,18 @@ from app.services.product_images import (
 
 HOME_CATEGORY_CARD_SCHEMA_LOCK = 724930127
 HOME_CATEGORY_CARD_BASE_TABLES = {"category", "product", "product_image"}
+HOME_CATEGORY_CARD_IMAGE_SCALE_MIN = 40
+HOME_CATEGORY_CARD_IMAGE_SCALE_MAX = 150
+HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT = 78
 HOME_CATEGORY_CARD_ADDITIVE_COLUMNS = {
     "display_name": "VARCHAR(100) NOT NULL DEFAULT ''",
     "image_offset_x": "INTEGER NOT NULL DEFAULT 0",
     "image_offset_y": "INTEGER NOT NULL DEFAULT 0",
+    "image_scale": "INTEGER NOT NULL DEFAULT 78",
     "sort_order": "INTEGER",
+}
+HOME_CATEGORY_CUSTOM_CARD_ADDITIVE_COLUMNS = {
+    "image_scale": "INTEGER NOT NULL DEFAULT 78",
 }
 
 
@@ -39,6 +46,16 @@ def _bounded_offset(value, maximum):
         return max(-maximum, min(maximum, int(value or 0)))
     except (TypeError, ValueError):
         return 0
+
+
+def _bounded_image_scale(value):
+    try:
+        return max(
+            HOME_CATEGORY_CARD_IMAGE_SCALE_MIN,
+            min(HOME_CATEGORY_CARD_IMAGE_SCALE_MAX, int(value)),
+        )
+    except (TypeError, ValueError):
+        return HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT
 
 
 def _create_home_category_card_table(connection):
@@ -74,6 +91,18 @@ def _create_home_category_card_table(connection):
             "Incomplete homepage category-card table; missing columns: "
             + ", ".join(sorted(missing_columns))
         )
+    custom_columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(
+            HomeCategoryCustomCard.__tablename__
+        )
+    }
+    for column_name, column_definition in HOME_CATEGORY_CUSTOM_CARD_ADDITIVE_COLUMNS.items():
+        if column_name not in custom_columns:
+            connection.exec_driver_sql(
+                f'ALTER TABLE "{HomeCategoryCustomCard.__tablename__}" '
+                f'ADD COLUMN "{column_name}" {column_definition}'
+            )
     custom_columns = {
         column["name"]
         for column in inspect(connection).get_columns(
@@ -287,6 +316,11 @@ def get_home_category_cards(categories=None):
                 "image_offset_y": _bounded_offset(
                     customization.image_offset_y if customization else 0, 18
                 ),
+                "image_scale": _bounded_image_scale(
+                    customization.image_scale
+                    if customization
+                    else HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT
+                ),
                 "sort_order": (
                     customization.sort_order if customization else None
                 ),
@@ -362,6 +396,7 @@ def get_home_category_cards(categories=None):
                 "image_offset_y": _bounded_offset(
                     customization.image_offset_y, 18
                 ),
+                "image_scale": _bounded_image_scale(customization.image_scale),
                 "sort_order": customization.sort_order,
                 "image_url": product_image_url(image),
                 "image_alt": (

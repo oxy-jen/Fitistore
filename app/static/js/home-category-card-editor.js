@@ -31,6 +31,17 @@
     yField.value = String(boundedY);
   }
 
+  function setImageScale(input, image) {
+    const minimum = Number(input.min) || 40;
+    const maximum = Number(input.max) || 150;
+    const value = Math.max(minimum, Math.min(maximum, Number(input.value) || 78));
+    input.value = String(value);
+    image.style.width = `${value}%`;
+    image.style.height = `${value}%`;
+    const output = input.closest('label').querySelector('[data-image-scale-value]');
+    if (output) output.textContent = `${value}%`;
+  }
+
   function currentOffset(composer, axis) {
     return Number(composer.dataset[`offset${axis.toUpperCase()}`]) || 0;
   }
@@ -89,6 +100,16 @@
     if (form && !window.confirm('Delete this custom card and its uploaded image?')) {
       event.preventDefault();
     }
+  });
+
+  editor.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-image-scale], [data-new-card-image-scale]');
+    if (!input) return;
+    const card = input.closest('[data-sortable-card]');
+    const image = card
+      ? card.querySelector('[data-positionable-image]')
+      : editor.querySelector('[data-new-card-image-preview]');
+    if (image) setImageScale(input, image);
   });
 
   list.addEventListener('dragstart', (event) => {

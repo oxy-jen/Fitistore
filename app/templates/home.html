@@ -81,7 +81,7 @@
         <a class="home-category-bubble-link" href="{{ card.destination_url }}" aria-label="{{ card.link_aria_label }}">
           <span class="home-category-bubble-image" aria-hidden="true">
             <span class="home-category-bubble-circle"></span>
-            <img src="{{ card.image_url }}" alt="" loading="lazy" decoding="async" style="left:{{ 50 + card.image_offset_x }}%;top:{{ 50 + card.image_offset_y }}%">
+            <img src="{{ card.image_url }}" alt="" loading="lazy" decoding="async" style="left:{{ 50 + card.image_offset_x }}%;top:{{ 50 + card.image_offset_y }}%;width:{{ card.image_scale }}%;height:{{ card.image_scale }}%">
           </span>
           <span class="home-category-bubble-label">{{ card.display_name }}</span>
         </a>

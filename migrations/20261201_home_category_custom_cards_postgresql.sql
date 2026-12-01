@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS home_category_custom_card (
     display_name VARCHAR(100) NOT NULL,
     image_offset_x INTEGER NOT NULL DEFAULT 0,
     image_offset_y INTEGER NOT NULL DEFAULT 0,
+    image_scale INTEGER NOT NULL DEFAULT 78,
     sort_order INTEGER,
     filename VARCHAR(255) NOT NULL DEFAULT '',
     storage_backend VARCHAR(20) NOT NULL DEFAULT 'local',

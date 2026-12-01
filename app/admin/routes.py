@@ -22,7 +22,13 @@ from app.extensions import db
 from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, HomeCategoryCustomCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
 from app.services.mamba_collection import MAMBA_CATEGORY_NAMES, mamba_collection_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, CATEGORY_GROUPS_BY_KEY, category_group_key, category_thumbnails_schema_ready
-from app.services.home_category_cards import get_home_category_cards, home_category_card_schema_ready
+from app.services.home_category_cards import (
+    HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT,
+    HOME_CATEGORY_CARD_IMAGE_SCALE_MAX,
+    HOME_CATEGORY_CARD_IMAGE_SCALE_MIN,
+    get_home_category_cards,
+    home_category_card_schema_ready,
+)
 from app.services.formatting import parse_money
 from app.services.inventory import InventoryError, adjust_stock, adjust_variant_stock, low_stock_products
 from app.services.orders import FULFILMENT_STATUSES, PAYMENT_STATUSES, allowed_order_statuses, award_loyalty_for_order, refundable_cents, sales_summary, update_order_status
@@ -1830,6 +1836,9 @@ def home_category_cards():
         products=products,
         categories=categories,
         reorder_url=url_for("admin.reorder_home_category_cards"),
+        image_scale_min=HOME_CATEGORY_CARD_IMAGE_SCALE_MIN,
+        image_scale_max=HOME_CATEGORY_CARD_IMAGE_SCALE_MAX,
+        image_scale_default=HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT,
     )
 
 
@@ -1883,6 +1892,21 @@ def _persist_home_category_card_order(card_keys, cards_by_key=None):
             card["customization"] = customization
             db.session.add(customization)
         customization.sort_order = sort_order
+
+
+def _parse_home_category_card_image_scale():
+    try:
+        scale = int(
+            request.form.get(
+                "image_scale", str(HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT)
+            )
+        )
+    except (TypeError, ValueError):
+        return None
+    return max(
+        HOME_CATEGORY_CARD_IMAGE_SCALE_MIN,
+        min(HOME_CATEGORY_CARD_IMAGE_SCALE_MAX, scale),
+    )
 
 
 @admin_bp.post("/home-category-cards/<int:category_id>")
@@ -1947,6 +1971,10 @@ def save_home_category_card(category_id):
         return redirect(url_for("admin.home_category_cards"))
     image_offset_x = max(-40, min(40, image_offset_x))
     image_offset_y = max(-18, min(18, image_offset_y))
+    image_scale = _parse_home_category_card_image_scale()
+    if image_scale is None:
+        flash("The image size must be a whole-number percentage.", "error")
+        return redirect(url_for("admin.home_category_cards"))
     try:
         target_type, raw_target_id = target_value.split(":", 1)
         target_id = int(raw_target_id)
@@ -2015,6 +2043,7 @@ def save_home_category_card(category_id):
         customization.display_name = display_name
         customization.image_offset_x = image_offset_x
         customization.image_offset_y = image_offset_y
+        customization.image_scale = image_scale
         if uploaded_image:
             customization.filename = uploaded_image["filename"]
             customization.storage_backend = uploaded_image["storage_backend"]
@@ -2065,6 +2094,10 @@ def create_home_category_custom_card():
     if error:
         flash(error, "error")
         return redirect(url_for("admin.home_category_cards"))
+    image_scale = _parse_home_category_card_image_scale()
+    if image_scale is None:
+        flash("The image size must be a whole-number percentage.", "error")
+        return redirect(url_for("admin.home_category_cards"))
 
     image_file = request.files.get("image")
     if not image_file or not image_file.filename:
@@ -2097,6 +2130,7 @@ def create_home_category_custom_card():
         destination_category_id=destination["category_id"],
         destination_product_id=destination["product_id"],
         display_name=display_name,
+        image_scale=image_scale,
         filename=uploaded_image["filename"],
         storage_backend=uploaded_image["storage_backend"],
         cloudinary_public_id=uploaded_image["cloudinary_public_id"],
@@ -2165,6 +2199,10 @@ def save_home_category_custom_card(card_id):
         return redirect(url_for("admin.home_category_cards"))
     image_offset_x = max(-40, min(40, image_offset_x))
     image_offset_y = max(-18, min(18, image_offset_y))
+    image_scale = _parse_home_category_card_image_scale()
+    if image_scale is None:
+        flash("The image size must be a whole-number percentage.", "error")
+        return redirect(url_for("admin.home_category_cards"))
 
     image_file = request.files.get("image")
     uploaded_image = None
@@ -2199,6 +2237,7 @@ def save_home_category_custom_card(card_id):
         custom_card.display_name = display_name
         custom_card.image_offset_x = image_offset_x
         custom_card.image_offset_y = image_offset_y
+        custom_card.image_scale = image_scale
         if uploaded_image:
             custom_card.filename = uploaded_image["filename"]
             custom_card.storage_backend = uploaded_image["storage_backend"]

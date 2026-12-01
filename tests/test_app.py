@@ -139,6 +139,7 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
             "display_name": "Everyday Socks",
             "image_offset_x": "25",
             "image_offset_y": "-9",
+            "image_scale": "125",
             "image": (io.BytesIO(image.getvalue()), "ankle-socks.png"),
         },
         content_type="multipart/form-data",
@@ -155,6 +156,7 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         assert customization.display_name == "Everyday Socks"
         assert customization.image_offset_x == 25
         assert customization.image_offset_y == -9
+        assert customization.image_scale == 125
         assert saved_filename
         assert (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).is_file()
 
@@ -162,11 +164,13 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
     assert b'href="/product/plain-socks"' in home.data
     assert b'class="home-category-bubble-label">Everyday Socks</span>' in home.data
     assert b'left:75%;top:41%' in home.data
+    assert b'width:125%;height:125%' in home.data
     assert saved_filename.encode() in home.data
     admin_page = client.get("/admin/home-category-cards")
     assert b"data-card-drag-handle" in admin_page.data
     assert b"data-move-card" in admin_page.data
     assert b"data-positionable-image" in admin_page.data
+    assert b'value="125" data-image-scale' in admin_page.data
 
     clamped = client.post(
         f"/admin/home-category-cards/{category_id}",
@@ -175,6 +179,7 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
             "display_name": "Everyday Socks",
             "image_offset_x": "999",
             "image_offset_y": "-999",
+            "image_scale": "999",
         },
         follow_redirects=True,
     )
@@ -183,7 +188,10 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         customization = HomeCategoryCard.query.filter_by(category_id=category_id).one()
         assert customization.image_offset_x == 40
         assert customization.image_offset_y == -18
-    assert b"left:90%;top:32%" in client.get("/").data
+        assert customization.image_scale == 150
+    clamped_home = client.get("/").data
+    assert b"left:90%;top:32%" in clamped_home
+    assert b"width:150%;height:150%" in clamped_home
 
     removed = client.post(
         f"/admin/home-category-cards/{category_id}",
@@ -214,6 +222,7 @@ def test_admin_can_add_edit_and_delete_independent_home_category_card(client, ap
         data={
             "display_name": "Staff favourites",
             "destination": f"category:{category_id}",
+            "image_scale": "96",
             "image": (io.BytesIO(image.getvalue()), "staff-favourites.png"),
         },
         content_type="multipart/form-data",
@@ -221,11 +230,14 @@ def test_admin_can_add_edit_and_delete_independent_home_category_card(client, ap
     )
     assert added.status_code == 200
     assert b'Custom homepage card &#34;Staff favourites&#34; added.' in added.data
+    assert b'value="96" data-image-scale' in added.data
+    assert b"data-new-card-image-scale" in added.data
 
     with app.app_context():
         custom_card = HomeCategoryCustomCard.query.one()
         custom_card_id = custom_card.id
         saved_filename = custom_card.filename
+        assert custom_card.image_scale == 96
         assert custom_card.destination_type == "category"
         assert custom_card.destination_category_id == category_id
         assert (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).is_file()
@@ -241,6 +253,7 @@ def test_admin_can_add_edit_and_delete_independent_home_category_card(client, ap
             "destination": f"product:{product_id}",
             "image_offset_x": "13",
             "image_offset_y": "8",
+            "image_scale": "25",
         },
         follow_redirects=True,
     )
@@ -253,10 +266,12 @@ def test_admin_can_add_edit_and_delete_independent_home_category_card(client, ap
         assert custom_card.destination_product_id == product_id
         assert custom_card.image_offset_x == 13
         assert custom_card.image_offset_y == 8
+        assert custom_card.image_scale == 40
     home = client.get("/")
     assert b'href="/product/plain-socks"' in home.data
     assert b'class="home-category-bubble-label">Socks selection</span>' in home.data
     assert b'left:63%;top:58%' in home.data
+    assert b'width:40%;height:40%' in home.data
 
     deleted = client.post(
         f"/admin/home-category-cards/custom/{custom_card_id}/delete",
@@ -364,6 +379,36 @@ def test_home_category_card_migration_adds_columns_to_existing_table(app):
                 """,
                 (category_id, category_id),
             )
+            connection.exec_driver_sql(
+                """
+                CREATE TABLE home_category_custom_card (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    destination_type VARCHAR(16) NOT NULL DEFAULT 'category',
+                    destination_category_id INTEGER
+                        REFERENCES category(id) ON DELETE SET NULL,
+                    destination_product_id INTEGER
+                        REFERENCES product(id) ON DELETE SET NULL,
+                    display_name VARCHAR(100) NOT NULL,
+                    image_offset_x INTEGER NOT NULL DEFAULT 0,
+                    image_offset_y INTEGER NOT NULL DEFAULT 0,
+                    sort_order INTEGER,
+                    filename VARCHAR(255) NOT NULL DEFAULT '',
+                    storage_backend VARCHAR(20) NOT NULL DEFAULT 'local',
+                    cloudinary_public_id VARCHAR(255),
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL
+                )
+                """
+            )
+            connection.exec_driver_sql(
+                """
+                INSERT INTO home_category_custom_card (
+                    id, destination_type, destination_category_id, display_name,
+                    created_at, updated_at
+                ) VALUES (1, 'category', ?, 'Existing custom card', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                (category_id,),
+            )
 
     result = app.test_cli_runner().invoke(args=["migrate-home-category-cards"])
     assert result.exit_code == 0, result.output
@@ -375,13 +420,20 @@ def test_home_category_card_migration_adds_columns_to_existing_table(app):
             column["name"]
             for column in inspect(db.engine).get_columns("home_category_card")
         }
-        assert {"display_name", "image_offset_x", "image_offset_y", "sort_order"} <= columns
+        assert {
+            "display_name",
+            "image_offset_x",
+            "image_offset_y",
+            "image_scale",
+            "sort_order",
+        } <= columns
         customization = HomeCategoryCard.query.one()
         assert customization.category_id == category_id
         assert customization.destination_category_id == category_id
         assert customization.display_name == ""
         assert customization.image_offset_x == 0
         assert customization.image_offset_y == 0
+        assert customization.image_scale == 78
         assert customization.sort_order is None
         custom_columns = {
             column["name"]
@@ -394,11 +446,15 @@ def test_home_category_card_migration_adds_columns_to_existing_table(app):
             "destination_product_id",
             "image_offset_x",
             "image_offset_y",
+            "image_scale",
             "sort_order",
             "filename",
             "storage_backend",
             "cloudinary_public_id",
         } <= custom_columns
+        custom_card = HomeCategoryCustomCard.query.one()
+        assert custom_card.display_name == "Existing custom card"
+        assert custom_card.image_scale == 78
 
 
 def test_existing_category_thumbnail_upload_uses_shared_image_storage(client, app):
