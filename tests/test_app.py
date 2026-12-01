@@ -13,7 +13,7 @@ import app as app_module
 from werkzeug.security import check_password_hash, generate_password_hash
 from app import create_app
 from app.extensions import db
-from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, UpcomingProduct, UpcomingProductVote
+from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, HomeCategoryCustomCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, UpcomingProduct, UpcomingProductVote
 from config import TestConfig
 
 @pytest.fixture()
@@ -125,6 +125,11 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         category_id = Category.query.filter_by(slug="ankle-socks").one().id
         product_id = Product.query.filter_by(slug="plain-socks").one().id
 
+    editor = client.get("/admin/home-category-cards")
+    assert editor.status_code == 200
+    assert b"Add a custom card" in editor.data
+    assert b'action="/admin/home-category-cards/custom"' in editor.data
+
     image = io.BytesIO()
     Image.new("RGBA", (2, 2), (255, 255, 255, 0)).save(image, format="PNG")
     response = client.post(
@@ -194,6 +199,76 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         assert not (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).exists()
 
 
+def test_admin_can_add_edit_and_delete_independent_home_category_card(client, app):
+    from PIL import Image
+
+    _sign_in_admin(client, app)
+    with app.app_context():
+        category_id = Category.query.filter_by(slug="ankle-socks").one().id
+        product_id = Product.query.filter_by(slug="plain-socks").one().id
+
+    image = io.BytesIO()
+    Image.new("RGBA", (2, 2), (255, 255, 255, 0)).save(image, format="PNG")
+    added = client.post(
+        "/admin/home-category-cards/custom",
+        data={
+            "display_name": "Staff favourites",
+            "destination": f"category:{category_id}",
+            "image": (io.BytesIO(image.getvalue()), "staff-favourites.png"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert added.status_code == 200
+    assert b'Custom homepage card &#34;Staff favourites&#34; added.' in added.data
+
+    with app.app_context():
+        custom_card = HomeCategoryCustomCard.query.one()
+        custom_card_id = custom_card.id
+        saved_filename = custom_card.filename
+        assert custom_card.destination_type == "category"
+        assert custom_card.destination_category_id == category_id
+        assert (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).is_file()
+
+    home = client.get("/")
+    assert b'class="home-category-bubble-label">Staff favourites</span>' in home.data
+    assert b'href="/shop?category=ankle-socks"' in home.data
+
+    edited = client.post(
+        f"/admin/home-category-cards/custom/{custom_card_id}",
+        data={
+            "display_name": "Socks selection",
+            "destination": f"product:{product_id}",
+            "image_offset_x": "13",
+            "image_offset_y": "8",
+        },
+        follow_redirects=True,
+    )
+    assert edited.status_code == 200
+    with app.app_context():
+        custom_card = db.session.get(HomeCategoryCustomCard, custom_card_id)
+        assert custom_card.display_name == "Socks selection"
+        assert custom_card.destination_type == "product"
+        assert custom_card.destination_category_id == category_id
+        assert custom_card.destination_product_id == product_id
+        assert custom_card.image_offset_x == 13
+        assert custom_card.image_offset_y == 8
+    home = client.get("/")
+    assert b'href="/product/plain-socks"' in home.data
+    assert b'class="home-category-bubble-label">Socks selection</span>' in home.data
+    assert b'left:63%;top:58%' in home.data
+
+    deleted = client.post(
+        f"/admin/home-category-cards/custom/{custom_card_id}/delete",
+        follow_redirects=True,
+    )
+    assert deleted.status_code == 200
+    assert b'Custom homepage card &#34;Socks selection&#34; deleted.' in deleted.data
+    with app.app_context():
+        assert HomeCategoryCustomCard.query.count() == 0
+        assert not (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).exists()
+
+
 def test_home_category_card_reorder_persists_order_and_validates_active_categories(client, app):
     _sign_in_admin(client, app)
     with app.app_context():
@@ -210,30 +285,45 @@ def test_home_category_card_reorder_persists_order_and_validates_active_categori
             active=True,
         ))
         db.session.commit()
-        ordered_ids = [hair_category.id, socks_category.id]
+        custom_card = HomeCategoryCustomCard(
+            destination_type="category",
+            destination_category_id=hair_category.id,
+            display_name="Featured picks",
+        )
+        db.session.add(custom_card)
+        db.session.commit()
+        ordered_keys = [
+            f"custom:{custom_card.id}",
+            f"category:{hair_category.id}",
+            f"category:{socks_category.id}",
+        ]
 
     response = client.post(
         "/admin/home-category-cards/reorder",
-        json={"category_ids": ordered_ids},
+        json={"card_keys": ordered_keys},
     )
     assert response.status_code == 200
     assert response.json == {"ok": True}
 
     with app.app_context():
-        saved_order = [
-            card.category_id
-            for card in HomeCategoryCard.query.order_by(HomeCategoryCard.sort_order).all()
-        ]
-        assert saved_order == ordered_ids
+        assert HomeCategoryCustomCard.query.one().sort_order == 0
+        saved_order = {
+            f"category:{card.category_id}": card.sort_order
+            for card in HomeCategoryCard.query.all()
+        }
+        assert saved_order == {
+            f"category:{hair_category.id}": 1,
+            f"category:{socks_category.id}": 2,
+        }
 
     home = client.get("/")
-    assert home.data.index(b'class="home-category-bubble-label">Hair bonnets') < home.data.index(
-        b'class="home-category-bubble-label">Ankle socks'
-    )
+    assert home.data.index(b'class="home-category-bubble-label">Featured picks') < home.data.index(
+        b'class="home-category-bubble-label">Hair bonnets'
+    ) < home.data.index(b'class="home-category-bubble-label">Ankle socks')
 
     invalid = client.post(
         "/admin/home-category-cards/reorder",
-        json={"category_ids": ordered_ids[:-1]},
+        json={"card_keys": ordered_keys[:-1]},
     )
     assert invalid.status_code == 409
 
@@ -242,6 +332,7 @@ def test_home_category_card_migration_adds_columns_to_existing_table(app):
     with app.app_context():
         category_id = Category.query.filter_by(slug="ankle-socks").one().id
         HomeCategoryCard.__table__.drop(bind=db.engine, checkfirst=True)
+        HomeCategoryCustomCard.__table__.drop(bind=db.engine, checkfirst=True)
         with db.engine.begin() as connection:
             connection.exec_driver_sql(
                 """
@@ -279,6 +370,7 @@ def test_home_category_card_migration_adds_columns_to_existing_table(app):
     assert "Homepage category-card schema is ready" in result.output
     with app.app_context():
         assert inspect(db.engine).has_table("home_category_card")
+        assert inspect(db.engine).has_table("home_category_custom_card")
         columns = {
             column["name"]
             for column in inspect(db.engine).get_columns("home_category_card")
@@ -291,6 +383,22 @@ def test_home_category_card_migration_adds_columns_to_existing_table(app):
         assert customization.image_offset_x == 0
         assert customization.image_offset_y == 0
         assert customization.sort_order is None
+        custom_columns = {
+            column["name"]
+            for column in inspect(db.engine).get_columns("home_category_custom_card")
+        }
+        assert {
+            "display_name",
+            "destination_type",
+            "destination_category_id",
+            "destination_product_id",
+            "image_offset_x",
+            "image_offset_y",
+            "sort_order",
+            "filename",
+            "storage_backend",
+            "cloudinary_public_id",
+        } <= custom_columns
 
 
 def test_existing_category_thumbnail_upload_uses_shared_image_storage(client, app):

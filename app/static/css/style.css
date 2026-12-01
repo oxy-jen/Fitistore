@@ -872,13 +872,23 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-category-bubble-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1rem .7rem;list-style:none;margin:0;padding:0}
 .home-category-bubble{min-width:0}
 .home-category-bubble-link{display:flex;height:100%;flex-direction:column;align-items:center;gap:.5rem;color:var(--text);text-align:center;text-decoration:none}
-.home-category-bubble-image{position:relative;display:block;width:min(100%,128px);aspect-ratio:1;overflow:visible;border-radius:50%;background:transparent;transition:transform .18s ease}
+.home-category-bubble-image{position:relative;display:block;width:min(100%,140px);aspect-ratio:1;overflow:visible;border-radius:50%;background:transparent;transition:transform .18s ease}
 .home-category-bubble-circle{position:absolute;inset:0;border:1.5px solid #d5d9de;border-radius:50%;background:#fff;transition:border-color .18s ease}
 .home-category-bubble-image img{position:absolute;width:78%;height:78%;max-width:none;object-fit:contain;transform:translate(-50%,-50%);pointer-events:none}
 .home-category-bubble-label{display:block;max-width:17ch;min-height:2.4em;font-size:.88rem;font-weight:650;line-height:1.2}
 .home-category-bubble-link:hover .home-category-bubble-image{transform:translateY(-2px)}
 .home-category-bubble-link:hover .home-category-bubble-circle{border-color:#aab2bc}
 .home-category-card-admin-grid{display:grid;gap:.75rem}
+.home-category-card-create-panel{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);gap:1rem;align-items:center;padding:1rem;border:1px solid var(--border-subtle);border-radius:12px;background:#fff;box-shadow:var(--shadow-card)}
+.home-category-card-create-panel h2{margin:.1rem 0 .35rem;font-size:1.15rem}
+.home-category-card-create-panel p{margin:.25rem 0;color:var(--muted);font-size:.9rem}
+.home-category-card-create-panel form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-items:end}
+.home-category-card-create-panel label{display:grid;gap:.3rem;font-size:.88rem;font-weight:700}
+.home-category-card-create-panel select,.home-category-card-create-panel input[type=text],.home-category-card-create-panel input[type=file]{width:100%;min-width:0;max-width:100%;font-size:.88rem}
+.home-category-card-create-preview{display:grid;width:76px;aspect-ratio:1;place-items:center;overflow:hidden;border:1px dashed #cbd1d9;border-radius:50%;background:#fafbfc}
+.home-category-card-create-preview img{width:78%;height:78%;object-fit:contain}
+.home-category-card-create-panel .btn{justify-self:start}
+.home-category-card-create-blocked{padding:.75rem;border-radius:8px;background:#fff6e8}
 .home-category-card-order-status{margin:0;color:var(--muted);font-size:.9rem}
 .home-category-card-sort-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:1rem}
 .home-category-card-admin{min-width:0;padding:1rem;background:#fff;border:1px solid var(--border-subtle);border-radius:12px;box-shadow:var(--shadow-card)}
@@ -898,15 +908,17 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-category-card-admin-preview.is-positioning-image img{transition:none}
 .home-category-card-center-image{margin-top:.15rem;cursor:pointer}
 .home-category-card-admin-copy h2{margin:.75rem 0 .15rem;font-size:1.1rem}
+.home-category-card-admin-copy .home-category-card-type{margin:0;color:var(--muted);font-size:.75rem;font-weight:750;text-transform:uppercase;letter-spacing:.04em}
 .home-category-card-admin-copy p{margin:.1rem 0 .8rem;color:var(--muted);font-size:.86rem}
 .home-category-card-admin form{display:grid;gap:.7rem;margin-top:.65rem}
 .home-category-card-admin label{display:grid;gap:.3rem;font-size:.88rem;font-weight:700}
 .home-category-card-admin select,.home-category-card-admin input[type=file],.home-category-card-admin input[type=text]{width:100%;min-width:0;max-width:100%;font-size:.88rem}
 .home-category-card-admin-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 @media(max-width:900px){.department-grid{grid-auto-columns:calc((100% - 1.7rem)/3)}.home-category-bubble-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(max-width:600px){.category-showcase .section-title{align-items:flex-start;flex-wrap:wrap}.category-showcase .section-title>div{flex:1 1 100%}.department-scroll{padding-bottom:.7rem}.department-grid{grid-auto-columns:calc((100% - .6rem)/2);gap:.6rem}.department-image-link img{aspect-ratio:1.25}.department-card-copy{align-items:flex-start;padding:.55rem .55rem .65rem}.department-card-copy h3{font-size:.8rem}.department-shop-link{font-size:.68rem}.home-category-bubble-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem .35rem}.home-category-bubble-image{width:min(100%,108px)}.home-category-bubble-label{font-size:.8rem}}
+@media(max-width:600px){.category-showcase .section-title{align-items:flex-start;flex-wrap:wrap}.category-showcase .section-title>div{flex:1 1 100%}.department-scroll{padding-bottom:.7rem}.department-grid{grid-auto-columns:calc((100% - .6rem)/2);gap:.6rem}.department-image-link img{aspect-ratio:1.25}.department-card-copy{align-items:flex-start;padding:.55rem .55rem .65rem}.department-card-copy h3{font-size:.8rem}.department-shop-link{font-size:.68rem}.home-category-bubble-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem .35rem}.home-category-bubble-image{width:min(100%,118px)}.home-category-bubble-label{font-size:.8rem}}
 @media(max-width:350px){.home-category-bubble-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.home-category-card-admin{padding:.75rem}.home-category-card-admin-preview{flex-basis:min(112px,36vw);width:min(112px,36vw)}.home-category-card-admin-preview-row{gap:.55rem}.home-category-card-admin-copy h2{font-size:1rem}.home-category-card-drag-handle,.home-category-card-move-buttons button{min-height:34px;padding:.35rem .5rem}}
+@media(max-width:700px){.home-category-card-create-panel{grid-template-columns:1fr}.home-category-card-create-panel form{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.department-card,.department-image-link img,.department-shop-link span,.category-showcase .section-title>a span,.home-category-bubble-image{transition:none}}
 
 /* Compact Mamba feature: campaign image and copy beside a swipeable product rail. */

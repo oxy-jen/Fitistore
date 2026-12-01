@@ -19,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 from app.extensions import db
-from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
+from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, HomeCategoryCustomCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
 from app.services.mamba_collection import MAMBA_CATEGORY_NAMES, mamba_collection_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, CATEGORY_GROUPS_BY_KEY, category_group_key, category_thumbnails_schema_ready
 from app.services.home_category_cards import get_home_category_cards, home_category_card_schema_ready
@@ -1809,6 +1809,13 @@ def mamba_collection():
 @login_required
 def home_category_cards():
     cards = get_home_category_cards()
+    categories = (
+        Category.query.join(Product)
+        .filter(Product.active.is_(True))
+        .distinct()
+        .order_by(Category.name.asc())
+        .all()
+    )
     products = (
         Product.query.join(Category)
         .filter(Product.active.is_(True))
@@ -1821,9 +1828,61 @@ def home_category_cards():
         schema_ready=home_category_card_schema_ready(),
         cards=cards,
         products=products,
-        categories=[card["category"] for card in cards],
+        categories=categories,
         reorder_url=url_for("admin.reorder_home_category_cards"),
     )
+
+
+def _resolve_home_category_card_destination(target_value):
+    try:
+        target_type, raw_target_id = (target_value or "").strip().split(":", 1)
+        target_id = int(raw_target_id)
+    except (ValueError, TypeError):
+        return None, "Choose a valid product or category destination."
+
+    if target_type == "category":
+        category = (
+            Category.query.filter_by(id=target_id)
+            .filter(Category.products.any(Product.active.is_(True)))
+            .first()
+        )
+        if category:
+            return {
+                "type": "category",
+                "category_id": category.id,
+                "product_id": None,
+            }, None
+        return None, "Choose an active product category for this card."
+    if target_type == "product":
+        product = Product.query.filter_by(id=target_id, active=True).first()
+        if product:
+            return {
+                "type": "product",
+                "category_id": product.category_id,
+                "product_id": product.id,
+            }, None
+        return None, "Choose an active product for this card."
+    return None, "Choose a valid product or category destination."
+
+
+def _persist_home_category_card_order(card_keys, cards_by_key=None):
+    if cards_by_key is None:
+        cards_by_key = {
+            card["card_key"]: card for card in get_home_category_cards()
+        }
+    for sort_order, card_key in enumerate(card_keys):
+        card = cards_by_key[card_key]
+        customization = card["customization"]
+        if card["card_type"] == "category" and customization is None:
+            category = card["category"]
+            customization = HomeCategoryCard(
+                category_id=category.id,
+                destination_type="category",
+                destination_category_id=category.id,
+            )
+            card["customization"] = customization
+            db.session.add(customization)
+        customization.sort_order = sort_order
 
 
 @admin_bp.post("/home-category-cards/<int:category_id>")
@@ -1914,6 +1973,7 @@ def save_home_category_card(category_id):
         if not destination_product:
             flash("Choose an active product for this card.", "error")
             return redirect(url_for("admin.home_category_cards"))
+        destination_category_id = destination_product.category_id
         destination_product_id = destination_product.id
     else:
         flash("Choose a valid product or category destination.", "error")
@@ -1984,6 +2044,223 @@ def save_home_category_card(category_id):
     return redirect(url_for("admin.home_category_cards"))
 
 
+@admin_bp.post("/home-category-cards/custom")
+@login_required
+def create_home_category_custom_card():
+    if not home_category_card_schema_ready():
+        flash(
+            "Homepage category-card storage is unavailable. Run "
+            "`flask --app manage:app migrate-home-category-cards`, then try again.",
+            "error",
+        )
+        return redirect(url_for("admin.home_category_cards"))
+
+    display_name = (request.form.get("display_name") or "").strip()
+    if not display_name or len(display_name) > 100:
+        flash("Enter a card name of 1 to 100 characters.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+    destination, error = _resolve_home_category_card_destination(
+        request.form.get("destination")
+    )
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    image_file = request.files.get("image")
+    if not image_file or not image_file.filename:
+        flash("Choose an image for the new homepage card.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+    data = image_file.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
+    extension, error = validate_image_bytes(image_file.filename, data)
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    upload_key = f"custom-{uuid4().hex}"
+    try:
+        uploaded_image = store_admin_image_upload(
+            data,
+            image_file.filename,
+            f"home-category-cards/{upload_key}",
+            f"{upload_key}.{extension}",
+        )
+    except Exception as exc:
+        current_app.logger.warning(
+            "Custom homepage category image upload failed (%s).",
+            type(exc).__name__,
+        )
+        flash("The category image could not be uploaded. Check the file and try again.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    custom_card = HomeCategoryCustomCard(
+        destination_type=destination["type"],
+        destination_category_id=destination["category_id"],
+        destination_product_id=destination["product_id"],
+        display_name=display_name,
+        filename=uploaded_image["filename"],
+        storage_backend=uploaded_image["storage_backend"],
+        cloudinary_public_id=uploaded_image["cloudinary_public_id"],
+    )
+    try:
+        ordered_cards = get_home_category_cards()
+        cards_by_key = {card["card_key"]: card for card in ordered_cards}
+        ordered_keys = [card["card_key"] for card in ordered_cards]
+        db.session.add(custom_card)
+        db.session.flush()
+        new_card_key = f"custom:{custom_card.id}"
+        cards_by_key[new_card_key] = {
+            "card_key": new_card_key,
+            "card_type": "custom",
+            "category": None,
+            "customization": custom_card,
+        }
+        ordered_keys.append(new_card_key)
+        _persist_home_category_card_order(ordered_keys, cards_by_key)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        cleanup_admin_image_upload(
+            uploaded_image["cloudinary_public_id"],
+            uploaded_image["local_path"],
+            f"failed custom homepage category image {upload_key}",
+        )
+        current_app.logger.warning(
+            "Custom homepage category card save failed (%s).",
+            type(exc).__name__,
+        )
+        flash("The custom homepage card could not be saved.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    flash(f'Custom homepage card "{display_name}" added.', "success")
+    return redirect(url_for("admin.home_category_cards"))
+
+
+@admin_bp.post("/home-category-cards/custom/<int:card_id>")
+@login_required
+def save_home_category_custom_card(card_id):
+    if not home_category_card_schema_ready():
+        flash(
+            "Homepage category-card storage is unavailable. Run "
+            "`flask --app manage:app migrate-home-category-cards`, then try again.",
+            "error",
+        )
+        return redirect(url_for("admin.home_category_cards"))
+
+    custom_card = HomeCategoryCustomCard.query.filter_by(id=card_id).first_or_404()
+    display_name = (request.form.get("display_name") or "").strip()
+    if not display_name or len(display_name) > 100:
+        flash("Enter a card name of 1 to 100 characters.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+    destination, error = _resolve_home_category_card_destination(
+        request.form.get("destination")
+    )
+    if error:
+        flash(error, "error")
+        return redirect(url_for("admin.home_category_cards"))
+    try:
+        image_offset_x = int(request.form.get("image_offset_x", "0"))
+        image_offset_y = int(request.form.get("image_offset_y", "0"))
+    except (TypeError, ValueError):
+        flash("The image position must use valid numeric offsets.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+    image_offset_x = max(-40, min(40, image_offset_x))
+    image_offset_y = max(-18, min(18, image_offset_y))
+
+    image_file = request.files.get("image")
+    uploaded_image = None
+    if image_file and image_file.filename:
+        data = image_file.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
+        extension, error = validate_image_bytes(image_file.filename, data)
+        if error:
+            flash(error, "error")
+            return redirect(url_for("admin.home_category_cards"))
+        upload_key = f"custom-{uuid4().hex}"
+        try:
+            uploaded_image = store_admin_image_upload(
+                data,
+                image_file.filename,
+                f"home-category-cards/{upload_key}",
+                f"{upload_key}.{extension}",
+            )
+        except Exception as exc:
+            current_app.logger.warning(
+                "Custom homepage category image upload failed (%s).",
+                type(exc).__name__,
+            )
+            flash("The category image could not be uploaded. Check the file and try again.", "error")
+            return redirect(url_for("admin.home_category_cards"))
+
+    old_cloudinary_id = custom_card.cloudinary_public_id
+    old_local_path = legacy_local_image_path(custom_card)
+    try:
+        custom_card.destination_type = destination["type"]
+        custom_card.destination_category_id = destination["category_id"]
+        custom_card.destination_product_id = destination["product_id"]
+        custom_card.display_name = display_name
+        custom_card.image_offset_x = image_offset_x
+        custom_card.image_offset_y = image_offset_y
+        if uploaded_image:
+            custom_card.filename = uploaded_image["filename"]
+            custom_card.storage_backend = uploaded_image["storage_backend"]
+            custom_card.cloudinary_public_id = uploaded_image["cloudinary_public_id"]
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        if uploaded_image:
+            cleanup_admin_image_upload(
+                uploaded_image["cloudinary_public_id"],
+                uploaded_image["local_path"],
+                f"failed custom homepage category image {card_id}",
+            )
+        current_app.logger.warning(
+            "Custom homepage category card save failed for %s (%s).",
+            card_id,
+            type(exc).__name__,
+        )
+        flash("The custom homepage card could not be saved.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    if uploaded_image:
+        cleanup_admin_image_upload(
+            old_cloudinary_id, old_local_path, f"replaced custom homepage category image {card_id}"
+        )
+    flash(f'Custom homepage card "{display_name}" saved.', "success")
+    return redirect(url_for("admin.home_category_cards"))
+
+
+@admin_bp.post("/home-category-cards/custom/<int:card_id>/delete")
+@login_required
+def delete_home_category_custom_card(card_id):
+    if not home_category_card_schema_ready():
+        flash(
+            "Homepage category-card storage is unavailable. Run "
+            "`flask --app manage:app migrate-home-category-cards`, then try again.",
+            "error",
+        )
+        return redirect(url_for("admin.home_category_cards"))
+    custom_card = HomeCategoryCustomCard.query.filter_by(id=card_id).first_or_404()
+    old_cloudinary_id = custom_card.cloudinary_public_id
+    old_local_path = legacy_local_image_path(custom_card)
+    display_name = custom_card.display_name
+    try:
+        db.session.delete(custom_card)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.warning(
+            "Custom homepage category card delete failed for %s (%s).",
+            card_id,
+            type(exc).__name__,
+        )
+        flash("The custom homepage card could not be deleted.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+    cleanup_admin_image_upload(
+        old_cloudinary_id, old_local_path, f"deleted custom homepage category image {card_id}"
+    )
+    flash(f'Custom homepage card "{display_name}" deleted.', "success")
+    return redirect(url_for("admin.home_category_cards"))
+
+
 @admin_bp.post("/home-category-cards/reorder")
 @login_required
 def reorder_home_category_cards():
@@ -1991,14 +2268,13 @@ def reorder_home_category_cards():
         return jsonify(ok=False, error="Homepage category-card storage is unavailable."), 503
 
     payload = request.get_json(silent=True)
-    category_ids = payload.get("category_ids") if isinstance(payload, dict) else None
-    if not isinstance(category_ids, list) or any(
-        not isinstance(category_id, int) or isinstance(category_id, bool)
-        for category_id in category_ids
+    card_keys = payload.get("card_keys") if isinstance(payload, dict) else None
+    if not isinstance(card_keys, list) or any(
+        not isinstance(card_key, str) for card_key in card_keys
     ):
-        return jsonify(ok=False, error="Provide the ordered list of category IDs."), 400
-    if len(category_ids) != len(set(category_ids)):
-        return jsonify(ok=False, error="A category can only appear once."), 400
+        return jsonify(ok=False, error="Provide the ordered list of homepage cards."), 400
+    if len(card_keys) != len(set(card_keys)):
+        return jsonify(ok=False, error="A card can only appear once."), 400
 
     active_category_ids = {
         category.id
@@ -2006,31 +2282,25 @@ def reorder_home_category_cards():
             Category.products.any(Product.active.is_(True))
         ).all()
     }
-    if set(category_ids) != active_category_ids:
+    custom_card_ids = {
+        card_id
+        for (card_id,) in db.session.query(HomeCategoryCustomCard.id).all()
+    }
+    expected_card_keys = {
+        *(f"category:{category_id}" for category_id in active_category_ids),
+        *(f"custom:{card_id}" for card_id in custom_card_ids),
+    }
+    if set(card_keys) != expected_card_keys:
         return jsonify(
             ok=False,
-            error="The category list changed. Reload the page and try again.",
+            error="The card list changed. Reload the page and try again.",
         ), 409
 
-    cards_by_category = {
-        card.category_id: card
-        for card in HomeCategoryCard.query.filter(
-            HomeCategoryCard.category_id.in_(category_ids)
-        ).all()
-    } if category_ids else {}
     try:
-        for sort_order, category_id in enumerate(category_ids):
-            card = cards_by_category.get(category_id)
-            if card is None:
-                card = HomeCategoryCard(
-                    category_id=category_id,
-                    destination_type="category",
-                    destination_category_id=category_id,
-                    sort_order=sort_order,
-                )
-                db.session.add(card)
-            else:
-                card.sort_order = sort_order
+        cards_by_key = {
+            card["card_key"]: card for card in get_home_category_cards()
+        }
+        _persist_home_category_card_order(card_keys, cards_by_key)
         db.session.commit()
     except Exception as exc:
         db.session.rollback()

@@ -95,6 +95,33 @@ class HomeCategoryCard(TimestampMixin, db.Model):
     )
 
 
+class HomeCategoryCustomCard(TimestampMixin, db.Model):
+    __tablename__ = "home_category_custom_card"
+    id = db.Column(db.Integer, primary_key=True)
+    destination_type = db.Column(
+        db.String(16), nullable=False, default="category", server_default="category"
+    )
+    destination_category_id = db.Column(
+        db.Integer, db.ForeignKey("category.id", ondelete="SET NULL")
+    )
+    destination_product_id = db.Column(
+        db.Integer, db.ForeignKey("product.id", ondelete="SET NULL")
+    )
+    display_name = db.Column(db.String(100), nullable=False)
+    image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    sort_order = db.Column(db.Integer)
+    filename = db.Column(db.String(255), nullable=False, default="")
+    storage_backend = db.Column(db.String(20), nullable=False, default="local")
+    cloudinary_public_id = db.Column(db.String(255))
+    __table_args__ = (
+        CheckConstraint(
+            "destination_type IN ('category', 'product')",
+            name="ck_home_category_custom_card_destination_type",
+        ),
+    )
+
+
 class CartAddCount(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="CASCADE"), primary_key=True)
     add_count = db.Column(db.Integer, nullable=False, default=0)

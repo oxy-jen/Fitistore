@@ -5,7 +5,13 @@ from sqlalchemy.orm import selectinload
 from flask import current_app, url_for
 
 from app.extensions import db
-from app.models import Category, HomeCategoryCard, Product, ProductImage
+from app.models import (
+    Category,
+    HomeCategoryCard,
+    HomeCategoryCustomCard,
+    Product,
+    ProductImage,
+)
 from app.services.product_images import (
     product_display_image,
     product_image_alt,
@@ -45,6 +51,7 @@ def _create_home_category_card_table(connection):
         )
 
     HomeCategoryCard.__table__.create(bind=connection, checkfirst=True)
+    HomeCategoryCustomCard.__table__.create(bind=connection, checkfirst=True)
     available_columns = {
         column["name"]
         for column in inspect(connection).get_columns(HomeCategoryCard.__tablename__)
@@ -66,6 +73,20 @@ def _create_home_category_card_table(connection):
         raise HomeCategoryCardSchemaError(
             "Incomplete homepage category-card table; missing columns: "
             + ", ".join(sorted(missing_columns))
+        )
+    custom_columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(
+            HomeCategoryCustomCard.__tablename__
+        )
+    }
+    missing_custom_columns = {
+        column.name for column in HomeCategoryCustomCard.__table__.columns
+    } - custom_columns
+    if missing_custom_columns:
+        raise HomeCategoryCardSchemaError(
+            "Incomplete custom homepage card table; missing columns: "
+            + ", ".join(sorted(missing_custom_columns))
         )
 
 
@@ -103,14 +124,27 @@ def home_category_card_schema_ready():
         return bool(startup_state)
     try:
         inspector = inspect(db.engine)
-        if not inspector.has_table(HomeCategoryCard.__tablename__):
+        if not inspector.has_table(HomeCategoryCard.__tablename__) or not inspector.has_table(
+            HomeCategoryCustomCard.__tablename__
+        ):
             return False
-        columns = {
+        category_card_columns = {
             column["name"]
             for column in inspector.get_columns(HomeCategoryCard.__tablename__)
         }
-        return not (
-            {column.name for column in HomeCategoryCard.__table__.columns} - columns
+        custom_card_columns = {
+            column["name"]
+            for column in inspector.get_columns(HomeCategoryCustomCard.__tablename__)
+        }
+        return (
+            not (
+                {column.name for column in HomeCategoryCard.__table__.columns}
+                - category_card_columns
+            )
+            and not (
+                {column.name for column in HomeCategoryCustomCard.__table__.columns}
+                - custom_card_columns
+            )
         )
     except SQLAlchemyError as exc:
         db.session.rollback()
@@ -122,7 +156,7 @@ def home_category_card_schema_ready():
 
 
 def get_home_category_cards(categories=None):
-    """Build category tiles using saved overrides and current product images."""
+    """Build category-linked and independent homepage cards."""
     if categories is None:
         categories = (
             Category.query.join(Product)
@@ -131,54 +165,64 @@ def get_home_category_cards(categories=None):
             .order_by(Category.name.asc())
             .all()
         )
-    if not categories:
-        return []
-
     category_ids = [category.id for category in categories]
     cards_by_category = {}
+    custom_cards = []
     if home_category_card_schema_ready():
-        cards_by_category = {
-            card.category_id: card
-            for card in HomeCategoryCard.query.filter(
-                HomeCategoryCard.category_id.in_(category_ids)
-            ).all()
-        }
+        if category_ids:
+            cards_by_category = {
+                card.category_id: card
+                for card in HomeCategoryCard.query.filter(
+                    HomeCategoryCard.category_id.in_(category_ids)
+                ).all()
+            }
+        custom_cards = HomeCategoryCustomCard.query.order_by(
+            HomeCategoryCustomCard.id.asc()
+        ).all()
 
-    latest_products_with_images = (
-        db.session.query(
-            Product.category_id.label("category_id"),
-            func.max(Product.id).label("product_id"),
+    fallback_products = []
+    if category_ids:
+        latest_products_with_images = (
+            db.session.query(
+                Product.category_id.label("category_id"),
+                func.max(Product.id).label("product_id"),
+            )
+            .join(ProductImage, ProductImage.product_id == Product.id)
+            .filter(
+                Product.active.is_(True),
+                Product.category_id.in_(category_ids),
+            )
+            .group_by(Product.category_id)
+            .subquery()
         )
-        .join(ProductImage, ProductImage.product_id == Product.id)
-        .filter(
-            Product.active.is_(True),
-            Product.category_id.in_(category_ids),
+        fallback_products = (
+            Product.query.options(selectinload(Product.images))
+            .join(
+                latest_products_with_images,
+                Product.id == latest_products_with_images.c.product_id,
+            )
+            .all()
         )
-        .group_by(Product.category_id)
-        .subquery()
-    )
-    fallback_products = (
-        Product.query.options(selectinload(Product.images))
-        .join(latest_products_with_images, Product.id == latest_products_with_images.c.product_id)
-        .all()
-    )
     fallback_by_category = {
         product.category_id: product for product in fallback_products
     }
 
     categories_by_id = {category.id: category for category in categories}
+    all_customizations = [
+        *cards_by_category.values(),
+        *custom_cards,
+    ]
     target_product_ids = {
         card.destination_product_id
-        for card in cards_by_category.values()
+        for card in all_customizations
         if card.destination_type == "product" and card.destination_product_id
     }
     target_products = {}
     if target_product_ids:
         target_products = {
             product.id: product
-            for product in Product.query.filter(
-                Product.id.in_(target_product_ids),
-                Product.active.is_(True),
+            for product in Product.query.options(selectinload(Product.images)).filter(
+                Product.id.in_(target_product_ids), Product.active.is_(True)
             ).all()
         }
 
@@ -198,7 +242,11 @@ def get_home_category_cards(categories=None):
             product_display_image(fallback_product) if fallback_product else None
         )
 
-        destination_category = category
+        destination_category = (
+            categories_by_id.get(customization.destination_category_id, category)
+            if customization and customization.destination_category_id
+            else category
+        )
         destination_product = None
         if customization and customization.destination_type == "product":
             destination_product = target_products.get(
@@ -228,6 +276,8 @@ def get_home_category_cards(categories=None):
 
         result.append(
             {
+                "card_key": f"category:{category.id}",
+                "card_type": "category",
                 "category": category,
                 "display_name": display_name,
                 "customization": customization,
@@ -254,12 +304,91 @@ def get_home_category_cards(categories=None):
                 "link_aria_label": link_aria_label,
             }
         )
+
+    for customization in custom_cards:
+        display_name = (customization.display_name or "").strip() or "Featured"
+        destination_product = (
+            target_products.get(customization.destination_product_id)
+            if customization.destination_type == "product"
+            else None
+        )
+        destination_category = categories_by_id.get(
+            customization.destination_category_id
+        )
+        custom_image = (
+            customization
+            if valid_product_image(customization)
+            else None
+        )
+        fallback_product = destination_product or (
+            fallback_by_category.get(destination_category.id)
+            if destination_category
+            else None
+        )
+        image = custom_image or (
+            product_display_image(fallback_product) if fallback_product else None
+        )
+
+        if destination_product:
+            destination_url = url_for(
+                "public.product_detail", slug=destination_product.slug
+            )
+            destination_value = f"product:{destination_product.id}"
+            link_aria_label = f"View {destination_product.name} from {display_name}"
+            destination_label = f"Product: {destination_product.name}"
+        elif destination_category:
+            destination_url = url_for(
+                "public.shop", category=destination_category.slug
+            )
+            destination_value = f"category:{destination_category.id}"
+            link_aria_label = f"Shop {display_name}"
+            destination_label = f"Category: {destination_category.name}"
+        else:
+            destination_url = url_for("public.shop")
+            destination_value = ""
+            link_aria_label = f"Shop {display_name}"
+            destination_label = "All products"
+
+        result.append(
+            {
+                "card_key": f"custom:{customization.id}",
+                "card_type": "custom",
+                "category": None,
+                "display_name": display_name,
+                "customization": customization,
+                "image_offset_x": _bounded_offset(
+                    customization.image_offset_x, 40
+                ),
+                "image_offset_y": _bounded_offset(
+                    customization.image_offset_y, 18
+                ),
+                "sort_order": customization.sort_order,
+                "image_url": product_image_url(image),
+                "image_alt": (
+                    display_name
+                    if image is custom_image
+                    else product_image_alt(image, display_name)
+                ),
+                "has_custom_image": custom_image is not None,
+                "fallback_product": fallback_product,
+                "destination_url": destination_url,
+                "destination_value": destination_value,
+                "destination_label": destination_label,
+                "link_aria_label": link_aria_label,
+            }
+        )
+
     result.sort(
         key=lambda card: (
             card["sort_order"] is None,
             card["sort_order"] if card["sort_order"] is not None else 0,
-            card["category"].name.casefold(),
-            card["category"].id,
+            0 if card["card_type"] == "category" else 1,
+            (
+                card["category"].name
+                if card["category"]
+                else card["display_name"]
+            ).casefold(),
+            card["category"].id if card["category"] else card["customization"].id,
         )
     )
     return result

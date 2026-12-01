@@ -1547,7 +1547,7 @@ def register_cli(app: Flask):
 
     @app.cli.command("migrate-home-category-cards")
     def migrate_home_category_cards():
-        """Create homepage category-card settings without changing catalogue rows."""
+        """Create homepage category-card storage without changing catalogue rows."""
         from .services.home_category_cards import ensure_home_category_card_schema
         try:
             ensure_home_category_card_schema()

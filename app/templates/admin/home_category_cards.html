@@ -4,7 +4,7 @@
   <div>
     <p class="eyebrow">Homepage merchandising</p>
     <h1>Homepage category cards</h1>
-    <p>Edit each card name and destination, drag its image independently of the circle, then save. Use the reorder handle or move buttons to change card order.</p>
+    <p>Edit category cards or add independent cards with their own image and destination. Drag images independently of the circle, then save. Use the reorder handle or move buttons to change card order.</p>
   </div>
   <div class="actions">
     <a class="btn" href="{{ url_for('admin.category_thumbnails') }}">Category group images</a>
@@ -16,12 +16,52 @@
     <h2>Category-card storage needs setup</h2>
     <p>Run <code>flask --app manage:app migrate-home-category-cards</code>, then reload this page.</p>
   </section>
-{% elif cards %}
+{% else %}
   <section class="home-category-card-admin-grid" aria-label="Manage homepage category cards" data-home-category-card-editor data-reorder-url="{{ reorder_url }}" data-csrf-token="{{ csrf_token() }}">
+    <section class="home-category-card-create-panel" aria-labelledby="home-category-card-create-title">
+      <div>
+        <p class="eyebrow">New homepage tile</p>
+        <h2 id="home-category-card-create-title">Add a custom card</h2>
+        <p>Choose its own name, transparent image, and product or category destination.</p>
+      </div>
+      {% if categories and products %}
+      <form method="post" action="{{ url_for('admin.create_home_category_custom_card') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Card name
+          <input type="text" name="display_name" maxlength="100" required>
+        </label>
+        <label>Link this card to
+          <select name="destination" required>
+            <option value="">Choose a destination</option>
+            <optgroup label="Categories">
+              {% for category in categories %}
+              <option value="category:{{ category.id }}">{{ category.name }}</option>
+              {% endfor %}
+            </optgroup>
+            <optgroup label="Products">
+              {% for product in products %}
+              <option value="product:{{ product.id }}">{{ product.name }}</option>
+              {% endfor %}
+            </optgroup>
+          </select>
+        </label>
+        <label>Card image
+          <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" required data-new-card-image-file>
+        </label>
+        <div class="home-category-card-create-preview" aria-label="Selected image preview">
+          <img alt="" hidden data-new-card-image-preview>
+        </div>
+        <button class="btn primary" type="submit">Add custom card</button>
+      </form>
+      {% else %}
+      <p class="home-category-card-create-blocked">Add an active product to a category before creating homepage cards.</p>
+      {% endif %}
+    </section>
+
     <p class="home-category-card-order-status" role="status" aria-live="polite" data-order-status>Drag an image to position it. Save the card to keep the placement. Reorder cards with each card's handle or move buttons.</p>
     <div class="home-category-card-sort-list" data-sortable-list>
       {% for card in cards %}
-      <article class="home-category-card-admin" data-sortable-card data-category-id="{{ card.category.id }}">
+      <article class="home-category-card-admin" data-sortable-card data-card-key="{{ card.card_key }}">
         <header class="home-category-card-admin-toolbar">
           <button class="home-category-card-drag-handle" type="button" draggable="true" data-card-drag-handle aria-label="Drag {{ card.display_name }} to change card order">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3h1M10 3h1M5 8h1m4 0h1m-6 5h1m4 0h1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -38,17 +78,22 @@
             <img src="{{ card.image_url }}" alt="{{ card.image_alt }}" draggable="false" tabindex="0" data-positionable-image style="left:{{ 50 + card.image_offset_x }}%;top:{{ 50 + card.image_offset_y }}%">
           </div>
           <div class="home-category-card-admin-copy">
+            <p class="home-category-card-type">{{ 'Custom card' if card.card_type == 'custom' else 'Category card' }}</p>
             <h2>{{ card.display_name }}</h2>
             <p>{{ 'Custom image' if card.has_custom_image else 'Using a product image when available' }} · {{ card.destination_label }}</p>
             <button class="home-category-card-center-image" type="button" data-reset-position>Center image</button>
           </div>
         </div>
+        {% if card.card_type == 'custom' %}
+        <form method="post" action="{{ url_for('admin.save_home_category_custom_card', card_id=card.customization.id) }}" enctype="multipart/form-data">
+        {% else %}
         <form method="post" action="{{ url_for('admin.save_home_category_card', category_id=card.category.id) }}" enctype="multipart/form-data">
+        {% endif %}
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="image_offset_x" value="{{ card.image_offset_x }}" data-image-offset-x>
           <input type="hidden" name="image_offset_y" value="{{ card.image_offset_y }}" data-image-offset-y>
           <label>Card name
-            <input type="text" name="display_name" maxlength="100" value="{{ card.display_name }}">
+            <input type="text" name="display_name" maxlength="100" value="{{ card.display_name }}" {% if card.card_type == 'custom' %}required{% endif %}>
           </label>
           <label>Link this card to
             <select name="destination" required>
@@ -64,12 +109,17 @@
               </optgroup>
             </select>
           </label>
-          <label>Transparent category image
+          <label>Card image
             <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" data-image-file>
           </label>
           <button class="btn primary" type="submit">Save card</button>
         </form>
-        {% if card.has_custom_image %}
+        {% if card.card_type == 'custom' %}
+        <form method="post" action="{{ url_for('admin.delete_home_category_custom_card', card_id=card.customization.id) }}" data-confirm-delete-custom-card>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn" type="submit">Delete custom card</button>
+        </form>
+        {% elif card.has_custom_image %}
         <form method="post" action="{{ url_for('admin.save_home_category_card', category_id=card.category.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn" type="submit" name="remove_image" value="1">Use product image</button>
@@ -78,9 +128,10 @@
       </article>
       {% endfor %}
     </div>
+    {% if not cards %}
+    <section class="empty">No active category cards yet. Add a custom card above or add products to categories.</section>
+    {% endif %}
   </section>
-  <script src="{{ url_for('static', filename='js/home-category-card-editor.js') }}?v=homepage-card-layer-editor-20261201-v1" defer></script>
-{% else %}
-  <section class="empty">Active product categories will appear here when the catalogue has products.</section>
+  <script src="{{ url_for('static', filename='js/home-category-card-editor.js') }}?v=homepage-custom-cards-v1" defer></script>
 {% endif %}
 {% endblock %}

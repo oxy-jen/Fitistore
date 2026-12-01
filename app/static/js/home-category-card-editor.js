@@ -49,7 +49,7 @@
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          category_ids: cards().map((card) => Number(card.dataset.categoryId)),
+          card_keys: cards().map((card) => card.dataset.cardKey),
         }),
       });
       const result = await response.json();
@@ -84,6 +84,13 @@
     saveOrder(previousOrder);
   });
 
+  editor.addEventListener('submit', (event) => {
+    const form = event.target.closest('[data-confirm-delete-custom-card]');
+    if (form && !window.confirm('Delete this custom card and its uploaded image?')) {
+      event.preventDefault();
+    }
+  });
+
   list.addEventListener('dragstart', (event) => {
     const handle = event.target.closest('[data-card-drag-handle]');
     if (!handle || savingOrder) {
@@ -94,7 +101,7 @@
     orderBeforeDrag = cards();
     draggedCard.classList.add('is-card-dragging');
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', draggedCard.dataset.categoryId);
+    event.dataTransfer.setData('text/plain', draggedCard.dataset.cardKey);
   });
 
   list.addEventListener('dragover', (event) => {
@@ -195,6 +202,23 @@
       image.src = image.dataset.previewUrl;
     });
   });
+
+  const newCardImageInput = editor.querySelector('[data-new-card-image-file]');
+  const newCardImagePreview = editor.querySelector('[data-new-card-image-preview]');
+  if (newCardImageInput && newCardImagePreview) {
+    let previewUrl = null;
+    newCardImageInput.addEventListener('change', () => {
+      const file = newCardImageInput.files && newCardImageInput.files[0];
+      if (!file) return;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(file);
+      newCardImagePreview.src = previewUrl;
+      newCardImagePreview.hidden = false;
+    });
+    window.addEventListener('pagehide', () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    });
+  }
 
   window.addEventListener('pagehide', () => {
     cards().forEach((card) => {
