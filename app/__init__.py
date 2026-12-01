@@ -181,6 +181,7 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
     app.extensions["product_image_crop_schema_ready"] = None
     app.extensions["product_variant_discount_schema_ready"] = None
     app.extensions["design_studio_schema_ready"] = None
+    app.extensions["home_category_card_schema_ready"] = None
     if initialize_media_showcases and not app.testing:
         with app.app_context():
             ensure_product_variant_discount_schema()
@@ -194,6 +195,17 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
                 app.extensions["product_image_crop_schema_ready"] = False
                 app.logger.error(
                     "Automatic product image crop setup failed (%s). Crop controls will be unavailable; the next app startup will retry.",
+                    type(exc).__name__,
+                )
+            from .services.home_category_cards import ensure_home_category_card_schema
+            try:
+                ensure_home_category_card_schema()
+                app.extensions["home_category_card_schema_ready"] = True
+                app.logger.info("Homepage category-card storage is ready.")
+            except Exception as exc:
+                app.extensions["home_category_card_schema_ready"] = False
+                app.logger.error(
+                    "Automatic homepage category-card setup failed (%s). The homepage will use product-image defaults; the next app startup will retry.",
                     type(exc).__name__,
                 )
     if initialize_media_showcases and not app.testing and app.config.get("AUTO_INITIALIZE_MEDIA_SHOWCASES", True):
@@ -1532,6 +1544,19 @@ def register_cli(app: Flask):
                 f"Category thumbnail migration failed ({type(exc).__name__}); no catalogue records were changed."
             ) from None
         click.echo("Category thumbnail schema is ready. No catalogue records were changed.")
+
+    @app.cli.command("migrate-home-category-cards")
+    def migrate_home_category_cards():
+        """Create homepage category-card settings without changing catalogue rows."""
+        from .services.home_category_cards import ensure_home_category_card_schema
+        try:
+            ensure_home_category_card_schema()
+        except Exception as exc:
+            raise click.ClickException(
+                f"Homepage category-card migration failed ({type(exc).__name__}); no catalogue records were changed."
+            ) from None
+        app.extensions["home_category_card_schema_ready"] = True
+        click.echo("Homepage category-card schema is ready. No catalogue records were changed.")
 
     @app.cli.command("export-product-image-map")
     @click.option("--output", "output_path", type=click.Path(dir_okay=False, path_type=Path), help="Write CSV mapping to this file instead of stdout.")

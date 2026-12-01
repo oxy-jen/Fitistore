@@ -72,6 +72,22 @@
   </section>
   {% endif %}
 
+  {% if home_category_cards %}
+  <section class="home-category-bubbles" aria-labelledby="home-category-bubbles-title">
+    <h2 class="sr-only" id="home-category-bubbles-title">Shop product categories</h2>
+    <ul class="home-category-bubble-grid">
+      {% for card in home_category_cards %}
+      <li class="home-category-bubble">
+        <a class="home-category-bubble-link" href="{{ card.destination_url }}" aria-label="{{ card.link_aria_label }}">
+          <span class="home-category-bubble-image"><img src="{{ card.image_url }}" alt="" aria-hidden="true" loading="lazy" decoding="async"></span>
+          <span class="home-category-bubble-label">{{ card.category.name }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   {% if top_added %}
   <section class="deal-strip top-added-showcase" id="most-added" aria-labelledby="most-added-title">
     <div class="section-title">

@@ -19,9 +19,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 from app.extensions import db
-from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
+from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
 from app.services.mamba_collection import MAMBA_CATEGORY_NAMES, mamba_collection_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, CATEGORY_GROUPS_BY_KEY, category_group_key, category_thumbnails_schema_ready
+from app.services.home_category_cards import get_home_category_cards, home_category_card_schema_ready
 from app.services.formatting import parse_money
 from app.services.inventory import InventoryError, adjust_stock, adjust_variant_stock, low_stock_products
 from app.services.orders import FULFILMENT_STATUSES, PAYMENT_STATUSES, allowed_order_statuses, award_loyalty_for_order, refundable_cents, sales_summary, update_order_status
@@ -1404,6 +1405,62 @@ def validate_image_bytes(filename, data):
         return None, "The file contents do not match a supported image type."
     return ext, None
 
+
+def store_admin_image_upload(data, original_filename, storage_prefix, fallback_filename):
+    safe_name = secure_filename(original_filename) or fallback_filename
+    if cloudinary_configured():
+        safe_stem = Path(safe_name).stem[:60] or "image"
+        public_id = f"fity/{storage_prefix}/{uuid4().hex}-{safe_stem}"
+        upload_image_bytes(data, public_id)
+        return {
+            "filename": safe_name[:255],
+            "storage_backend": "cloudinary",
+            "cloudinary_public_id": public_id,
+            "local_path": None,
+        }
+
+    filename = f"{uuid4().hex}-{safe_name}"[:255]
+    upload_folder = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
+    upload_folder.mkdir(parents=True, exist_ok=True)
+    target = (upload_folder / filename).resolve()
+    if target.parent != upload_folder:
+        raise ValueError("Invalid image filename.")
+    try:
+        target.write_bytes(data)
+    except OSError:
+        if target.is_file():
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                current_app.logger.warning(
+                    "Could not remove partial local admin image upload %s", target
+                )
+        raise
+    return {
+        "filename": filename,
+        "storage_backend": "local",
+        "cloudinary_public_id": None,
+        "local_path": target,
+    }
+
+
+def cleanup_admin_image_upload(cloudinary_id, local_path, description):
+    if cloudinary_id:
+        try:
+            delete_cloudinary_asset(cloudinary_id)
+        except ImageStorageError:
+            current_app.logger.warning(
+                "Could not delete %s asset %s", description, cloudinary_id
+            )
+    if local_path and local_path.is_file():
+        try:
+            local_path.unlink(missing_ok=True)
+        except OSError:
+            current_app.logger.warning(
+                "Could not remove local %s file %s", description, local_path
+            )
+
+
 def is_public_image_url(url):
     parsed = urlparse((url or "").strip())
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
@@ -1748,6 +1805,169 @@ def mamba_collection():
     )
 
 
+@admin_bp.get("/home-category-cards")
+@login_required
+def home_category_cards():
+    cards = get_home_category_cards()
+    products = (
+        Product.query.join(Category)
+        .filter(Product.active.is_(True))
+        .order_by(Category.name.asc(), Product.name.asc(), Product.id.asc())
+        .all()
+    )
+    return render_template(
+        "admin/home_category_cards.html",
+        title="Homepage category cards",
+        schema_ready=home_category_card_schema_ready(),
+        cards=cards,
+        products=products,
+        categories=[card["category"] for card in cards],
+    )
+
+
+@admin_bp.post("/home-category-cards/<int:category_id>")
+@login_required
+def save_home_category_card(category_id):
+    if not home_category_card_schema_ready():
+        flash(
+            "Homepage category-card storage is unavailable. Run "
+            "`flask --app manage:app migrate-home-category-cards`, then try again.",
+            "error",
+        )
+        return redirect(url_for("admin.home_category_cards"))
+
+    category = (
+        Category.query.filter_by(id=category_id)
+        .filter(Category.products.any(Product.active.is_(True)))
+        .first()
+    )
+    if not category:
+        flash("That active product category could not be found.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    customization = HomeCategoryCard.query.filter_by(category_id=category.id).first()
+    if request.form.get("remove_image") == "1":
+        if not customization or not (
+            customization.filename or customization.cloudinary_public_id
+        ):
+            flash(f"No custom image is set for {category.name}.", "info")
+            return redirect(url_for("admin.home_category_cards"))
+        old_cloudinary_id = customization.cloudinary_public_id
+        old_local_path = legacy_local_image_path(customization)
+        customization.filename = ""
+        customization.storage_backend = "local"
+        customization.cloudinary_public_id = None
+        try:
+            db.session.commit()
+        except Exception as exc:
+            db.session.rollback()
+            current_app.logger.warning(
+                "Could not remove homepage category image for %s (%s).",
+                category.id,
+                type(exc).__name__,
+            )
+            flash("The custom category image could not be removed.", "error")
+            return redirect(url_for("admin.home_category_cards"))
+        cleanup_admin_image_upload(
+            old_cloudinary_id, old_local_path, f"homepage category image {category.id}"
+        )
+        flash(f"{category.name} will use its product image again.", "success")
+        return redirect(url_for("admin.home_category_cards"))
+
+    target_value = (request.form.get("destination") or "").strip()
+    try:
+        target_type, raw_target_id = target_value.split(":", 1)
+        target_id = int(raw_target_id)
+    except (ValueError, TypeError):
+        flash("Choose a valid product or category destination.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    destination_category_id = None
+    destination_product_id = None
+    if target_type == "category":
+        destination_category = (
+            Category.query.filter_by(id=target_id)
+            .filter(Category.products.any(Product.active.is_(True)))
+            .first()
+        )
+        if not destination_category:
+            flash("Choose an active product category for this card.", "error")
+            return redirect(url_for("admin.home_category_cards"))
+        destination_category_id = destination_category.id
+    elif target_type == "product":
+        destination_product = Product.query.filter_by(
+            id=target_id, active=True
+        ).first()
+        if not destination_product:
+            flash("Choose an active product for this card.", "error")
+            return redirect(url_for("admin.home_category_cards"))
+        destination_product_id = destination_product.id
+    else:
+        flash("Choose a valid product or category destination.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    image_file = request.files.get("image")
+    uploaded_image = None
+    if image_file and image_file.filename:
+        data = image_file.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
+        extension, error = validate_image_bytes(image_file.filename, data)
+        if error:
+            flash(error, "error")
+            return redirect(url_for("admin.home_category_cards"))
+        try:
+            uploaded_image = store_admin_image_upload(
+                data,
+                image_file.filename,
+                f"home-category-cards/category-{category.id}",
+                f"category-{category.id}.{extension}",
+            )
+        except Exception as exc:
+            current_app.logger.warning(
+                "Homepage category image upload failed for %s (%s).",
+                category.id,
+                type(exc).__name__,
+            )
+            flash("The category image could not be uploaded. Check the file and try again.", "error")
+            return redirect(url_for("admin.home_category_cards"))
+
+    old_cloudinary_id = customization.cloudinary_public_id if customization else ""
+    old_local_path = legacy_local_image_path(customization) if customization else None
+    try:
+        if customization is None:
+            customization = HomeCategoryCard(category_id=category.id)
+            db.session.add(customization)
+        customization.destination_type = target_type
+        customization.destination_category_id = destination_category_id
+        customization.destination_product_id = destination_product_id
+        if uploaded_image:
+            customization.filename = uploaded_image["filename"]
+            customization.storage_backend = uploaded_image["storage_backend"]
+            customization.cloudinary_public_id = uploaded_image["cloudinary_public_id"]
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        if uploaded_image:
+            cleanup_admin_image_upload(
+                uploaded_image["cloudinary_public_id"],
+                uploaded_image["local_path"],
+                f"failed homepage category image upload {category.id}",
+            )
+        current_app.logger.warning(
+            "Homepage category card save failed for %s (%s).",
+            category.id,
+            type(exc).__name__,
+        )
+        flash("The homepage category card could not be saved.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+
+    if uploaded_image:
+        cleanup_admin_image_upload(
+            old_cloudinary_id, old_local_path, f"replaced homepage category image {category.id}"
+        )
+    flash(f"Homepage card for {category.name} saved.", "success")
+    return redirect(url_for("admin.home_category_cards"))
+
+
 @admin_bp.get("/category-thumbnails")
 @login_required
 def category_thumbnails():
@@ -1783,16 +2003,9 @@ def save_category_thumbnail(group_key):
             old_local_path = legacy_local_image_path(thumbnail)
             db.session.delete(thumbnail)
             db.session.commit()
-            if old_cloudinary_id:
-                try:
-                    delete_cloudinary_asset(old_cloudinary_id)
-                except ImageStorageError:
-                    current_app.logger.warning("Could not delete replaced category thumbnail asset %s", old_cloudinary_id)
-            if old_local_path and old_local_path.is_file():
-                try:
-                    old_local_path.unlink(missing_ok=True)
-                except OSError:
-                    current_app.logger.warning("Could not remove old local category thumbnail %s", old_local_path)
+            cleanup_admin_image_upload(
+                old_cloudinary_id, old_local_path, f"category thumbnail {group_key}"
+            )
             flash(f"Custom thumbnail removed for {group['name']}; the homepage will use a product photo instead.", "success")
         return redirect(url_for("admin.category_thumbnails"))
 
@@ -1808,62 +2021,38 @@ def save_category_thumbnail(group_key):
 
     old_cloudinary_id = thumbnail.cloudinary_public_id if thumbnail else ""
     old_local_path = legacy_local_image_path(thumbnail) if thumbnail else None
-    new_cloudinary_id = ""
-    new_local_path = None
-    filename = ""
+    uploaded_image = None
     try:
-        if cloudinary_configured():
-            safe_stem = Path(secure_filename(image_file.filename) or "category").stem[:60]
-            new_cloudinary_id = f"fity/category-thumbnails/{group_key}/{uuid4().hex}-{safe_stem}"
-            upload_image_bytes(data, new_cloudinary_id)
-            filename = (secure_filename(image_file.filename) or f"{group_key}.{extension}")[:255]
-            storage_backend = "cloudinary"
-        else:
-            safe_name = secure_filename(image_file.filename) or f"{group_key}.{extension}"
-            filename = f"{uuid4().hex}-{safe_name}"[:255]
-            upload_folder = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
-            upload_folder.mkdir(parents=True, exist_ok=True)
-            target = (upload_folder / filename).resolve()
-            if target.parent != upload_folder:
-                raise ValueError("Invalid image filename.")
-            target.write_bytes(data)
-            new_local_path = target
-            storage_backend = "local"
+        uploaded_image = store_admin_image_upload(
+            data,
+            image_file.filename,
+            f"category-thumbnails/{group_key}",
+            f"{group_key}.{extension}",
+        )
 
         if not thumbnail:
             thumbnail = CategoryThumbnail(group_key=group_key)
             db.session.add(thumbnail)
-        thumbnail.filename = filename
-        thumbnail.storage_backend = storage_backend
-        thumbnail.cloudinary_public_id = new_cloudinary_id or None
+        thumbnail.filename = uploaded_image["filename"]
+        thumbnail.storage_backend = uploaded_image["storage_backend"]
+        thumbnail.cloudinary_public_id = uploaded_image["cloudinary_public_id"]
         thumbnail.alt_text = (request.form.get("alt_text") or "").strip()[:255] or group["name"]
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
-        if new_cloudinary_id:
-            try:
-                delete_cloudinary_asset(new_cloudinary_id)
-            except ImageStorageError:
-                current_app.logger.warning("Could not clean up failed category thumbnail upload %s", new_cloudinary_id)
-        if new_local_path and new_local_path.is_file():
-            try:
-                new_local_path.unlink(missing_ok=True)
-            except OSError:
-                current_app.logger.warning("Could not clean up failed local category thumbnail %s", new_local_path)
+        if uploaded_image:
+            cleanup_admin_image_upload(
+                uploaded_image["cloudinary_public_id"],
+                uploaded_image["local_path"],
+                f"failed category thumbnail upload {group_key}",
+            )
         current_app.logger.warning("Category thumbnail upload failed for group %s: %s", group_key, exc)
         flash("The category thumbnail could not be saved. Check the file and try again.", "error")
         return redirect(url_for("admin.category_thumbnails"))
 
-    if old_cloudinary_id:
-        try:
-            delete_cloudinary_asset(old_cloudinary_id)
-        except ImageStorageError:
-            current_app.logger.warning("Could not delete replaced category thumbnail asset %s", old_cloudinary_id)
-    if old_local_path and old_local_path.is_file():
-        try:
-            old_local_path.unlink(missing_ok=True)
-        except OSError:
-            current_app.logger.warning("Could not remove old local category thumbnail %s", old_local_path)
+    cleanup_admin_image_upload(
+        old_cloudinary_id, old_local_path, f"replaced category thumbnail {group_key}"
+    )
     flash(f"Thumbnail saved for {group['name']}.", "success")
     return redirect(url_for("admin.category_thumbnails"))
 

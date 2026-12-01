@@ -22,6 +22,7 @@ from app.services.media_showcases import showcases_by_placement
 from app.services.upcoming_products import upcoming_product_schema_ready
 from app.services.product_likes import product_like_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, category_group_key, category_thumbnails_schema_ready
+from app.services.home_category_cards import get_home_category_cards
 from app.services.product_discounts import current_discounted_products, discounted_products_query
 from app.services.whatsapp import LOCAL_CONTACT_NUMBER, build_general_message, build_mamba_suggestion_message, product_whatsapp_link, whatsapp_link, whatsapp_text_link
 from app.services.product_images import product_display_image, product_gallery_images, product_image_alt, product_image_url, valid_product_image
@@ -334,6 +335,7 @@ def home():
     top_added = top_added_candidates[:8]
 
     categories = Category.query.join(Product).filter(Product.active.is_(True)).group_by(Category.id).order_by(Category.name).all()
+    home_category_cards = get_home_category_cards(categories)
     category_sections = []
     category_thumbnails_ready = category_thumbnails_schema_ready()
     thumbnails = {
@@ -397,7 +399,8 @@ def home():
         fresh_arrivals=fresh_arrivals, featured=featured, top_added=top_added, discounted=discounted,
         cart_add_counts=cart_add_counts, product_like_counts=product_like_counts,
         liked_product_ids=liked_product_ids, product_likes_enabled=likes_enabled,
-        category_sections=category_sections, mamba_products=mamba_products, mamba_categories=mamba_categories,
+        home_category_cards=home_category_cards, category_sections=category_sections,
+        mamba_products=mamba_products, mamba_categories=mamba_categories,
         mamba_collection_configured=mamba_collection_configured,
         suggestion_categories=SUGGESTION_CATEGORIES, upcoming_merchandise=UPCOMING_MERCHANDISE,
         media_showcases=media_showcases,

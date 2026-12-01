@@ -3,15 +3,17 @@ import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
+from sqlalchemy import inspect
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 import app as app_module
 from werkzeug.security import check_password_hash, generate_password_hash
 from app import create_app
 from app.extensions import db
-from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, UpcomingProduct, UpcomingProductVote
+from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, UpcomingProduct, UpcomingProductVote
 from config import TestConfig
 
 @pytest.fixture()
@@ -84,6 +86,131 @@ def test_homepage_renders(client):
     assert b"Manage products" not in rv.data
     assert b"Manage featured products" not in rv.data
     assert b"Manage category images" not in rv.data
+
+
+def test_home_category_bubbles_precede_most_added_and_link_to_categories(client, app):
+    with app.app_context():
+        socks = Product.query.filter_by(slug="plain-socks").one()
+        db.session.add(CartAddCount(product_id=socks.id, add_count=4))
+        hair_category = Category(name="Hair bonnets", slug="hair-bonnets")
+        db.session.add(hair_category)
+        db.session.flush()
+        db.session.add(Product(
+            name="Satin bonnet",
+            slug="satin-bonnet",
+            category=hair_category,
+            price_cents=12000,
+            stock_quantity=3,
+            active=True,
+        ))
+        db.session.commit()
+
+    response = client.get("/")
+    assert response.status_code == 200
+    bubbles_start = response.data.index(b'class="home-category-bubbles"')
+    most_added_start = response.data.index(b'id="most-added"')
+    bubbles = response.data[bubbles_start:most_added_start]
+    assert bubbles_start < most_added_start
+    assert b"Ankle socks" in bubbles
+    assert b"Hair bonnets" in bubbles
+    assert b'href="/shop?category=ankle-socks"' in bubbles
+    assert b"class=\"section-title\"" not in bubbles
+
+
+def test_admin_can_upload_category_card_image_and_choose_product_destination(client, app):
+    from PIL import Image
+
+    _sign_in_admin(client, app)
+    with app.app_context():
+        category_id = Category.query.filter_by(slug="ankle-socks").one().id
+        product_id = Product.query.filter_by(slug="plain-socks").one().id
+
+    image = io.BytesIO()
+    Image.new("RGBA", (2, 2), (255, 255, 255, 0)).save(image, format="PNG")
+    response = client.post(
+        f"/admin/home-category-cards/{category_id}",
+        data={
+            "destination": f"product:{product_id}",
+            "image": (io.BytesIO(image.getvalue()), "ankle-socks.png"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert b"Homepage card for Ankle socks saved." in response.data
+
+    with app.app_context():
+        customization = HomeCategoryCard.query.filter_by(category_id=category_id).one()
+        saved_filename = customization.filename
+        assert customization.destination_type == "product"
+        assert customization.destination_product_id == product_id
+        assert saved_filename
+        assert (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).is_file()
+
+    home = client.get("/")
+    assert b'href="/product/plain-socks"' in home.data
+    assert saved_filename.encode() in home.data
+
+    removed = client.post(
+        f"/admin/home-category-cards/{category_id}",
+        data={"remove_image": "1"},
+        follow_redirects=True,
+    )
+    assert removed.status_code == 200
+    with app.app_context():
+        customization = HomeCategoryCard.query.filter_by(category_id=category_id).one()
+        assert customization.filename == ""
+        assert customization.destination_type == "product"
+        assert customization.destination_product_id == product_id
+        assert not (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).exists()
+
+
+def test_home_category_card_migration_creates_feature_table(app):
+    with app.app_context():
+        HomeCategoryCard.__table__.drop(bind=db.engine, checkfirst=True)
+
+    result = app.test_cli_runner().invoke(args=["migrate-home-category-cards"])
+    assert result.exit_code == 0, result.output
+    assert "Homepage category-card schema is ready" in result.output
+    with app.app_context():
+        assert inspect(db.engine).has_table("home_category_card")
+
+
+def test_existing_category_thumbnail_upload_uses_shared_image_storage(client, app):
+    from PIL import Image
+
+    _sign_in_admin(client, app)
+    image = io.BytesIO()
+    Image.new("RGBA", (2, 2), (255, 255, 255, 0)).save(image, format="PNG")
+    saved = client.post(
+        "/admin/category-thumbnails/socks-essentials",
+        data={
+            "alt_text": "Socks and essentials",
+            "image": (io.BytesIO(image.getvalue()), "socks.png"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert saved.status_code == 200
+    assert b"Thumbnail saved for Socks &amp; Essentials" in saved.data
+    with app.app_context():
+        thumbnail = CategoryThumbnail.query.filter_by(
+            group_key="socks-essentials"
+        ).one()
+        filename = thumbnail.filename
+        assert (Path(app.config["UPLOAD_FOLDER"]) / filename).is_file()
+
+    removed = client.post(
+        "/admin/category-thumbnails/socks-essentials",
+        data={"remove_thumbnail": "1"},
+        follow_redirects=True,
+    )
+    assert removed.status_code == 200
+    with app.app_context():
+        assert CategoryThumbnail.query.filter_by(
+            group_key="socks-essentials"
+        ).first() is None
+        assert not (Path(app.config["UPLOAD_FOLDER"]) / filename).exists()
 
 
 def test_homepage_groups_request_and_fulfillment_options(client):

@@ -65,6 +65,32 @@ class CategoryThumbnail(TimestampMixin, db.Model):
     cloudinary_public_id = db.Column(db.String(255))
     alt_text = db.Column(db.String(255), nullable=False, default="Category thumbnail")
 
+
+class HomeCategoryCard(TimestampMixin, db.Model):
+    __tablename__ = "home_category_card"
+    id = db.Column(db.Integer, primary_key=True)
+    category_id = db.Column(
+        db.Integer, db.ForeignKey("category.id", ondelete="CASCADE"),
+        nullable=False, unique=True,
+    )
+    destination_type = db.Column(db.String(16), nullable=False, default="category", server_default="category")
+    destination_category_id = db.Column(
+        db.Integer, db.ForeignKey("category.id", ondelete="SET NULL")
+    )
+    destination_product_id = db.Column(
+        db.Integer, db.ForeignKey("product.id", ondelete="SET NULL")
+    )
+    filename = db.Column(db.String(255), nullable=False, default="")
+    storage_backend = db.Column(db.String(20), nullable=False, default="local")
+    cloudinary_public_id = db.Column(db.String(255))
+    __table_args__ = (
+        CheckConstraint(
+            "destination_type IN ('category', 'product')",
+            name="ck_home_category_card_destination_type",
+        ),
+    )
+
+
 class CartAddCount(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="CASCADE"), primary_key=True)
     add_count = db.Column(db.Integer, nullable=False, default=0)

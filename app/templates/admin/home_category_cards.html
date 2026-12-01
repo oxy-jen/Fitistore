@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Homepage merchandising</p>
+    <h1>Homepage category cards</h1>
+    <p>Active product categories appear automatically. Give each circle a transparent image and choose whether it opens a category or a specific product.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('admin.category_thumbnails') }}">Category group images</a>
+    <a class="btn" href="{{ url_for('admin.dashboard') }}">Admin dashboard</a>
+  </div>
+</section>
+{% if not schema_ready %}
+  <section class="form-card">
+    <h2>Category-card storage needs setup</h2>
+    <p>Run <code>flask --app manage:app migrate-home-category-cards</code>, then reload this page.</p>
+  </section>
+{% elif cards %}
+  <section class="home-category-card-admin-grid" aria-label="Manage homepage category cards">
+    {% for card in cards %}
+    <article class="home-category-card-admin">
+      <div class="home-category-card-admin-preview">
+        <img src="{{ card.image_url }}" alt="{{ card.image_alt }}" loading="lazy">
+      </div>
+      <div class="home-category-card-admin-copy">
+        <h2>{{ card.category.name }}</h2>
+        <p>{{ 'Custom image' if card.has_custom_image else 'Using a product image when available' }} · {{ card.destination_label }}</p>
+      </div>
+      <form method="post" action="{{ url_for('admin.save_home_category_card', category_id=card.category.id) }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Link this card to
+          <select name="destination" required>
+            <optgroup label="Categories">
+              {% for category in categories %}
+              <option value="category:{{ category.id }}" {% if card.destination_value == 'category:' ~ category.id %}selected{% endif %}>{{ category.name }}</option>
+              {% endfor %}
+            </optgroup>
+            <optgroup label="Products">
+              {% for product in products %}
+              <option value="product:{{ product.id }}" {% if card.destination_value == 'product:' ~ product.id %}selected{% endif %}>{{ product.name }}</option>
+              {% endfor %}
+            </optgroup>
+          </select>
+        </label>
+        <label>Transparent category image
+          <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif">
+        </label>
+        <button class="btn primary" type="submit">Save card</button>
+      </form>
+      {% if card.has_custom_image %}
+      <form method="post" action="{{ url_for('admin.save_home_category_card', category_id=card.category.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn" type="submit" name="remove_image" value="1">Use product image</button>
+      </form>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="empty">Active product categories will appear here when the catalogue has products.</section>
+{% endif %}
+{% endblock %}
