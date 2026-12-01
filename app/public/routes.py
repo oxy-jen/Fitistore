@@ -686,7 +686,7 @@ def suggestion_ip_hash():
 def suggestion_return_url():
     if request.form.get("return_to") == "upcoming":
         return url_for("public.upcoming") + "#upcoming-request"
-    return url_for("public.home") + "#mamba-suggestions"
+    return url_for("public.reviews") + "#mamba-suggestions"
 
 
 def validate_enquiry_payload(data):
@@ -1869,6 +1869,8 @@ def reviews():
         title="Customer Reviews",
         reviews=public_reviews,
         products=products,
+        request_products=products[:4],
+        suggestion_categories=SUGGESTION_CATEGORIES,
         selected_product=selected_product,
         rating_filter=rating_filter,
         sort_by=sort_by,

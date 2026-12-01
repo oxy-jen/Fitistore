@@ -441,14 +441,13 @@ def test_existing_category_thumbnail_upload_uses_shared_image_storage(client, ap
 def test_homepage_groups_request_and_fulfillment_options(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert b'id="stock-request-title"' in response.data
-    assert b"Send a stock request" in response.data
-    assert b'action="/mamba-suggestion"' in response.data
-    assert b"Ask on WhatsApp" in response.data
+    assert b'id="mamba-suggestions"' not in response.data
+    assert b"Send a stock request" not in response.data
     assert b'id="home-fulfillment-title"' in response.data
     assert b'class="delivery-motorbike"' in response.data
-    assert b"walker-arm-a" in response.data
-    assert b"walker-arm-b" in response.data
+    assert b'class="answer-motion pickup-motion"' in response.data
+    assert b'class="pickup-ripple pickup-ripple--delayed"' in response.data
+    assert b"walker-motion" not in response.data
     assert b"payment-motion" in response.data
 
 
@@ -1540,6 +1539,8 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
 
     home = client.get("/")
     assert home.status_code == 200
+    assert b'class="featured-products-grid"' in home.data
+    assert b'class="product-marquee"' not in home.data
     assert b'fresh-arrival-product-card home-quick-add-card' in home.data
     assert b'class="home-card-quick-add add-cart"' in home.data
     assert b'data-compact-add' in home.data
@@ -2273,6 +2274,10 @@ def test_reviews_page_renders_empty_summary_and_review_form(client):
     assert b"No approved reviews yet" in rv.data
     assert b"Overall rating" in rv.data
     assert b"Review title" in rv.data
+    assert b'id="mamba-suggestions"' in rv.data
+    assert b"Send a stock request" in rv.data
+    assert b'action="/mamba-suggestion"' in rv.data
+    assert b'name="return_to" value="reviews"' in rv.data
 def test_mamba_suggestion_saves_to_database(client, app):
     rv = client.post("/mamba-suggestion", data={
         "product_name": "Canvas sneakers",
@@ -2282,6 +2287,8 @@ def test_mamba_suggestion_saves_to_database(client, app):
         "details": "Low-cut style",
     }, follow_redirects=True)
     assert rv.status_code == 200
+    assert rv.request.path == "/reviews"
+    assert b'id="mamba-suggestions"' in rv.data
     assert b"suggestion has been saved" in rv.data
     with app.app_context():
         suggestion = ProductSuggestion.query.first()

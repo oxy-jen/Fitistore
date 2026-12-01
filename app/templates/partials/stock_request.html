@@ -1,0 +1,26 @@
+<section class="mamba-collection mamba-request" id="mamba-suggestions" aria-labelledby="stock-request-title">
+  <div class="request-intro">
+    <p class="eyebrow">Your next find</p>
+    <h2 id="stock-request-title">What should we stock?</h2>
+    <p class="request-intro-lead">Tell us what you're looking for and help shape the next FityStores drop.</p>
+    <div class="request-questions">
+      <details><summary>What can I request?</summary><p>Clothing, shoes, sizes, colours, or styles.</p></details>
+      <details><summary>What happens next?</summary><p>We review requests when planning new stock.</p></details>
+    </div>
+    {% if request_products %}<div class="request-product-row" aria-label="Browse products">{% for product in request_products %}<a href="{{ url_for('public.product_detail', slug=product.slug) }}"><img src="{{ product_image_url(product_display_image(product)) }}" alt="{{ product_image_alt(product_display_image(product)) }}" loading="lazy"><span>{{ product.name }}</span></a>{% endfor %}</div>{% endif %}
+  </div>
+  <form class="mamba-form request-form" method="post" action="{{ url_for('public.mamba_suggestion') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="return_to" value="reviews">
+    <label class="hp-field">Leave this field empty<input name="website_url" tabindex="-1" autocomplete="off"></label>
+    <div class="request-form-heading"><p class="eyebrow">Your idea starts here</p><h3>Send a stock request</h3></div>
+    <label>What item are you looking for?<input name="product_name" maxlength="140" placeholder="Example: black leather shoes" required></label>
+    <label>Which category?<select name="category" required><option value="">Choose category</option>{% for category in suggestion_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}</select></label>
+    <details class="request-optional"><summary>Size, style, or budget (optional)</summary>
+      <label>Preferred colour, size, or style<input name="preferences" maxlength="255" placeholder="For example, size 42"></label>
+      <label>Suggested price range<input name="price_range" maxlength="80" placeholder="For example, KSh 300-500"></label>
+      <label>Anything else?<textarea name="details" rows="2" maxlength="1000" placeholder="Optional"></textarea></label>
+    </details>
+    <div class="mamba-actions"><button class="btn primary" type="submit">Send request</button><button class="btn" type="submit" formaction="{{ url_for('public.mamba_suggestion_whatsapp') }}" formtarget="_blank">Ask on WhatsApp</button></div>
+  </form>
+</section>

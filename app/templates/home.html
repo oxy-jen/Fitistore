@@ -2,7 +2,7 @@
 <div class="home-market">
   <section class="market-hero home-shop-start" aria-label="Start shopping">
     <div class="market-main">
-      <form class="market-search" action="{{ url_for('public.shop') }}"><input name="q" placeholder="Search products, brands, categories..." aria-label="Search products"><button class="btn primary"><svg class="icon"><use href="#icon-search"></use></svg><span>Search</span></button></form>
+      <form class="market-search" action="{{ url_for('public.shop') }}"><input name="q" placeholder="Search products, brands, categories..." aria-label="Search products"><button class="btn primary" type="submit" aria-label="Search products"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg><span class="market-search-label">Search</span></button></form>
       <div class="market-banner home-banner" data-home-banner data-interval="7500" role="region" aria-roledescription="carousel" aria-label="FityStores featured collections">
         <article class="home-banner-slide home-banner-slide--dark home-banner-slide--black-friday is-active" data-home-banner-slide aria-label="1 of 4: Get ready for Black Friday">
           <img class="home-banner-photo" src="{{ url_for('static', filename='images/home-banner/home3banner.webp') }}" alt="Black Friday FityStores fashion and footwear offer" fetchpriority="high">
@@ -68,7 +68,7 @@
       <div><p class="eyebrow">Featured picks</p><h2>Top deals and fresh arrivals</h2></div>
       <div class="home-section-actions"><a href="{{ url_for('public.shop') }}">See all</a></div>
     </div>
-    <div class="product-marquee" aria-label="Featured products"><div class="marquee-track">{% for copy in range(4) %}<div class="marquee-group"{% if copy %} aria-hidden="true"{% endif %}>{% for product in featured %}<div class="marquee-item">{% with fresh_arrival_card=true %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</div>{% endfor %}</div></div>
+    <div class="featured-products-grid" aria-label="Featured products">{% for product in featured %}<div class="featured-product-item">{% with fresh_arrival_card=true %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</div>
   </section>
   {% endif %}
 
@@ -155,33 +155,6 @@
     </div>
   </section>
 
-  <section class="mamba-collection mamba-request" id="mamba-suggestions" aria-labelledby="stock-request-title">
-    <div class="request-intro">
-      <p class="eyebrow">Your next find</p>
-      <h2 id="stock-request-title">What should we stock?</h2>
-      <p class="request-intro-lead">Tell us what you're looking for and help shape the next FityStores drop.</p>
-      <div class="request-questions">
-        <details><summary>What can I request?</summary><p>Clothing, shoes, sizes, colours, or styles.</p></details>
-        <details><summary>What happens next?</summary><p>We review requests when planning new stock.</p></details>
-      </div>
-      {% set request_products = mamba_products[:4] if mamba_products else fresh_arrivals[:4] %}
-      {% if request_products %}<div class="request-product-row" aria-label="Browse products">{% for product in request_products %}<a href="{{ url_for('public.product_detail', slug=product.slug) }}"><img src="{{ product_image_url(product_display_image(product)) }}" alt="{{ product_image_alt(product_display_image(product)) }}" loading="lazy"><span>{{ product.name }}</span></a>{% endfor %}</div>{% endif %}
-    </div>
-    <form class="mamba-form request-form" method="post" action="{{ url_for('public.mamba_suggestion') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label class="hp-field">Leave this field empty<input name="website_url" tabindex="-1" autocomplete="off"></label>
-      <div class="request-form-heading"><p class="eyebrow">Your idea starts here</p><h3>Send a stock request</h3></div>
-      <label>What item are you looking for?<input name="product_name" maxlength="140" placeholder="Example: black leather shoes" required></label>
-      <label>Which category?<select name="category" required><option value="">Choose category</option>{% for category in suggestion_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}</select></label>
-      <details class="request-optional"><summary>Size, style, or budget (optional)</summary>
-        <label>Preferred colour, size, or style<input name="preferences" maxlength="255" placeholder="For example, size 42"></label>
-        <label>Suggested price range<input name="price_range" maxlength="80" placeholder="For example, KSh 300-500"></label>
-        <label>Anything else?<textarea name="details" rows="2" maxlength="1000" placeholder="Optional"></textarea></label>
-      </details>
-      <div class="mamba-actions"><button class="btn primary" type="submit">Send request</button><button class="btn" type="submit" formaction="{{ url_for('public.mamba_suggestion_whatsapp') }}" formtarget="_blank">Ask on WhatsApp</button></div>
-    </form>
-  </section>
-
   {% for showcase_group in media_showcases.home_before_footer %}{% include "partials/media_showcase_group.html" %}{% endfor %}
   <section class="info-grid home-info home-answers" aria-labelledby="home-fulfillment-title">
     <header class="home-answers-heading">
@@ -208,7 +181,7 @@
       <div class="delivery-copy"><h3>Can you deliver?</h3><p>{{ settings.delivery_area or "Ask us about nearby delivery." }}</p></div>
     </article>
     <article class="home-answer home-collection-answer">
-      <div class="answer-motion walker-motion" aria-hidden="true"><svg viewBox="0 0 64 64" role="presentation"><circle class="walker-head" cx="33" cy="9" r="6"/><path class="walker-body" d="m31 18 9 17-8 6-11-13 4-9Z"/><path class="walker-arm walker-arm-a" d="m27 21-11 8-5 11"/><path class="walker-arm walker-arm-b" d="m37 22 11 8 4 8"/><path class="walker-leg-a" d="m32 39-9 12-7 8"/><path class="walker-leg-b" d="m33 40 9 10 10 3"/></svg></div>
+      <div class="answer-motion pickup-motion" aria-hidden="true"><svg class="pickup-location-icon" viewBox="0 0 64 64" focusable="false"><circle class="pickup-ripple" cx="32" cy="30" r="17"/><circle class="pickup-ripple pickup-ripple--delayed" cx="32" cy="30" r="17"/><g class="pickup-pin"><path d="M32 54c-1.6-1.8-14-14.4-14-26a14 14 0 1 1 28 0c0 11.6-12.4 24.2-14 26Z"/><circle class="pickup-pin-center" cx="32" cy="28" r="4.5"/></g></svg></div>
       <div><h3>Can I collect in person?</h3><p>{{ settings.collection_instructions or "Call us to confirm the collection point." }}</p></div>
     </article>
     <article class="home-answer home-payment-answer">
