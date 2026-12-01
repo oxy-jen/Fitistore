@@ -16,10 +16,23 @@ from app.services.product_images import (
 
 HOME_CATEGORY_CARD_SCHEMA_LOCK = 724930127
 HOME_CATEGORY_CARD_BASE_TABLES = {"category", "product", "product_image"}
+HOME_CATEGORY_CARD_ADDITIVE_COLUMNS = {
+    "display_name": "VARCHAR(100) NOT NULL DEFAULT ''",
+    "image_offset_x": "INTEGER NOT NULL DEFAULT 0",
+    "image_offset_y": "INTEGER NOT NULL DEFAULT 0",
+    "sort_order": "INTEGER",
+}
 
 
 class HomeCategoryCardSchemaError(RuntimeError):
     """Raised when homepage category-card storage is unavailable or incomplete."""
+
+
+def _bounded_offset(value, maximum):
+    try:
+        return max(-maximum, min(maximum, int(value or 0)))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _create_home_category_card_table(connection):
@@ -32,6 +45,16 @@ def _create_home_category_card_table(connection):
         )
 
     HomeCategoryCard.__table__.create(bind=connection, checkfirst=True)
+    available_columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(HomeCategoryCard.__tablename__)
+    }
+    for column_name, column_definition in HOME_CATEGORY_CARD_ADDITIVE_COLUMNS.items():
+        if column_name not in available_columns:
+            connection.exec_driver_sql(
+                f'ALTER TABLE "{HomeCategoryCard.__tablename__}" '
+                f'ADD COLUMN "{column_name}" {column_definition}'
+            )
     available_columns = {
         column["name"]
         for column in inspect(connection).get_columns(HomeCategoryCard.__tablename__)
@@ -162,6 +185,9 @@ def get_home_category_cards(categories=None):
     result = []
     for category in categories:
         customization = cards_by_category.get(category.id)
+        display_name = (
+            (customization.display_name or "").strip() if customization else ""
+        ) or category.name
         custom_image = (
             customization
             if customization and valid_product_image(customization)
@@ -188,20 +214,32 @@ def get_home_category_cards(categories=None):
                 "public.product_detail", slug=destination_product.slug
             )
             destination_value = f"product:{destination_product.id}"
-            link_aria_label = f"View {destination_product.name}"
+            link_aria_label = (
+                f"View {destination_product.name} from {display_name}"
+            )
             destination_label = f"Product: {destination_product.name}"
         else:
             destination_url = url_for(
                 "public.shop", category=destination_category.slug
             )
             destination_value = f"category:{destination_category.id}"
-            link_aria_label = f"Shop {destination_category.name}"
+            link_aria_label = f"Shop {display_name}"
             destination_label = f"Category: {destination_category.name}"
 
         result.append(
             {
                 "category": category,
+                "display_name": display_name,
                 "customization": customization,
+                "image_offset_x": _bounded_offset(
+                    customization.image_offset_x if customization else 0, 40
+                ),
+                "image_offset_y": _bounded_offset(
+                    customization.image_offset_y if customization else 0, 18
+                ),
+                "sort_order": (
+                    customization.sort_order if customization else None
+                ),
                 "image_url": product_image_url(image),
                 "image_alt": (
                     category.name
@@ -216,4 +254,12 @@ def get_home_category_cards(categories=None):
                 "link_aria_label": link_aria_label,
             }
         )
+    result.sort(
+        key=lambda card: (
+            card["sort_order"] is None,
+            card["sort_order"] if card["sort_order"] is not None else 0,
+            card["category"].name.casefold(),
+            card["category"].id,
+        )
+    )
     return result

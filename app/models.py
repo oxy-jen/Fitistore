@@ -80,6 +80,10 @@ class HomeCategoryCard(TimestampMixin, db.Model):
     destination_product_id = db.Column(
         db.Integer, db.ForeignKey("product.id", ondelete="SET NULL")
     )
+    display_name = db.Column(db.String(100), nullable=False, default="", server_default="")
+    image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    sort_order = db.Column(db.Integer)
     filename = db.Column(db.String(255), nullable=False, default="")
     storage_backend = db.Column(db.String(20), nullable=False, default="local")
     cloudinary_public_id = db.Column(db.String(255))

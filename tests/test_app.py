@@ -131,6 +131,9 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         f"/admin/home-category-cards/{category_id}",
         data={
             "destination": f"product:{product_id}",
+            "display_name": "Everyday Socks",
+            "image_offset_x": "25",
+            "image_offset_y": "-9",
             "image": (io.BytesIO(image.getvalue()), "ankle-socks.png"),
         },
         content_type="multipart/form-data",
@@ -144,12 +147,38 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         saved_filename = customization.filename
         assert customization.destination_type == "product"
         assert customization.destination_product_id == product_id
+        assert customization.display_name == "Everyday Socks"
+        assert customization.image_offset_x == 25
+        assert customization.image_offset_y == -9
         assert saved_filename
         assert (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).is_file()
 
     home = client.get("/")
     assert b'href="/product/plain-socks"' in home.data
+    assert b'class="home-category-bubble-label">Everyday Socks</span>' in home.data
+    assert b'left:75%;top:41%' in home.data
     assert saved_filename.encode() in home.data
+    admin_page = client.get("/admin/home-category-cards")
+    assert b"data-card-drag-handle" in admin_page.data
+    assert b"data-move-card" in admin_page.data
+    assert b"data-positionable-image" in admin_page.data
+
+    clamped = client.post(
+        f"/admin/home-category-cards/{category_id}",
+        data={
+            "destination": f"product:{product_id}",
+            "display_name": "Everyday Socks",
+            "image_offset_x": "999",
+            "image_offset_y": "-999",
+        },
+        follow_redirects=True,
+    )
+    assert clamped.status_code == 200
+    with app.app_context():
+        customization = HomeCategoryCard.query.filter_by(category_id=category_id).one()
+        assert customization.image_offset_x == 40
+        assert customization.image_offset_y == -18
+    assert b"left:90%;top:32%" in client.get("/").data
 
     removed = client.post(
         f"/admin/home-category-cards/{category_id}",
@@ -165,15 +194,103 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         assert not (Path(app.config["UPLOAD_FOLDER"]) / saved_filename).exists()
 
 
-def test_home_category_card_migration_creates_feature_table(app):
+def test_home_category_card_reorder_persists_order_and_validates_active_categories(client, app):
+    _sign_in_admin(client, app)
     with app.app_context():
+        socks_category = Category.query.filter_by(slug="ankle-socks").one()
+        hair_category = Category(name="Hair bonnets", slug="hair-bonnets")
+        db.session.add(hair_category)
+        db.session.flush()
+        db.session.add(Product(
+            name="Satin bonnet",
+            slug="satin-bonnet",
+            category=hair_category,
+            price_cents=12000,
+            stock_quantity=3,
+            active=True,
+        ))
+        db.session.commit()
+        ordered_ids = [hair_category.id, socks_category.id]
+
+    response = client.post(
+        "/admin/home-category-cards/reorder",
+        json={"category_ids": ordered_ids},
+    )
+    assert response.status_code == 200
+    assert response.json == {"ok": True}
+
+    with app.app_context():
+        saved_order = [
+            card.category_id
+            for card in HomeCategoryCard.query.order_by(HomeCategoryCard.sort_order).all()
+        ]
+        assert saved_order == ordered_ids
+
+    home = client.get("/")
+    assert home.data.index(b'class="home-category-bubble-label">Hair bonnets') < home.data.index(
+        b'class="home-category-bubble-label">Ankle socks'
+    )
+
+    invalid = client.post(
+        "/admin/home-category-cards/reorder",
+        json={"category_ids": ordered_ids[:-1]},
+    )
+    assert invalid.status_code == 409
+
+
+def test_home_category_card_migration_adds_columns_to_existing_table(app):
+    with app.app_context():
+        category_id = Category.query.filter_by(slug="ankle-socks").one().id
         HomeCategoryCard.__table__.drop(bind=db.engine, checkfirst=True)
+        with db.engine.begin() as connection:
+            connection.exec_driver_sql(
+                """
+                CREATE TABLE home_category_card (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    category_id INTEGER NOT NULL UNIQUE
+                        REFERENCES category(id) ON DELETE CASCADE,
+                    destination_type VARCHAR(16) NOT NULL DEFAULT 'category',
+                    destination_category_id INTEGER
+                        REFERENCES category(id) ON DELETE SET NULL,
+                    destination_product_id INTEGER
+                        REFERENCES product(id) ON DELETE SET NULL,
+                    filename VARCHAR(255) NOT NULL DEFAULT '',
+                    storage_backend VARCHAR(20) NOT NULL DEFAULT 'local',
+                    cloudinary_public_id VARCHAR(255),
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    CONSTRAINT ck_home_category_card_destination_type
+                        CHECK (destination_type IN ('category', 'product'))
+                )
+                """
+            )
+            connection.exec_driver_sql(
+                """
+                INSERT INTO home_category_card (
+                    id, category_id, destination_type, destination_category_id,
+                    filename, storage_backend, created_at, updated_at
+                ) VALUES (1, ?, 'category', ?, '', 'local', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                (category_id, category_id),
+            )
 
     result = app.test_cli_runner().invoke(args=["migrate-home-category-cards"])
     assert result.exit_code == 0, result.output
     assert "Homepage category-card schema is ready" in result.output
     with app.app_context():
         assert inspect(db.engine).has_table("home_category_card")
+        columns = {
+            column["name"]
+            for column in inspect(db.engine).get_columns("home_category_card")
+        }
+        assert {"display_name", "image_offset_x", "image_offset_y", "sort_order"} <= columns
+        customization = HomeCategoryCard.query.one()
+        assert customization.category_id == category_id
+        assert customization.destination_category_id == category_id
+        assert customization.display_name == ""
+        assert customization.image_offset_x == 0
+        assert customization.image_offset_y == 0
+        assert customization.sort_order is None
 
 
 def test_existing_category_thumbnail_upload_uses_shared_image_storage(client, app):

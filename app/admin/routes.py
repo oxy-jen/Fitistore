@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import hashlib
 from pathlib import Path
 from urllib.parse import unquote, urlparse
-from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, send_file, send_from_directory, session, url_for
+from flask import Blueprint, Response, current_app, flash, jsonify, redirect, render_template, request, send_file, send_from_directory, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -1822,6 +1822,7 @@ def home_category_cards():
         cards=cards,
         products=products,
         categories=[card["category"] for card in cards],
+        reorder_url=url_for("admin.reorder_home_category_cards"),
     )
 
 
@@ -1875,6 +1876,18 @@ def save_home_category_card(category_id):
         return redirect(url_for("admin.home_category_cards"))
 
     target_value = (request.form.get("destination") or "").strip()
+    display_name = (request.form.get("display_name") or "").strip()
+    if len(display_name) > 100:
+        flash("The card name must be 100 characters or fewer.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+    try:
+        image_offset_x = int(request.form.get("image_offset_x", "0"))
+        image_offset_y = int(request.form.get("image_offset_y", "0"))
+    except (TypeError, ValueError):
+        flash("The image position must use valid numeric offsets.", "error")
+        return redirect(url_for("admin.home_category_cards"))
+    image_offset_x = max(-40, min(40, image_offset_x))
+    image_offset_y = max(-18, min(18, image_offset_y))
     try:
         target_type, raw_target_id = target_value.split(":", 1)
         target_id = int(raw_target_id)
@@ -1939,6 +1952,9 @@ def save_home_category_card(category_id):
         customization.destination_type = target_type
         customization.destination_category_id = destination_category_id
         customization.destination_product_id = destination_product_id
+        customization.display_name = display_name
+        customization.image_offset_x = image_offset_x
+        customization.image_offset_y = image_offset_y
         if uploaded_image:
             customization.filename = uploaded_image["filename"]
             customization.storage_backend = uploaded_image["storage_backend"]
@@ -1966,6 +1982,64 @@ def save_home_category_card(category_id):
         )
     flash(f"Homepage card for {category.name} saved.", "success")
     return redirect(url_for("admin.home_category_cards"))
+
+
+@admin_bp.post("/home-category-cards/reorder")
+@login_required
+def reorder_home_category_cards():
+    if not home_category_card_schema_ready():
+        return jsonify(ok=False, error="Homepage category-card storage is unavailable."), 503
+
+    payload = request.get_json(silent=True)
+    category_ids = payload.get("category_ids") if isinstance(payload, dict) else None
+    if not isinstance(category_ids, list) or any(
+        not isinstance(category_id, int) or isinstance(category_id, bool)
+        for category_id in category_ids
+    ):
+        return jsonify(ok=False, error="Provide the ordered list of category IDs."), 400
+    if len(category_ids) != len(set(category_ids)):
+        return jsonify(ok=False, error="A category can only appear once."), 400
+
+    active_category_ids = {
+        category.id
+        for category in Category.query.filter(
+            Category.products.any(Product.active.is_(True))
+        ).all()
+    }
+    if set(category_ids) != active_category_ids:
+        return jsonify(
+            ok=False,
+            error="The category list changed. Reload the page and try again.",
+        ), 409
+
+    cards_by_category = {
+        card.category_id: card
+        for card in HomeCategoryCard.query.filter(
+            HomeCategoryCard.category_id.in_(category_ids)
+        ).all()
+    } if category_ids else {}
+    try:
+        for sort_order, category_id in enumerate(category_ids):
+            card = cards_by_category.get(category_id)
+            if card is None:
+                card = HomeCategoryCard(
+                    category_id=category_id,
+                    destination_type="category",
+                    destination_category_id=category_id,
+                    sort_order=sort_order,
+                )
+                db.session.add(card)
+            else:
+                card.sort_order = sort_order
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.warning(
+            "Homepage category card reorder failed (%s).",
+            type(exc).__name__,
+        )
+        return jsonify(ok=False, error="The card order could not be saved."), 500
+    return jsonify(ok=True)
 
 
 @admin_bp.get("/category-thumbnails")
