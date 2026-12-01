@@ -5058,6 +5058,8 @@ def test_admin_can_find_studio_messages_and_email_studio_from_admin_pages(client
     assert b"Open Email Studio" in center.data
     messages = client.get("/admin/email/studio-messages")
     assert messages.status_code == 200
+    assert b"admin-email-studio-messages.css?v=studio-messages-full-width-20261201-v1" in messages.data
+    assert b'class="admin-email-studio-messages"' in messages.data
     assert b"Reusable templates" in messages.data
     assert b"Create in Email Studio" in messages.data
     studio = client.get("/admin/email/studio")

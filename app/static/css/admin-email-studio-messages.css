@@ -1,0 +1,83 @@
+.admin-email-studio-messages {
+  width: min(100%, 96rem);
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.admin-email-studio-messages > .form-card {
+  width: 100%;
+  max-width: none;
+  margin: 0 0 1rem;
+}
+
+.admin-email-studio-messages .inventory-group {
+  min-width: 0;
+  margin: .75rem 0;
+  padding: clamp(.75rem, 1.5vw, 1rem);
+  border: 1px solid #d9dde5;
+  border-radius: 12px;
+}
+
+.admin-email-studio-messages .inventory-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.admin-email-studio-messages .inventory-group > summary span {
+  flex: 0 0 auto;
+  color: #687386;
+  font-size: .9rem;
+  font-weight: 400;
+}
+
+.admin-email-studio-messages .inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: .75rem;
+  margin-top: .875rem;
+}
+
+.admin-email-studio-messages .studio-message-card {
+  min-width: 0;
+  padding: clamp(1rem, 1.6vw, 1.2rem);
+  border: 1px solid #d9dde5;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.admin-email-studio-messages .studio-message-card h3 {
+  margin: .2rem 0 .8rem;
+}
+
+.admin-email-studio-messages .studio-message-card p,
+.admin-email-studio-messages .studio-message-card dd {
+  overflow-wrap: anywhere;
+}
+
+.admin-email-studio-messages .studio-message-card dl {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 7rem) minmax(0, 1fr);
+  gap: .35rem .65rem;
+  font-size: .9rem;
+}
+
+.admin-email-studio-messages .studio-message-card dt {
+  font-weight: 700;
+}
+
+.admin-email-studio-messages .studio-message-card dd {
+  min-width: 0;
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .admin-email-studio-messages .inventory-group > summary span {
+    flex-shrink: 1;
+    text-align: right;
+  }
+}
