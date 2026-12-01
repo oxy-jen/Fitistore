@@ -1018,7 +1018,7 @@ function openShowcasePlayer(opener,automatic){
   showcaseCurrentAutomatic=automatic;
   const kind=opener.dataset.mediaKind;
   const title=opener.dataset.mediaTitle||'Featured media';
-  const muted=opener.dataset.mediaMuted==='1';
+  const muted=automatic||opener.dataset.mediaMuted==='1';
   const shouldLoop=opener.dataset.mediaLoop==='1';
   const showControls=opener.dataset.mediaControls==='1';
   const shouldAutoplay=kind==='video'&&opener.dataset.mediaAutoplay==='1'&&!showcaseReducedMotion.matches;
