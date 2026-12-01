@@ -53,6 +53,7 @@
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio-storefront.css') }}?v=20261126">{% endif %}
   {% if request.endpoint == 'admin.email_center' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email.css') }}?v=admin-email-full-width-20261201-v1">{% endif %}
   {% if request.endpoint == 'admin.email_studio_messages' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email-studio-messages.css') }}?v=studio-messages-full-width-20261201-v1">{% endif %}
+  {% if request.endpoint == 'admin.products' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-products.css') }}?v=admin-products-table-20261201-v1">{% endif %}
   <script type="application/ld+json">
   {{ {"@context": "https://schema.org", "@type": "Organization", "name": settings.shop_name, "url": "https://fitystore.top/", "logo": url_for('static', filename='images/mainLogo-160.png', _external=True), "owner": {"@type": "Organization", "name": "Oxy-Jen Tech"}, "sameAs": ["https://www.facebook.com/oxy.jen.975729", "https://www.tiktok.com/@official_fitystore"]}|tojson }}
   </script>

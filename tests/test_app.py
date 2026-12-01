@@ -5067,6 +5067,16 @@ def test_admin_can_find_studio_messages_and_email_studio_from_admin_pages(client
     assert b"Studio messages" in studio.data
 
 
+def test_admin_products_loads_scoped_table_design(client, app):
+    _sign_in_admin(client, app)
+
+    response = client.get("/admin/products")
+
+    assert response.status_code == 200
+    assert b"admin-products.css?v=admin-products-table-20261201-v1" in response.data
+    assert b'class="table-wrap admin-products"' in response.data
+
+
 def test_email_studio_library_lists_purposes_and_previews_system_templates_without_sending(client, app, app_context):
     client.post("/admin/login", data={"username": "owner", "password": "secret123"})
     library = client.get("/admin/email/studio-messages")
