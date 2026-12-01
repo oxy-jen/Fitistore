@@ -79,7 +79,7 @@
           </div>
         </header>
         <div class="home-category-card-admin-preview-row">
-          <div class="home-category-card-admin-preview" data-image-composer data-offset-x="{{ card.image_offset_x }}" data-offset-y="{{ card.image_offset_y }}" role="group" aria-label="Image placement for {{ card.display_name }}">
+          <div class="home-category-card-admin-preview" data-image-composer data-offset-x="{{ card.image_offset_x }}" data-offset-y="{{ card.image_offset_y }}" data-offset-x-max="{{ image_offset_x_max }}" data-offset-y-max="{{ image_offset_y_max }}" role="group" aria-label="Image placement for {{ card.display_name }}">
             <span class="home-category-card-admin-preview-circle" aria-hidden="true"></span>
             <img src="{{ card.image_url }}" alt="{{ card.image_alt }}" draggable="false" tabindex="0" data-positionable-image style="left:{{ 50 + card.image_offset_x }}%;top:{{ 50 + card.image_offset_y }}%;width:{{ card.image_scale }}%;height:{{ card.image_scale }}%">
           </div>
@@ -142,6 +142,6 @@
     <section class="empty">No active category cards yet. Add a custom card above or add products to categories.</section>
     {% endif %}
   </section>
-  <script src="{{ url_for('static', filename='js/home-category-card-editor.js') }}?v=homepage-card-image-scale-v1" defer></script>
+  <script src="{{ url_for('static', filename='js/home-category-card-editor.js') }}?v=homepage-card-image-position-v2" defer></script>
 {% endif %}
 {% endblock %}

@@ -22,6 +22,8 @@ from app.services.product_images import (
 
 HOME_CATEGORY_CARD_SCHEMA_LOCK = 724930127
 HOME_CATEGORY_CARD_BASE_TABLES = {"category", "product", "product_image"}
+HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX = 50
+HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX = 50
 HOME_CATEGORY_CARD_IMAGE_SCALE_MIN = 40
 HOME_CATEGORY_CARD_IMAGE_SCALE_MAX = 150
 HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT = 78
@@ -311,10 +313,16 @@ def get_home_category_cards(categories=None):
                 "display_name": display_name,
                 "customization": customization,
                 "image_offset_x": _bounded_offset(
-                    customization.image_offset_x if customization else 0, 40
+                    customization.image_offset_x
+                    if customization
+                    else 0,
+                    HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX,
                 ),
                 "image_offset_y": _bounded_offset(
-                    customization.image_offset_y if customization else 0, 18
+                    customization.image_offset_y
+                    if customization
+                    else 0,
+                    HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX,
                 ),
                 "image_scale": _bounded_image_scale(
                     customization.image_scale
@@ -391,10 +399,12 @@ def get_home_category_cards(categories=None):
                 "display_name": display_name,
                 "customization": customization,
                 "image_offset_x": _bounded_offset(
-                    customization.image_offset_x, 40
+                    customization.image_offset_x,
+                    HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX,
                 ),
                 "image_offset_y": _bounded_offset(
-                    customization.image_offset_y, 18
+                    customization.image_offset_y,
+                    HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX,
                 ),
                 "image_scale": _bounded_image_scale(customization.image_scale),
                 "sort_order": customization.sort_order,

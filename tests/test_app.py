@@ -137,8 +137,8 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         data={
             "destination": f"product:{product_id}",
             "display_name": "Everyday Socks",
-            "image_offset_x": "25",
-            "image_offset_y": "-9",
+            "image_offset_x": "25.6",
+            "image_offset_y": "-9.2",
             "image_scale": "125",
             "image": (io.BytesIO(image.getvalue()), "ankle-socks.png"),
         },
@@ -154,7 +154,7 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
         assert customization.destination_type == "product"
         assert customization.destination_product_id == product_id
         assert customization.display_name == "Everyday Socks"
-        assert customization.image_offset_x == 25
+        assert customization.image_offset_x == 26
         assert customization.image_offset_y == -9
         assert customization.image_scale == 125
         assert saved_filename
@@ -163,7 +163,7 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
     home = client.get("/")
     assert b'href="/product/plain-socks"' in home.data
     assert b'class="home-category-bubble-label">Everyday Socks</span>' in home.data
-    assert b'left:75%;top:41%' in home.data
+    assert b'left:76%;top:41%' in home.data
     assert b'width:125%;height:125%' in home.data
     assert saved_filename.encode() in home.data
     admin_page = client.get("/admin/home-category-cards")
@@ -186,11 +186,11 @@ def test_admin_can_upload_category_card_image_and_choose_product_destination(cli
     assert clamped.status_code == 200
     with app.app_context():
         customization = HomeCategoryCard.query.filter_by(category_id=category_id).one()
-        assert customization.image_offset_x == 40
-        assert customization.image_offset_y == -18
+        assert customization.image_offset_x == 50
+        assert customization.image_offset_y == -50
         assert customization.image_scale == 150
     clamped_home = client.get("/").data
-    assert b"left:90%;top:32%" in clamped_home
+    assert b"left:100%;top:0%" in clamped_home
     assert b"width:150%;height:150%" in clamped_home
 
     removed = client.post(
@@ -251,8 +251,8 @@ def test_admin_can_add_edit_and_delete_independent_home_category_card(client, ap
         data={
             "display_name": "Socks selection",
             "destination": f"product:{product_id}",
-            "image_offset_x": "13",
-            "image_offset_y": "8",
+            "image_offset_x": "13.7",
+            "image_offset_y": "8.6",
             "image_scale": "25",
         },
         follow_redirects=True,
@@ -264,13 +264,13 @@ def test_admin_can_add_edit_and_delete_independent_home_category_card(client, ap
         assert custom_card.destination_type == "product"
         assert custom_card.destination_category_id == category_id
         assert custom_card.destination_product_id == product_id
-        assert custom_card.image_offset_x == 13
-        assert custom_card.image_offset_y == 8
+        assert custom_card.image_offset_x == 14
+        assert custom_card.image_offset_y == 9
         assert custom_card.image_scale == 40
     home = client.get("/")
     assert b'href="/product/plain-socks"' in home.data
     assert b'class="home-category-bubble-label">Socks selection</span>' in home.data
-    assert b'left:63%;top:58%' in home.data
+    assert b'left:64%;top:59%' in home.data
     assert b'width:40%;height:40%' in home.data
 
     deleted = client.post(

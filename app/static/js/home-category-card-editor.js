@@ -20,8 +20,8 @@
     const form = card.querySelector('form[action]');
     const xField = form.querySelector('[data-image-offset-x]');
     const yField = form.querySelector('[data-image-offset-y]');
-    const boundedX = clamp(x, 40);
-    const boundedY = clamp(y, 18);
+    const boundedX = Math.round(clamp(x, Number(composer.dataset.offsetXMax) || 50));
+    const boundedY = Math.round(clamp(y, Number(composer.dataset.offsetYMax) || 50));
 
     composer.dataset.offsetX = String(boundedX);
     composer.dataset.offsetY = String(boundedY);

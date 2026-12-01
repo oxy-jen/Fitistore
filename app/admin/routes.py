@@ -1,4 +1,5 @@
 import ipaddress
+import math
 import csv
 import io
 import json
@@ -23,6 +24,8 @@ from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLi
 from app.services.mamba_collection import MAMBA_CATEGORY_NAMES, mamba_collection_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, CATEGORY_GROUPS_BY_KEY, category_group_key, category_thumbnails_schema_ready
 from app.services.home_category_cards import (
+    HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX,
+    HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX,
     HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT,
     HOME_CATEGORY_CARD_IMAGE_SCALE_MAX,
     HOME_CATEGORY_CARD_IMAGE_SCALE_MIN,
@@ -1836,6 +1839,8 @@ def home_category_cards():
         products=products,
         categories=categories,
         reorder_url=url_for("admin.reorder_home_category_cards"),
+        image_offset_x_max=HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX,
+        image_offset_y_max=HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX,
         image_scale_min=HOME_CATEGORY_CARD_IMAGE_SCALE_MIN,
         image_scale_max=HOME_CATEGORY_CARD_IMAGE_SCALE_MAX,
         image_scale_default=HOME_CATEGORY_CARD_IMAGE_SCALE_DEFAULT,
@@ -1909,6 +1914,16 @@ def _parse_home_category_card_image_scale():
     )
 
 
+def _parse_home_category_card_image_offset(value):
+    try:
+        offset = float(value)
+    except (TypeError, ValueError):
+        raise ValueError from None
+    if not math.isfinite(offset):
+        raise ValueError
+    return int(round(offset))
+
+
 @admin_bp.post("/home-category-cards/<int:category_id>")
 @login_required
 def save_home_category_card(category_id):
@@ -1964,13 +1979,23 @@ def save_home_category_card(category_id):
         flash("The card name must be 100 characters or fewer.", "error")
         return redirect(url_for("admin.home_category_cards"))
     try:
-        image_offset_x = int(request.form.get("image_offset_x", "0"))
-        image_offset_y = int(request.form.get("image_offset_y", "0"))
+        image_offset_x = _parse_home_category_card_image_offset(
+            request.form.get("image_offset_x", "0")
+        )
+        image_offset_y = _parse_home_category_card_image_offset(
+            request.form.get("image_offset_y", "0")
+        )
     except (TypeError, ValueError):
         flash("The image position must use valid numeric offsets.", "error")
         return redirect(url_for("admin.home_category_cards"))
-    image_offset_x = max(-40, min(40, image_offset_x))
-    image_offset_y = max(-18, min(18, image_offset_y))
+    image_offset_x = max(
+        -HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX,
+        min(HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX, image_offset_x),
+    )
+    image_offset_y = max(
+        -HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX,
+        min(HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX, image_offset_y),
+    )
     image_scale = _parse_home_category_card_image_scale()
     if image_scale is None:
         flash("The image size must be a whole-number percentage.", "error")
@@ -2192,13 +2217,23 @@ def save_home_category_custom_card(card_id):
         flash(error, "error")
         return redirect(url_for("admin.home_category_cards"))
     try:
-        image_offset_x = int(request.form.get("image_offset_x", "0"))
-        image_offset_y = int(request.form.get("image_offset_y", "0"))
+        image_offset_x = _parse_home_category_card_image_offset(
+            request.form.get("image_offset_x", "0")
+        )
+        image_offset_y = _parse_home_category_card_image_offset(
+            request.form.get("image_offset_y", "0")
+        )
     except (TypeError, ValueError):
         flash("The image position must use valid numeric offsets.", "error")
         return redirect(url_for("admin.home_category_cards"))
-    image_offset_x = max(-40, min(40, image_offset_x))
-    image_offset_y = max(-18, min(18, image_offset_y))
+    image_offset_x = max(
+        -HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX,
+        min(HOME_CATEGORY_CARD_IMAGE_OFFSET_X_MAX, image_offset_x),
+    )
+    image_offset_y = max(
+        -HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX,
+        min(HOME_CATEGORY_CARD_IMAGE_OFFSET_Y_MAX, image_offset_y),
+    )
     image_scale = _parse_home_category_card_image_scale()
     if image_scale is None:
         flash("The image size must be a whole-number percentage.", "error")
