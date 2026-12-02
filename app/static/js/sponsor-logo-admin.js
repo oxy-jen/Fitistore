@@ -23,8 +23,8 @@
       const boundedY = clampOffset(y);
       offsetXField.value = String(boundedX);
       offsetYField.value = String(boundedY);
-      image.style.left = `${50 + boundedX}%`;
-      image.style.top = `${40 + boundedY}%`;
+      logoLayer.style.left = `${50 + boundedX}%`;
+      logoLayer.style.top = `${40 + boundedY}%`;
     };
     const updateScale = (rawValue = scaleInput?.value) => {
       if (!scaleInput) return;
