@@ -800,45 +800,11 @@ document.addEventListener('click',event=>{
     return;
   }
   const close=event.target.closest('[data-media-player-close]');
-  if(close){if(showcasePlayer?.open)showcasePlayer.close();return;}
-  const minimize=event.target.closest('[data-media-player-minimize]');
-  if(minimize&&showcasePlayer){
-    const minimized=!showcasePlayer.classList.contains('is-minimized');
-    const minimizedPanel=showcasePlayer.querySelector('[data-media-player-minimized]');
-    if(minimized){
-      showcasePlayer.classList.add('is-minimized');
-      showcasePlayer.classList.remove('is-expanded');
-      showcasePlayer.style.removeProperty('width');
-      showcasePlayer.style.removeProperty('height');
-      showcasePlayer.style.removeProperty('min-width');
-      showcasePlayer.style.removeProperty('min-height');
-      showcasePlayer.classList.remove('is-pinch-resizing');
-      clearShowcasePlayerContent();
-      if(showcasePlayerContent)showcasePlayerContent.hidden=true;
-      if(minimizedPanel)minimizedPanel.hidden=false;
-      const enlarge=showcasePlayer.querySelector('[data-media-player-enlarge]');
-      if(enlarge){enlarge.setAttribute('aria-pressed','false');enlarge.setAttribute('aria-label','Enlarge media player');}
-    }else{
-      showcasePlayer.classList.remove('is-minimized');
-      if(showcasePlayerContent)showcasePlayerContent.hidden=false;
-      if(minimizedPanel)minimizedPanel.hidden=true;
-      if(showcaseCurrentOpener?.isConnected)openShowcasePlayer(showcaseCurrentOpener,showcaseCurrentAutomatic);
+  if(close){
+    if(showcasePlayer?.open){
+      dismissShowcasePopup();
+      showcasePlayer.close();
     }
-    minimize.setAttribute('aria-expanded',String(!minimized));
-    minimize.setAttribute('aria-label',minimized?'Restore media':'Minimize media player');
-    minimize.querySelector('path')?.setAttribute('d',minimized?'M12 5v14m-7-7h14':'M5 12h14');
-    return;
-  }
-  const enlarge=event.target.closest('[data-media-player-enlarge]');
-  if(enlarge&&showcasePlayer){
-    showcasePlayer.style.removeProperty('width');
-    showcasePlayer.style.removeProperty('height');
-    showcasePlayer.style.removeProperty('min-width');
-    showcasePlayer.style.removeProperty('min-height');
-    showcasePlayer.classList.remove('is-pinch-resizing');
-    const expanded=showcasePlayer.classList.toggle('is-expanded');
-    enlarge.setAttribute('aria-pressed',String(expanded));
-    enlarge.setAttribute('aria-label',expanded?'Restore media player size':'Enlarge media player');
     return;
   }
   const opener=event.target.closest('[data-showcase-media-open]');
@@ -851,11 +817,17 @@ showcasePlayers.slice(1).forEach(player=>player.remove());
 if(showcasePlayer)document.body.append(showcasePlayer);
 const showcasePlayerContent=showcasePlayer?.querySelector('[data-media-player-content]');
 const showcasePlayerTitle=showcasePlayer?.querySelector('[data-media-player-title]');
-const showcasePlayerMinimized=showcasePlayer?.querySelector('[data-media-player-minimized]');
+const showcasePopupDismissedKey='fity.media-showcase-auto-popup-dismissed.v1';
+let showcasePopupDismissed=false;
+if(showcasePlayer){
+  try{
+    showcasePopupDismissed=window.localStorage.getItem(showcasePopupDismissedKey)==='1';
+  }catch(error){
+    console.warn('Unable to read the media popup dismissal preference.',error);
+  }
+}
 let showcasePopupSeenInMemory=false;
 let showcaseLastOpener=null;
-let showcaseCurrentOpener=null;
-let showcaseCurrentAutomatic=false;
 let showcasePlayerManuallyPositioned=false;
 let showcasePlayerPositionFrame=0;
 const showcaseTouchPointers=new Map();
@@ -863,10 +835,19 @@ let showcasePinchStart=null;
 let showcaseTouchDrag=null;
 
 function hasSeenShowcasePopup(){
-  return showcasePopupSeenInMemory;
+  return showcasePopupSeenInMemory||showcasePopupDismissed;
 }
 function markShowcasePopupSeen(){
   showcasePopupSeenInMemory=true;
+}
+function dismissShowcasePopup(){
+  showcasePopupSeenInMemory=true;
+  showcasePopupDismissed=true;
+  try{
+    window.localStorage.setItem(showcasePopupDismissedKey,'1');
+  }catch(error){
+    console.warn('Unable to save the media popup dismissal preference.',error);
+  }
 }
 function positionShowcasePlayerAwayFromCards(){
   if(!showcasePlayer?.open||showcasePlayerManuallyPositioned)return;
@@ -915,7 +896,7 @@ function positionShowcasePlayerWithinViewport(left,top){
 function handleShowcasePinchPointer(event){
   if(event.pointerType!=='touch')return;
   if(event.type==='pointerdown'){
-    if(!showcasePlayer?.open||showcasePlayer.classList.contains('is-minimized')||!showcasePlayer.contains(event.target))return;
+    if(!showcasePlayer?.open||!showcasePlayer.contains(event.target))return;
     showcaseTouchPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     const target=event.target instanceof Element?event.target:null;
     if(showcaseTouchPointers.size===1&&!target?.closest('button,a,input,select,textarea,[role="button"]')){
@@ -944,15 +925,9 @@ function handleShowcasePinchPointer(event){
         top:rect.top
       };
       showcasePlayerManuallyPositioned=true;
-      showcasePlayer.classList.remove('is-expanded');
       showcasePlayer.classList.add('is-pinch-resizing');
       showcasePlayer.style.minWidth='0';
       showcasePlayer.style.minHeight='0';
-      const enlarge=showcasePlayer.querySelector('[data-media-player-enlarge]');
-      if(enlarge){
-        enlarge.setAttribute('aria-pressed','false');
-        enlarge.setAttribute('aria-label','Enlarge media player');
-      }
       event.preventDefault();
     }
     return;
@@ -1037,8 +1012,6 @@ function clearShowcasePlayerContent(){
 }
 function openShowcasePlayer(opener,automatic){
   if(!showcasePlayer||!showcasePlayerContent)return false;
-  showcaseCurrentOpener=opener;
-  showcaseCurrentAutomatic=automatic;
   const kind=opener.dataset.mediaKind;
   const title=opener.dataset.mediaTitle||'Featured media';
   const muted=automatic||opener.dataset.mediaMuted==='1';
@@ -1047,11 +1020,7 @@ function openShowcasePlayer(opener,automatic){
   const shouldAutoplay=kind==='video'&&opener.dataset.mediaAutoplay==='1'&&!showcaseReducedMotion.matches;
   clearShowcasePlayerContent();
   if(showcasePlayerTitle)showcasePlayerTitle.textContent=title;
-  showcasePlayer.classList.remove('is-minimized');
   showcasePlayerContent.hidden=false;
-  if(showcasePlayerMinimized)showcasePlayerMinimized.hidden=true;
-  const minimize=showcasePlayer.querySelector('[data-media-player-minimize]');
-  if(minimize){minimize.setAttribute('aria-expanded','true');minimize.setAttribute('aria-label','Minimize media player');}
   const ratio=(opener.dataset.mediaAspectRatio||'').match(/^([\d.]+):([\d.]+)$/);
   if(ratio&&Number(ratio[1])>0&&Number(ratio[2])>0&&Number(ratio[1])<=1000&&Number(ratio[2])<=1000){
     showcasePlayerContent.style.setProperty('--media-player-ratio',`${ratio[1]} / ${ratio[2]}`);
@@ -1141,26 +1110,22 @@ function openShowcasePlayer(opener,automatic){
 
 if(showcasePlayer){
   showcasePlayer.addEventListener('close',()=>{
-    markShowcasePopupSeen();
+    dismissShowcasePopup();
     clearShowcasePlayerContent();
     showcasePlayerContent?.removeAttribute('hidden');
-    if(showcasePlayerMinimized)showcasePlayerMinimized.hidden=true;
     showcasePlayerContent?.style.removeProperty('--media-player-ratio');
     showcasePlayer.style.removeProperty('width');
     showcasePlayer.style.removeProperty('height');
     showcasePlayer.style.removeProperty('min-width');
     showcasePlayer.style.removeProperty('min-height');
-    showcasePlayer.classList.remove('is-expanded','is-minimized');
     showcasePlayer.classList.remove('is-pinch-resizing','is-dragging');
     showcaseTouchDrag=null;
     showcaseTouchPointers.clear();
     showcasePinchStart=null;
     if(showcaseLastOpener?.isConnected)showcaseLastOpener.focus();
     showcaseLastOpener=null;
-    showcaseCurrentOpener=null;
-    showcaseCurrentAutomatic=false;
   });
-  showcasePlayer.addEventListener('cancel',markShowcasePopupSeen);
+  showcasePlayer.addEventListener('cancel',dismissShowcasePopup);
 
   const dragHandle=showcasePlayer.querySelector('.media-showcase-player-header');
   let activeDrag=null;
