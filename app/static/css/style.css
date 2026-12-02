@@ -1438,7 +1438,6 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .wishlist-save-form{margin:0}
 .wishlist-save-form button{display:inline-flex;align-items:center;gap:.35rem;padding:.5rem .7rem;border:1px solid #e1c4c7;border-radius:999px;background:#fff;color:#a62632;font:inherit;font-size:.82rem;font-weight:800;cursor:pointer}
 .wishlist-save-form button:hover{background:#fff0f1}
-.product-card-wishlist{padding:0 .6rem .65rem}
 .account-conversation-list,.account-review-list{display:grid;gap:.7rem;margin-top:1rem}
 .account-conversation,.account-review{padding:1rem;border:1px solid var(--border-subtle);border-radius:12px;background:#fff}
 .account-conversation-heading{display:flex;align-items:center;justify-content:space-between;gap:.7rem}

@@ -2771,6 +2771,14 @@ def test_wishlist_is_authenticated_and_duplicate_safe(client, app):
         product = Product.query.filter_by(slug="plain-socks").one()
         product_id = product.id
 
+    shop = client.get("/shop")
+    assert shop.status_code == 200
+    assert b"product-card-wishlist" not in shop.data
+    product_page = client.get("/product/plain-socks")
+    assert product_page.status_code == 200
+    assert b'class="wishlist-save-form product-detail-wishlist"' in product_page.data
+    assert b"Save to wishlist" in product_page.data
+
     first = client.post(f"/account/wishlist/{product_id}", data={"next": "/shop"}, follow_redirects=True)
     assert first.status_code == 200
     second = client.post(f"/account/wishlist/{product_id}", data={"next": "/shop"}, follow_redirects=True)
