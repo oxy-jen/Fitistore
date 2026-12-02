@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 
 from flask import url_for
@@ -22,6 +23,9 @@ SUPPORT_TOPICS = {
     "products": "Products",
 }
 PRESENCE_FRESHNESS = timedelta(seconds=75)
+ORDER_REFERENCE_PROMPT = "Please enter your order reference"
+PRIVATE_TRACKING_CODE_PROMPT = "Please enter your Private Tracking Code"
+ORDER_DETAILS_SHARED_MARKER = "Order details for customer care:"
 _RESOLUTION_REPLIES = (
     {"label": "That answered my question", "action": "resolve"},
     {"label": "Connect me to customer care", "action": "escalate"},
@@ -56,8 +60,76 @@ def support_bot_opening(topic: str, first_name: str, first_message: str) -> dict
     }
 
 
+def support_order_detail_step(bot_message: str) -> str | None:
+    text = (bot_message or "").casefold()
+    if PRIVATE_TRACKING_CODE_PROMPT.casefold() in text:
+        return "tracking_token"
+    if ORDER_REFERENCE_PROMPT.casefold() in text:
+        return "reference"
+    return None
+
+
+def support_order_detail_prompt(step: str) -> str:
+    if step == "reference":
+        return (
+            f"{ORDER_REFERENCE_PROMPT}. You can find it in your order confirmation email "
+            "or text, or in your FityStores account under Orders. It usually starts "
+            "with FITYSTORES-."
+        )
+    return (
+        f"{PRIVATE_TRACKING_CODE_PROMPT}. You can find it on your order confirmation "
+        "page or in the confirmation email."
+    )
+
+
+def support_order_detail_guidance(step: str) -> str:
+    if step == "reference":
+        return (
+            "No worries. Your order reference is in the order confirmation email or text, "
+            "or under Orders in your FityStores account. It usually starts with "
+            "FITYSTORES-. Please enter your order reference when you find it."
+        )
+    return (
+        "No worries. The Private Tracking Code is shown on your order confirmation page. "
+        "If you have the confirmation email, open its “View order status” link; the code "
+        "is the value after tracking_token= in the address bar. Please enter your Private "
+        "Tracking Code only, not the full link."
+    )
+
+
+def support_order_details_help_requested(message: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9]+", " ", (message or "").casefold()).strip()
+    help_phrases = (
+        "i dont know",
+        "i don t know",
+        "i do not know",
+        "dont know",
+        "don t know",
+        "do not know",
+        "i dont understand",
+        "i don t understand",
+        "i do not understand",
+        "dont understand",
+        "don t understand",
+        "do not understand",
+        "where do i get",
+        "where can i find",
+        "where do i find",
+        "where is it",
+        "what is it",
+        "not sure",
+        "cant find",
+        "can t find",
+        "cannot find",
+        "help",
+        "confused",
+    )
+    return any(phrase in normalized for phrase in help_phrases)
+
+
 def support_bot_reply(topic: str, message: str) -> tuple[str, list[dict[str, str]]]:
     text = " ".join((message or "").lower().split())
+    normalized_text = re.sub(r"[^a-z0-9]+", " ", text).strip()
     if topic == "general":
         if any(word in text for word in ("order", "tracking", "track")):
             topic = "orders"
@@ -82,12 +154,31 @@ def support_bot_reply(topic: str, message: str) -> tuple[str, list[dict[str, str
                 "to checkout. The checkout page shows the available payment and delivery choices."
             )
             return answer, list(_RESOLUTION_REPLIES)
-        if any(word in text for word in ("track", "tracking", "where is", "order status", "arrive")):
-            answer = (
-                "Open Orders in your FityStores account to check the latest status. If it has "
-                "not updated, share your order number and customer care can check it for you."
+        if any(
+            phrase in normalized_text
+            for phrase in (
+                "already placed an order",
+                "placed an order",
+                "already ordered",
+                "existing order",
+                "i ordered",
+                "yes i have an existing order",
             )
-            return answer, list(_RESOLUTION_REPLIES)
+        ) or normalized_text == "yes":
+            return support_order_detail_prompt("reference"), []
+        if any(
+            word in text
+            for word in (
+                "track",
+                "tracking",
+                "where is",
+                "order status",
+                "arrive",
+                "late",
+                "delayed",
+            )
+        ):
+            return support_order_detail_prompt("reference"), []
         if any(word in text for word in ("confirm", "confirmation", "receipt", "email")):
             answer = (
                 "Check Orders in your account for the order details, and check your inbox or "
@@ -110,19 +201,6 @@ def support_bot_reply(topic: str, message: str) -> tuple[str, list[dict[str, str
                 "Share your order number and the item you need help with. Customer care will "
                 "confirm the available return or refund steps.",
                 list(_RESOLUTION_REPLIES),
-            )
-        if text in {"yes", "yes, i have an existing order", "i have an existing order"}:
-            return (
-                "What do you need help with?",
-                _message_replies(
-                    ("Order confirmation", "I need an order confirmation"),
-                    ("Order tracking", "I need to track my order"),
-                    ("Payment issue", "I have a payment issue"),
-                    ("Delivery issue", "I have a delivery issue"),
-                    ("Cancellation", "I want to cancel an order"),
-                    ("Return or refund", "I need help with a return or refund"),
-                    ("Something else", "I have another order question"),
-                ) + [{"label": item["label"], "action": item["action"]} for item in _RESOLUTION_REPLIES],
             )
         if text in {"no", "no, help me place an order", "i need help placing an order"}:
             return support_bot_reply(topic, "I need help placing an order")

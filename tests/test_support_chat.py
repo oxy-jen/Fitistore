@@ -119,8 +119,8 @@ def test_customer_chat_collects_names_and_first_message_only_for_chat(support_ap
     assert started.json["message"]["sender_name"] == "Amina Wanjiku"
     assert started.json["bot_message"]["sender_name"] == "FityStores Assistant"
     assert "Hi Amina" in started.json["bot_message"]["body"]
-    assert "Orders in your FityStores account" in started.json["bot_message"]["body"]
-    assert any(reply["action"] == "escalate" for reply in started.json["quick_replies"])
+    assert "Please enter your order reference" in started.json["bot_message"]["body"]
+    assert started.json["quick_replies"] == []
 
     history = customer.get(f"/support/conversations/{conversation_id}/messages")
     assert history.status_code == 200
@@ -228,7 +228,7 @@ def test_first_customer_message_queues_email_without_blocking_bot_reply(support_
     conversation_id = created.json["conversation"]["id"]
     assert created.status_code == 201
     assert created.json["bot_message"]["sender_name"] == "FityStores Assistant"
-    assert "order you have already placed" in created.json["bot_message"]["body"]
+    assert "Please enter your order reference" in created.json["bot_message"]["body"]
     with support_app.app_context():
         notice = EmailMessage.query.filter_by(
             idempotency_key=f"support_request:{conversation_id}"
@@ -258,37 +258,101 @@ def test_first_customer_message_queues_email_without_blocking_bot_reply(support_
 
 
 def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
-    from app.models import EmailMessage, SupportConversation, SupportMessage
+    from app.models import EmailMessage, Order, SupportConversation, SupportMessage
 
     client = support_app.test_client()
     _sign_in_customer(client, support_app)
+    order_reference = "FITYSTORES-260501-ABC123"
+    tracking_code = "private_tracking_code_123456789"
+    with support_app.app_context():
+        db.session.add(
+            Order(
+                reference=order_reference,
+                tracking_token=tracking_code,
+                fulfilment_method="Collection",
+            )
+        )
+        db.session.commit()
+
     started = _start_chat(client, topic="orders", body="I already placed an order.")
     conversation_id = started.json["conversation"]["id"]
+    assert "Please enter your order reference." in started.json["bot_message"]["body"]
 
-    choice = client.post(
+    reference_help = client.post(
         f"/support/conversations/{conversation_id}/messages",
         json={
-            "body": "Yes, I have an existing order",
+            "body": "I don't know where to find it",
             "client_message_id": str(uuid4()),
         },
     )
-    assert choice.status_code == 201
-    assert "What do you need help with?" in choice.json["bot_message"]["body"]
-    assert any(reply["label"] == "Order tracking" for reply in choice.json["quick_replies"])
+    assert reference_help.status_code == 201
+    assert "order confirmation email or text" in reference_help.json["bot_message"]["body"]
+    assert "Please enter your order reference" in reference_help.json["bot_message"]["body"]
 
-    answer = client.post(
+    reference = client.post(
         f"/support/conversations/{conversation_id}/messages",
-        json={"body": "I need to track my order", "client_message_id": str(uuid4())},
+        json={"body": order_reference, "client_message_id": str(uuid4())},
     )
-    assert answer.status_code == 201
-    assert "latest status" in answer.json["bot_message"]["body"]
-    assert {reply["action"] for reply in answer.json["quick_replies"]} == {
-        "resolve",
-        "escalate",
-    }
+    assert reference.status_code == 201
+    assert "Please enter your Private Tracking Code." in reference.json["bot_message"]["body"]
+
+    tracking_help = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={
+            "body": "I don't understand where that is",
+            "client_message_id": str(uuid4()),
+        },
+    )
+    assert tracking_help.status_code == 201
+    assert "confirmation page" in tracking_help.json["bot_message"]["body"]
+    assert "Please enter your Private Tracking Code" in tracking_help.json["bot_message"]["body"]
+
+    invalid_code = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "incorrect_tracking_code", "client_message_id": str(uuid4())},
+    )
+    assert invalid_code.status_code == 201
+    assert invalid_code.json["connect_to_agent"] is False
+    assert "couldn’t verify those details together" in invalid_code.json["bot_message"]["body"]
+    assert "Please enter your order reference" in invalid_code.json["bot_message"]["body"]
+
+    retry_reference = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": order_reference, "client_message_id": str(uuid4())},
+    )
+    assert retry_reference.status_code == 201
+    assert "Please enter your Private Tracking Code" in retry_reference.json["bot_message"]["body"]
+
+    tracking_message_id = str(uuid4())
+    verified = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": tracking_code, "client_message_id": tracking_message_id},
+    )
+    assert verified.status_code == 201
+    assert verified.json["connect_to_agent"] is True
+    assert f"Order Reference: {order_reference}" in verified.json["bot_message"]["body"]
+    assert f"Private Tracking Code: {tracking_code}" in verified.json["bot_message"]["body"]
+    assert "connecting you now" in verified.json["bot_message"]["body"].lower()
+
+    retry = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": tracking_code, "client_message_id": tracking_message_id},
+    )
+    assert retry.status_code == 200
+    assert retry.json["connect_to_agent"] is True
+    assert retry.json["bot_message"]["body"] == verified.json["bot_message"]["body"]
 
     admin = support_app.test_client()
     _sign_in(admin, "1")
+    agent_messages = admin.get(
+        f"/admin/support/api/conversations/{conversation_id}/messages?after=0"
+    )
+    assert agent_messages.status_code == 200
+    assert any(
+        f"Order Reference: {order_reference}" in item["body"]
+        and f"Private Tracking Code: {tracking_code}" in item["body"]
+        for item in agent_messages.json["messages"]
+    )
     inbox_response = admin.get("/admin/support/api/conversations")
     assert inbox_response.headers["Cache-Control"] == "private, no-store"
     waiting = inbox_response.json["conversations"]

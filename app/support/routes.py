@@ -34,6 +34,7 @@ from app.extensions import db, socketio
 from app.models import (
     AdminUser,
     EmailMessage,
+    Order,
     SupportAttachment,
     SupportAgentPresence,
     SupportAuditEvent,
@@ -44,6 +45,7 @@ from app.models import (
 from app.services.customer_mail import deliver_email, queue_email
 from app.services.support_chat import (
     PRESENCE_FRESHNESS,
+    ORDER_DETAILS_SHARED_MARKER,
     SUPPORT_TOPICS,
     allow_support_action,
     can_access_support_conversation,
@@ -56,6 +58,10 @@ from app.services.support_chat import (
     presence_is_fresh,
     support_bot_opening,
     support_bot_reply,
+    support_order_detail_guidance,
+    support_order_detail_prompt,
+    support_order_detail_step,
+    support_order_details_help_requested,
 )
 
 logger = logging.getLogger(__name__)
@@ -447,17 +453,143 @@ def _store_bot_message(
     body: str,
     triggering_message_id: str,
 ) -> tuple[SupportMessage, bool]:
-    namespace = uuid5(NAMESPACE_URL, str(current_app.secret_key))
-    bot_message_id = str(uuid5(
-        namespace,
-        f"support-bot:{conversation.public_id}:{triggering_message_id}",
-    ))
+    bot_message_id = _bot_message_id_for_trigger(conversation, triggering_message_id)
     return _store_message(
         conversation,
         body,
         bot_message_id,
         sender_type="agent",
         sender_name="FityStores Assistant",
+    )
+
+
+def _bot_message_id_for_trigger(
+    conversation: SupportConversation,
+    triggering_message_id: str,
+) -> str:
+    namespace = uuid5(NAMESPACE_URL, str(current_app.secret_key))
+    return str(uuid5(
+        namespace,
+        f"support-bot:{conversation.public_id}:{triggering_message_id}",
+    ))
+
+
+def _bot_message_for_trigger(
+    conversation: SupportConversation,
+    triggering_message_id: str,
+) -> SupportMessage | None:
+    return SupportMessage.query.filter_by(
+        conversation_id=conversation.id,
+        client_message_id=_bot_message_id_for_trigger(conversation, triggering_message_id),
+    ).first()
+
+
+def _latest_order_detail_step(conversation: SupportConversation) -> str | None:
+    latest_bot_message = SupportMessage.query.filter(
+        SupportMessage.conversation_id == conversation.id,
+        SupportMessage.sender_type == "agent",
+        SupportMessage.sender_admin_id.is_(None),
+        SupportMessage.sender_name == "FityStores Assistant",
+    ).order_by(SupportMessage.id.desc()).first()
+    return support_order_detail_step(latest_bot_message.body if latest_bot_message else "")
+
+
+def _parse_order_reference(value: str) -> str | None:
+    reference = re.sub(
+        r"^(?:order\s*(?:reference|ref)\s*[:#-]\s*)",
+        "",
+        value.strip(),
+        flags=re.IGNORECASE,
+    )
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,24}", reference):
+        return None
+    return reference.upper()
+
+
+def _parse_private_tracking_code(value: str) -> str | None:
+    tracking_code = re.sub(
+        r"^(?:private\s+tracking\s+code|tracking\s+code)\s*[:#-]\s*",
+        "",
+        value.strip(),
+        flags=re.IGNORECASE,
+    )
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", tracking_code):
+        return None
+    return tracking_code
+
+
+def _order_reference_from_conversation(
+    conversation: SupportConversation,
+) -> str | None:
+    latest_bot_message = SupportMessage.query.filter(
+        SupportMessage.conversation_id == conversation.id,
+        SupportMessage.sender_type == "agent",
+        SupportMessage.sender_admin_id.is_(None),
+        SupportMessage.sender_name == "FityStores Assistant",
+    ).order_by(SupportMessage.id.desc()).first()
+    if not latest_bot_message:
+        return None
+    customer_messages = SupportMessage.query.filter(
+        SupportMessage.conversation_id == conversation.id,
+        SupportMessage.sender_type == "customer",
+        SupportMessage.id < latest_bot_message.id,
+    ).order_by(SupportMessage.id.desc()).all()
+    for customer_message in customer_messages:
+        reference = _parse_order_reference(customer_message.body)
+        if reference:
+            return reference
+    return None
+
+
+def _order_detail_reply(
+    conversation: SupportConversation,
+    step: str,
+    body: str,
+) -> tuple[str, list[dict[str, str]], bool]:
+    if support_order_details_help_requested(body):
+        return support_order_detail_guidance(step), [], False
+
+    if step == "reference":
+        if not _parse_order_reference(body):
+            return (
+                "That doesn’t look like an order reference. "
+                + support_order_detail_prompt(step),
+                [],
+                False,
+            )
+        return support_order_detail_prompt("tracking_token"), [], False
+
+    tracking_code = _parse_private_tracking_code(body)
+    if not tracking_code:
+        return (
+            "I couldn’t read that as a Private Tracking Code. "
+            + support_order_detail_prompt("tracking_token"),
+            [],
+            False,
+        )
+
+    reference = _order_reference_from_conversation(conversation)
+    order = (
+        Order.query.filter_by(reference=reference, tracking_token=tracking_code).first()
+        if reference
+        else None
+    )
+    if not order:
+        return (
+            "I couldn’t verify those details together. Please check both codes; let’s "
+            "enter them again. "
+            + support_order_detail_prompt("reference"),
+            [],
+            False,
+        )
+
+    return (
+        f"{ORDER_DETAILS_SHARED_MARKER}\n"
+        f"Order Reference: {order.reference}\n"
+        f"Private Tracking Code: {order.tracking_token}\n"
+        "I’ve shared these details with customer care and am connecting you now.",
+        [],
+        True,
     )
 
 
@@ -821,6 +953,23 @@ def customer_send_message(public_id: str):
             return jsonify({"error": "Message identifier was already used."}), 409
         message = existing
         created = False
+        previous_bot_message = _bot_message_for_trigger(conversation, client_message_id)
+        if previous_bot_message and (
+            support_order_detail_step(previous_bot_message.body)
+            or ORDER_DETAILS_SHARED_MARKER in previous_bot_message.body
+        ):
+            return jsonify(
+                {
+                    "message": message_payload(message),
+                    "bot_message": message_payload(previous_bot_message),
+                    "quick_replies": [],
+                    "connect_to_agent": (
+                        ORDER_DETAILS_SHARED_MARKER in previous_bot_message.body
+                        and conversation.status == "waiting"
+                        and not conversation.escalation_requested_at
+                    ),
+                }
+            ), 200
     else:
         if not allow_support_action("support_message", identity, limit=20, window_minutes=5):
             return jsonify({"error": "You are sending messages too quickly. Please wait a moment."}), 429
@@ -845,10 +994,24 @@ def customer_send_message(public_id: str):
         _emit_message(conversation, message)
     bot_message = None
     quick_replies = []
+    connect_to_agent = False
     if conversation.status == "waiting" and not conversation.escalation_requested_at:
         try:
-            answer, quick_replies = support_bot_reply(conversation.topic, body)
-            if attachment:
+            order_detail_step = _latest_order_detail_step(conversation)
+            if order_detail_step and attachment:
+                answer = (
+                    "I’ve received your file. To continue with your order, "
+                    + support_order_detail_prompt(order_detail_step)
+                )
+            elif order_detail_step:
+                answer, quick_replies, connect_to_agent = _order_detail_reply(
+                    conversation,
+                    order_detail_step,
+                    body,
+                )
+            else:
+                answer, quick_replies = support_bot_reply(conversation.topic, body)
+            if attachment and not order_detail_step:
                 answer = (
                     "I’ve received your file. If you need a staff member to review it, "
                     "choose “Connect me to customer care” when you’re ready."
@@ -873,6 +1036,7 @@ def customer_send_message(public_id: str):
             "message": message_payload(message),
             "bot_message": message_payload(bot_message) if bot_message else None,
             "quick_replies": quick_replies,
+            "connect_to_agent": connect_to_agent,
         }
     ), 201 if created else 200
 
