@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 from xml.sax.saxutils import escape
 from app.extensions import db, csrf
-from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, FinancialAuditEvent, LoyaltyTransaction, Order, OrderItem, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
+from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, FinancialAuditEvent, LoyaltyTransaction, Order, OrderItem, OrderLocationUpdate, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
 from app.services.cart import validate_cart
 from app.services.orders import create_checkout_order
 from app.services.settings import current_settings
@@ -927,15 +927,12 @@ def render_tracking_page(order=None):
                 "longitude": order.delivery_longitude,
                 "label": address or "Delivery destination",
             },
-            "updates": [
-                {
-                    "latitude": update.latitude,
-                    "longitude": update.longitude,
-                    "label": update.label,
-                    "time": update.created_at.strftime("%d %b %Y, %H:%M"),
-                }
-                for update in order.location_updates[-30:]
-            ],
+            "updates": _serialize_tracking_location_updates(order.id),
+            "updates_url": url_for(
+                "public.order_tracking_location_updates",
+                reference=order.reference,
+                tracking_token=order.tracking_token,
+            ),
         }
     return render_template(
         "track_order.html",
@@ -945,6 +942,26 @@ def render_tracking_page(order=None):
         tracking_steps=tracking_steps_for(order),
         tracking_map=tracking_map,
     )
+
+
+def _serialize_tracking_location_updates(order_id):
+    updates = (
+        OrderLocationUpdate.query
+        .filter_by(order_id=order_id)
+        .order_by(OrderLocationUpdate.created_at.desc(), OrderLocationUpdate.id.desc())
+        .limit(30)
+        .all()
+    )
+    return [
+        {
+            "id": update.id,
+            "latitude": update.latitude,
+            "longitude": update.longitude,
+            "label": update.label,
+            "time": update.created_at.strftime("%d %b %Y, %H:%M"),
+        }
+        for update in reversed(updates)
+    ]
 
 
 @public_bp.route("/track", methods=["GET", "POST"])
@@ -957,6 +974,23 @@ def track_order():
         if not order:
             flash("We could not find an order with that reference and tracking code.", "error")
     return render_tracking_page(order)
+
+
+@public_bp.get("/api/track/<reference>/locations")
+def order_tracking_location_updates(reference):
+    token = (request.args.get("tracking_token") or "").strip()
+    order = Order.query.filter_by(reference=reference, tracking_token=token).first() if token else None
+    if (
+        not order
+        or order.fulfilment_method == "Collection"
+        or order.delivery_latitude is None
+        or order.delivery_longitude is None
+    ):
+        return jsonify({"error": "Tracking information was not found."}), 404
+
+    response = make_response(jsonify({"updates": _serialize_tracking_location_updates(order.id)}))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @public_bp.route("/track/<reference>/<tracking_token>", methods=["GET", "POST"])

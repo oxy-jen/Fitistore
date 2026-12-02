@@ -3275,38 +3275,55 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
         assert order.delivery_longitude == pytest.approx(36.9532)
         assert "Delivery address: Country: Kenya, County: Nyeri" in order.instructions
 
+    anonymous = app.test_client()
+    anonymous_update = anonymous.post(
+        f"/admin/orders/{order_id}/location",
+        json={"latitude": -0.549, "longitude": 36.954},
+    )
+    assert anonymous_update.status_code in (302, 401)
+
     client.post("/admin/login", data={"username": "owner", "password": "secret123"})
-    invalid_update = client.post(f"/admin/orders/{order_id}", data={
+    manual_update = client.post(f"/admin/orders/{order_id}", data={
         "status": "Order received",
         "payment_status": "Awaiting payment",
         "notes": "",
-        "tracking_location_label": "Outside the valid range",
-        "tracking_location_latitude": "91",
+        "tracking_location_label": "Manual location",
+        "tracking_location_latitude": "-0.549",
         "tracking_location_longitude": "36.95",
     }, follow_redirects=True)
-    assert b"coordinates are outside the valid range" in invalid_update.data
+    assert b"Manual map coordinates are no longer accepted" in manual_update.data
+    invalid_update = client.post(
+        f"/admin/orders/{order_id}/location",
+        json={"latitude": 91, "longitude": 36.95},
+    )
+    assert invalid_update.status_code == 400
+    assert b"outside the valid range" in invalid_update.data
     with app.app_context():
         from app.models import OrderLocationUpdate
         assert OrderLocationUpdate.query.filter_by(order_id=order_id).count() == 0
 
     admin_page = client.get("/admin/orders")
     assert admin_page.status_code == 200
-    assert b"Add delivery location update" in admin_page.data
-    recorded = client.post(f"/admin/orders/{order_id}", data={
-        "status": "Order received",
-        "payment_status": "Awaiting payment",
-        "notes": "",
-        "tracking_location_label": "Othaya town centre",
-        "tracking_location_latitude": "-0.549000",
-        "tracking_location_longitude": "36.954000",
-    }, follow_redirects=True)
+    assert b"Share delivery location" in admin_page.data
+    assert b"Use current location and start sharing" in admin_page.data
+    assert b"every 5 minutes" in admin_page.data
+    assert b'name="tracking_location_latitude"' not in admin_page.data
+    assert b'name="tracking_location_longitude"' not in admin_page.data
+    assert b"data-location-update-url" in admin_page.data
+    recorded = client.post(
+        f"/admin/orders/{order_id}/location",
+        json={"latitude": -0.549, "longitude": 36.954},
+    )
     assert recorded.status_code == 200
-    assert b"Order updated" in recorded.data
+    assert recorded.get_json()["ok"] is True
+    assert recorded.headers["Cache-Control"] == "no-store"
 
     with app.app_context():
         from app.models import OrderLocationUpdate
         update = OrderLocationUpdate.query.filter_by(order_id=order_id).one()
-        assert update.label == "Othaya town centre"
+        assert update.label == "FityStores delivery team"
+        assert update.latitude == pytest.approx(-0.549)
+        assert update.longitude == pytest.approx(36.954)
         assert update.admin.username == "owner"
 
     denied = client.get("/track", query_string={"reference": reference, "tracking_token": "wrong"})
@@ -3315,8 +3332,22 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     assert tracking.status_code == 200
     assert b"Delivery map" in tracking.data
     assert b"Market View" in tracking.data
-    assert b"Othaya town centre" in tracking.data
-    assert b"does not provide live GPS tracking" in tracking.data
+    assert b"FityStores delivery team" in tracking.data
+    assert b"every 5 minutes" in tracking.data
+    assert b"approximate straight-line distance" in tracking.data
+
+    private_updates = client.get(
+        f"/api/track/{reference}/locations",
+        query_string={"tracking_token": token},
+    )
+    assert private_updates.status_code == 200
+    assert private_updates.headers["Cache-Control"] == "private, no-store"
+    assert private_updates.get_json()["updates"][-1]["label"] == "FityStores delivery team"
+    denied_updates = client.get(
+        f"/api/track/{reference}/locations",
+        query_string={"tracking_token": "wrong"},
+    )
+    assert denied_updates.status_code == 404
 
 
 def test_order_tracking_schema_migration_is_repeatable_and_preserves_orders(app):

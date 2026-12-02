@@ -5,11 +5,11 @@
 .order-location-editor summary{cursor:pointer;font-weight:700}
 .order-location-editor p{color:#626d7b;font-size:13px}
 .order-location-map{height:250px;margin:12px 0;border:1px solid #dfe4ea;border-radius:10px}
-.order-location-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
-.order-location-fields label{display:grid;gap:5px;font-size:12px;font-weight:650}
-.order-location-fields input{min-width:0;padding:9px;border:1px solid #d5dbe3;border-radius:8px;font:inherit}
+.order-location-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.order-location-controls p{flex:1 1 100%;margin:0}
+.order-location-map-status{margin:0 0 10px}
 .order-location-history{margin-top:12px}
-@media(max-width:650px){.order-location-fields{grid-template-columns:1fr}}
+@media(max-width:650px){.order-location-controls .btn{width:100%}}
 </style>
 
 <section class="page-head">
@@ -83,29 +83,27 @@
       {% endfor %}
     </select>
     <input name="notes" value="{{ order.notes }}" placeholder="Internal notes">
-    {% if order.fulfilment_method != "Collection" %}
-    <details class="order-location-editor">
-      <summary>Add delivery location update</summary>
-      <p>Record a position provided by the FityStores team or rider. This is a manual update, not live GPS tracking.</p>
+    {% if order.fulfilment_method != "Collection" and order.status not in ["Completed", "Cancelled"] %}
+    <details class="order-location-editor" data-order-location-tracker data-location-update-url="{{ url_for('admin.update_order_location', order_id=order.id) }}">
+      <summary>Share delivery location</summary>
+      <p>Start sharing from the delivery team’s phone. Your browser will ask for location permission, save the first position immediately, and send another every 5 minutes while this page stays open. No separate GPS tracker is needed. Stop sharing any time.</p>
       <div
         class="order-location-map"
         data-tracking-update-map
-        data-latitude-input="tracking-latitude-{{ order.id }}"
-        data-longitude-input="tracking-longitude-{{ order.id }}"
         data-center-latitude="{{ order.location_updates[-1].latitude if order.location_updates else order.delivery_latitude if order.delivery_latitude is not none else '' }}"
         data-center-longitude="{{ order.location_updates[-1].longitude if order.location_updates else order.delivery_longitude if order.delivery_longitude is not none else '' }}"
-        aria-label="Select the latest delivery position on OpenStreetMap"
+        data-current-latitude="{{ order.location_updates[-1].latitude if order.location_updates else '' }}"
+        data-current-longitude="{{ order.location_updates[-1].longitude if order.location_updates else '' }}"
+        data-current-time="{{ order.location_updates[-1].created_at.strftime('%d %b %Y, %H:%M') if order.location_updates else '' }}"
+        data-destination-latitude="{{ order.delivery_latitude if order.delivery_latitude is not none else '' }}"
+        data-destination-longitude="{{ order.delivery_longitude if order.delivery_longitude is not none else '' }}"
+        aria-label="Map showing the latest delivery team position and customer destination"
       ></div>
-      <div class="order-location-fields">
-        <label>Location label
-          <input name="tracking_location_label" maxlength="180" placeholder="e.g. Near Othaya town centre">
-        </label>
-        <label>Latitude
-          <input id="tracking-latitude-{{ order.id }}" name="tracking_location_latitude" type="number" step="any" min="-90" max="90" inputmode="decimal">
-        </label>
-        <label>Longitude
-          <input id="tracking-longitude-{{ order.id }}" name="tracking_location_longitude" type="number" step="any" min="-180" max="180" inputmode="decimal">
-        </label>
+      <p class="order-location-map-status" data-tracking-map-status role="status" aria-live="polite">Expand this section to load the map.</p>
+      <div class="order-location-controls">
+        <p data-location-sharing-status role="status" aria-live="polite">Location sharing is off. Start sharing to send the team’s current position to the customer.</p>
+        <button class="btn primary" type="button" data-location-share-start>Use current location and start sharing</button>
+        <button class="btn" type="button" data-location-share-stop hidden>Stop sharing</button>
       </div>
     </details>
     {% endif %}
@@ -127,7 +125,7 @@
     <summary>Delivery location history</summary>
     <ol class="timeline">
       {% for update in order.location_updates|reverse %}
-      <li>{{ update.created_at.strftime('%Y-%m-%d %H:%M') }}: {{ update.label }} ({{ "%.6f"|format(update.latitude) }}, {{ "%.6f"|format(update.longitude) }}){% if update.admin %} by {{ update.admin.username }}{% endif %}</li>
+    <li>{{ update.created_at.strftime('%Y-%m-%d %H:%M') }}: {{ update.label }}{% if update.admin %} by {{ update.admin.username }}{% endif %}</li>
       {% endfor %}
     </ol>
   </details>
@@ -138,5 +136,5 @@
 {% endfor %}
 
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script defer src="{{ url_for('static', filename='js/tracking-update-map.js') }}?v=delivery-map-1"></script>
+<script defer src="{{ url_for('static', filename='js/tracking-update-map.js') }}?v=delivery-gps-sharing-v2"></script>
 {% endblock %}

@@ -1159,10 +1159,10 @@
                         {% if tracking_map %}
                         <section class="tr-map-card" aria-labelledby="tr-map-title">
                             <h4 id="tr-map-title">{{ 'Pickup point map' if order.fulfilment_method == 'Pickup point' else 'Delivery map' }}</h4>
-                            <p>The selected location is from the address provided at checkout. Updates appear when recorded by the FityStores team.</p>
+                            <p>The map refreshes automatically as your delivery team shares its current position. It shows the latest position, the destination, and the approximate straight-line distance between them.</p>
                             <div id="order-tracking-map" class="tr-map-canvas" role="application" aria-label="Map showing delivery destination and recorded team location updates"></div>
                             <p id="order-tracking-map-status" class="tr-map-status" role="status" aria-live="polite">Loading delivery map…</p>
-                            <p class="tr-map-disclaimer">The dashed line is illustrative, not a road route. Positions are manually recorded by FityStores; this map does not provide live GPS tracking. Map data © OpenStreetMap contributors.</p>
+                            <p class="tr-map-disclaimer">When the delivery team starts sharing from its phone, the location is saved immediately and refreshed every 5 minutes while sharing is active. The dashed line and distance are straight-line estimates, not a road route or ETA. Map data © OpenStreetMap contributors.</p>
                         </section>
                         <script id="order-tracking-map-data" type="application/json">{{ tracking_map|tojson }}</script>
                         {% elif order.delivery_latitude is none or order.delivery_longitude is none %}
@@ -1364,7 +1364,7 @@
 </script>
 
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script defer src="{{ url_for('static', filename='js/order-tracking-map.js') }}?v=delivery-map-1"></script>
+<script defer src="{{ url_for('static', filename='js/order-tracking-map.js') }}?v=delivery-gps-refresh-v2"></script>
 
 {% endblock %}
 

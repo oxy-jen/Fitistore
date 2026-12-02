@@ -2939,38 +2939,78 @@ def orders():
     status_options = {order.id: allowed_order_statuses(order) for order in orders}
     return render_template("admin/orders.html", title="Orders", orders=orders, fulfilment_statuses=FULFILMENT_STATUSES, status_options=status_options, payment_statuses=PAYMENT_STATUSES, q=q, status=status, payment_status=payment_status)
 
+@admin_bp.post("/orders/<int:order_id>/location")
+@login_required
+def update_order_location(order_id):
+    order = Order.query.get_or_404(order_id)
+    if order.fulfilment_method == "Collection":
+        return jsonify({"ok": False, "error": "Location sharing is only available for delivery orders."}), 400
+    if order.status in {"Completed", "Cancelled"}:
+        return jsonify({"ok": False, "error": "Location sharing has ended for this order."}), 400
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "error": "A valid current location is required."}), 400
+    raw_latitude = payload.get("latitude")
+    raw_longitude = payload.get("longitude")
+    if (
+        isinstance(raw_latitude, bool)
+        or isinstance(raw_longitude, bool)
+        or not isinstance(raw_latitude, (int, float))
+        or not isinstance(raw_longitude, (int, float))
+    ):
+        return jsonify({"ok": False, "error": "A valid current location is required."}), 400
+
+    latitude = float(raw_latitude)
+    longitude = float(raw_longitude)
+    if (
+        not math.isfinite(latitude)
+        or not math.isfinite(longitude)
+        or not (-90 <= latitude <= 90 and -180 <= longitude <= 180)
+    ):
+        return jsonify({"ok": False, "error": "The current location is outside the valid range."}), 400
+
+    location_update = OrderLocationUpdate(
+        order=order,
+        admin=current_user,
+        label="FityStores delivery team",
+        latitude=latitude,
+        longitude=longitude,
+    )
+    try:
+        db.session.add(location_update)
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("order_location_update_database_failure order_id=%s error_type=%s", order_id, type(exc).__name__)
+        return jsonify({"ok": False, "error": "The current location could not be saved. Try again shortly."}), 500
+
+    response = jsonify({
+        "ok": True,
+        "location": {
+            "id": location_update.id,
+            "latitude": location_update.latitude,
+            "longitude": location_update.longitude,
+            "label": location_update.label,
+            "time": location_update.created_at.strftime("%d %b %Y, %H:%M"),
+        },
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @admin_bp.post("/orders/<int:order_id>")
 @login_required
 def update_order(order_id):
     order = Order.query.get_or_404(order_id)
     try:
+        if any((request.form.get(name) or "").strip() for name in (
+            "tracking_location_label",
+            "tracking_location_latitude",
+            "tracking_location_longitude",
+        )):
+            raise ValueError("Manual map coordinates are no longer accepted. Use the current-location sharing control.")
         changes = update_order_status(order, request.form.get("status", order.status), request.form.get("payment_status", order.payment_status), request.form.get("notes", order.notes), current_user)
-        location_label = (request.form.get("tracking_location_label") or "").strip()
-        raw_latitude = (request.form.get("tracking_location_latitude") or "").strip()
-        raw_longitude = (request.form.get("tracking_location_longitude") or "").strip()
-        location_update_added = False
-        if location_label or raw_latitude or raw_longitude:
-            if order.fulfilment_method == "Collection":
-                raise ValueError("Map location updates are only available for delivery orders.")
-            if not location_label or not raw_latitude or not raw_longitude:
-                raise ValueError("Enter a location label, latitude, and longitude together for a map update.")
-            try:
-                latitude = float(raw_latitude)
-                longitude = float(raw_longitude)
-            except ValueError as exc:
-                raise ValueError("Enter valid numeric coordinates for the map update.") from exc
-            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
-                raise ValueError("The map update coordinates are outside the valid range.")
-            if len(location_label) > 180:
-                raise ValueError("The map update label must be 180 characters or fewer.")
-            db.session.add(OrderLocationUpdate(
-                order=order,
-                admin=current_user,
-                label=location_label,
-                latitude=latitude,
-                longitude=longitude,
-            ))
-            location_update_added = True
         db.session.commit()
         status_email_outcome = None
         if any(field == "status" for field, _old, _new in changes):
@@ -3008,7 +3048,7 @@ def update_order(order_id):
                 notify_order_event(order, "payment_failed", f"payment-failed:{event.id}" if event else f"payment-failed:{order.id}")
             except Exception as exc:
                 current_app.logger.error("payment_failure_notification_queue_failed order_id=%s error_type=%s", order.id, type(exc).__name__)
-        flash("Order updated." if changes or location_update_added else "No status change was needed.", "success")
+        flash("Order updated." if changes else "No status change was needed.", "success")
         if status_email_outcome == "queued":
             flash("Customer status email is awaiting provider delivery or recovery.", "info")
         elif status_email_outcome == "sending":
