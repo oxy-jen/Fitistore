@@ -1,10 +1,12 @@
-{% set home_quick_add_card = (fresh_arrival_card|default(false)) or (most_added_home_card|default(false)) or (home_product_card|default(false)) %}
-<article class="product-card neu-card shop-product-card{% if compact_product_card|default(false) %} most-added-product-card{% endif %}{% if fresh_arrival_card|default(false) %} fresh-arrival-product-card{% endif %}{% if home_quick_add_card %} home-quick-add-card{% endif %}{% if product.id in (search_match_product_ids|default([])) %} search-match-product{% endif %}" data-product-card="{{ product.id }}" data-category-group="{{ category_group_key(product.category.name) or 'other' }}">
+{% set category_pick_home_card = category_pick_home_card|default(false) %}
+{% set home_quick_add_card = (fresh_arrival_card|default(false)) or (most_added_home_card|default(false)) or (home_product_card|default(false)) or category_pick_home_card %}
+<article class="product-card neu-card shop-product-card{% if compact_product_card|default(false) %} most-added-product-card{% endif %}{% if fresh_arrival_card|default(false) %} fresh-arrival-product-card{% endif %}{% if home_quick_add_card %} home-quick-add-card{% endif %}{% if category_pick_home_card %} category-pick-product-card{% endif %}{% if product.id in (search_match_product_ids|default([])) %} search-match-product{% endif %}" data-product-card="{{ product.id }}" data-category-group="{{ category_group_key(product.category.name) or 'other' }}">
   {% set image = crop_preview_image if crop_preview_image is defined else product_display_image(product) %}
   {% if crop_profile_override is defined %}{% set crop_profile = crop_profile_override %}
   {% elif shop_listing_card|default(false) %}{% set crop_profile = 'shop' %}
   {% elif fresh_arrival_card|default(false) %}{% set crop_profile = 'featured' %}
   {% elif most_added_home_card|default(false) %}{% set crop_profile = 'most_added' %}
+  {% elif category_pick_home_card %}{% set crop_profile = 'related' %}
   {% elif home_product_card|default(false) %}{% set crop_profile = 'mamba' %}
   {% elif compact_product_card|default(false) %}{% set crop_profile = 'related' %}
   {% elif image_crop_profile is defined %}{% set crop_profile = image_crop_profile %}
@@ -30,7 +32,7 @@
     {% if crop_preview_image is defined %}<span class="product-image-crop-overlay" aria-hidden="true"><span class="product-image-crop-frame" data-crop-frame><span class="product-image-crop-handle is-top" data-crop-edge="top"></span><span class="product-image-crop-handle is-right" data-crop-edge="right"></span><span class="product-image-crop-handle is-bottom" data-crop-edge="bottom"></span><span class="product-image-crop-handle is-left" data-crop-edge="left"></span></span></span>{% endif %}
     {% if not compact_product_card|default(false) %}{% if display_stock < 1 %}<span class="product-card-badge is-unavailable">Out of stock</span>{% elif product.has_discount %}<span class="discount-ribbon" aria-label="{{ ((product.previous_price_cents - product.price_cents) * 100 // product.previous_price_cents) }}% discount">Sale</span>{% elif requires_option_choice %}<span class="badge">Options</span>{% endif %}{% endif %}
   </a>
-  {% if home_quick_add_card %}
+  {% if home_quick_add_card and not category_pick_home_card %}
     {% if can_quick_add %}<button class="home-card-quick-add add-cart" type="button" data-compact-add data-product-id="{{ product.id }}" data-name="{{ product.name }}" aria-label="Add {{ product.name }} to cart" title="Add {{ product.name }} to cart"><span aria-hidden="true">+</span></button>
     {% elif display_stock > 0 %}<a class="home-card-quick-add" href="{{ url_for('public.product_detail', slug=product.slug) }}" aria-label="{{ 'Choose options for' if requires_option_choice else 'View details for' }} {{ product.name }}" title="{{ 'Choose options for' if requires_option_choice else 'View details for' }} {{ product.name }}"><span aria-hidden="true">+</span></a>
     {% else %}<button class="home-card-quick-add" type="button" disabled aria-label="{{ product.name }} is out of stock" title="Out of stock"><span aria-hidden="true">+</span></button>{% endif %}
@@ -42,8 +44,13 @@
       <h3 class="most-added-product-name"><a href="{{ url_for('public.product_detail', slug=product.slug) }}">{{ product.name }}</a></h3>
       <div class="most-added-price-row"><span class="most-added-price">{% if variant_count and product.min_variant_price_cents is not none %}{% if product.min_variant_price_cents == product.max_variant_price_cents %}{{ money(product.min_variant_price_cents, settings.currency) }}{% else %}From {{ money(product.min_variant_price_cents, settings.currency) }}{% endif %}{% elif product.price_cents is not none %}{{ money(product.price_cents, settings.currency) }}{% else %}Ask for price{% endif %}</span>{% if product.has_discount and not variant_count %}<span class="most-added-discount">{{ ((product.previous_price_cents - product.price_cents) * 100 // product.previous_price_cents) }}% off</span>{% endif %}</div>
       {% if product.has_discount and not variant_count %}<p class="most-added-original-price"><s>{{ money(product.previous_price_cents, settings.currency) }}</s></p>{% endif %}
-      {% if not (most_added_home_card|default(false)) %}<p class="stock {{ 'bad' if display_stock == 0 else 'warn' if display_stock <= product.low_stock_threshold else '' }}">{% if display_stock > 0 %}{{ display_stock }} available{% if variant_count %} across options{% endif %}{% else %}Out of stock{% endif %}</p>{% endif %}
+      {% if not (most_added_home_card|default(false)) and not category_pick_home_card %}<p class="stock {{ 'bad' if display_stock == 0 else 'warn' if display_stock <= product.low_stock_threshold else '' }}">{% if display_stock > 0 %}{{ display_stock }} available{% if variant_count %} across options{% endif %}{% else %}Out of stock{% endif %}</p>{% endif %}
       <div class="shop-card-actions">
+        {% if category_pick_home_card %}
+          {% if can_quick_add %}<button class="btn primary add-cart category-pick-add" type="button" data-compact-add data-product-id="{{ product.id }}" data-name="{{ product.name }}" aria-label="Add {{ product.name }} to cart"><span>Add to Cart</span></button>
+          {% elif requires_option_choice %}<a class="btn primary category-pick-add" href="{{ url_for('public.product_detail', slug=product.slug) }}" aria-label="Choose options for {{ product.name }}"><span>Choose options</span></a>
+          {% else %}<a class="btn primary category-pick-add" href="{{ url_for('public.product_detail', slug=product.slug) }}" aria-label="View {{ product.name }}"><span>View product</span></a>{% endif %}
+        {% else %}
         {% if not home_quick_add_card %}
         {% if display_stock < 1 %}<button class="btn primary most-added-add" type="button" disabled aria-label="{{ product.name }} is out of stock"><svg class="icon"><use href="#icon-cart"></use></svg><span>Out of stock</span></button>
         {% elif product.price_cents is none and not requires_option_choice %}<a class="btn primary most-added-add" href="{{ url_for('public.product_detail', slug=product.slug) }}" aria-label="View {{ product.name }}"><svg class="icon"><use href="#icon-arrow"></use></svg><span>View product</span></a>
@@ -52,9 +59,10 @@
         {% endif %}
         <button class="most-added-icon-action" type="button" data-cart-count-toggle aria-expanded="false" aria-controls="cart-count-{{ product.id }}" aria-label="Show how many {{ product.name }} items shoppers have added to carts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
         {% if not (most_added_home_card|default(false)) %}<button class="most-added-icon-action most-added-like" type="button" data-product-like data-url="{{ url_for('public.api_toggle_product_like', product_id=product.id) }}" data-liked="{{ 'true' if product.id in (liked_product_ids|default([])) else 'false' }}" aria-pressed="{{ 'true' if product.id in (liked_product_ids|default([])) else 'false' }}" aria-label="{{ 'Unlike' if product.id in (liked_product_ids|default([])) else 'Like' }} {{ product.name }}" {% if not (product_likes_enabled|default(false)) %}disabled title="Likes are temporarily unavailable"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.5 5.5 0 0 0-7.8 0L12 5.9l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.3 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg><span data-like-count>{{ (product_like_counts|default({})).get(product.id, 0) }}</span></button>{% endif %}
+        {% endif %}
       </div>
-      <p class="most-added-cart-count" id="cart-count-{{ product.id }}{{ preview_id_suffix }}" hidden>{{ (cart_add_counts|default({})).get(product.id, 0) }} items added to carts</p>
-      {% if not (most_added_home_card|default(false)) %}<a class="most-added-view-detail" href="{{ url_for('public.product_detail', slug=product.slug) }}">View detail <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>{% endif %}
+      {% if not category_pick_home_card %}<p class="most-added-cart-count" id="cart-count-{{ product.id }}{{ preview_id_suffix }}" hidden>{{ (cart_add_counts|default({})).get(product.id, 0) }} items added to carts</p>{% endif %}
+      {% if not (most_added_home_card|default(false)) and not category_pick_home_card %}<a class="most-added-view-detail" href="{{ url_for('public.product_detail', slug=product.slug) }}">View detail <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>{% endif %}
     {% else %}
     <p class="category">{{ product.category.name }}</p>
     <h3><a href="{{ url_for('public.product_detail', slug=product.slug) }}">{{ product.name }}</a></h3>

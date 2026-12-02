@@ -1526,7 +1526,7 @@ def test_homepage_most_added_carousel_keeps_popularity_order_and_pagination_cont
 
     rv = client.get("/")
     assert rv.status_code == 200
-    section = rv.data[rv.data.index(b'id="most-added"'):rv.data.index(b'id="category-showcase"')]
+    section = rv.data[rv.data.index(b'id="most-added"'):rv.data.index(b'id="category-picks"')]
     assert b'data-most-added' in section
     assert b'data-most-added-track' in section
     assert b'data-most-added-prev' in section
@@ -1550,6 +1550,56 @@ def test_homepage_most_added_carousel_keeps_popularity_order_and_pagination_cont
     assert b'<span>Choose options</span>' not in section
     assert b'href="/product/plain-socks"' in section
     assert section.index(b"Unpriced Cap") < section.index(b"Plain Socks")
+
+
+def test_homepage_category_picks_sort_by_category_size_and_render_two_scroll_rows(client, app):
+    with app.app_context():
+        popular = Category(name="Popular Home Picks", slug="popular-home-picks")
+        db.session.add(popular)
+        db.session.flush()
+        popular_products = [
+            Product(
+                name=f"Popular Pick {index}",
+                slug=f"popular-pick-{index}",
+                category=popular,
+                price_cents=15000,
+                stock_quantity=3,
+                active=True,
+            )
+            for index in range(3)
+        ]
+        unavailable = Product(
+            name="Unavailable Popular Pick",
+            slug="unavailable-popular-pick",
+            category=popular,
+            price_cents=15000,
+            stock_quantity=0,
+            active=True,
+        )
+        db.session.add_all([*popular_products, unavailable])
+        db.session.add(CartAddCount(
+            product_id=Product.query.filter_by(slug="plain-socks").one().id,
+            add_count=1,
+        ))
+        db.session.commit()
+
+    response = client.get("/")
+    assert response.status_code == 200
+    most_added_start = response.data.index(b'id="most-added"')
+    picks_start = response.data.index(b'id="category-picks"')
+    categories_start = response.data.index(b'id="category-showcase"')
+    assert most_added_start < picks_start < categories_start
+
+    section = response.data[picks_start:categories_start]
+    assert b'href="/shop"' in section
+    assert b"Show more" in section
+    assert section.count(b'class="category-pick-row"') == 2
+    assert b"category-pick-product-card" in section
+    assert b'class="btn primary add-cart category-pick-add"' in section
+    assert b'data-compact-add' in section
+    assert b"Unavailable Popular Pick" not in section
+    assert section.index(b"Popular Pick 0") < section.index(b"Plain Socks")
+    assert b'class="most-added-view-detail"' not in section
 
 
 def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(client, app):
@@ -1608,7 +1658,7 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
     assert b'data-compact-add' in home.data
     assert b'aria-label="Add Featured home test product to cart"' in home.data
     assert b'<a class="home-card-quick-add" href="/product/featured-options-home-test-product" aria-label="Choose options for Featured options home test product"' in home.data
-    assert b"<span>Choose options</span>" not in home.data
+    assert b"<span>Choose options</span>" not in featured_section
 
     shop_card = _shop_product_card(client, product_id)
     assert b"Add to Cart" in shop_card

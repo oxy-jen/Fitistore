@@ -329,6 +329,28 @@ def home():
     top_added_candidates.sort(key=lambda product: (-product_like_counts.get(product.id, 0), -cart_add_counts.get(product.id, 0), product.name.casefold()))
     top_added = top_added_candidates[:8]
 
+    category_product_counts = dict(
+        db.session.query(Product.category_id, func.count(Product.id))
+        .filter(Product.active.is_(True))
+        .group_by(Product.category_id).all()
+    )
+    category_pick_products = [
+        product for product in product_list_options(
+            Product.query.filter(Product.active.is_(True))
+        ).order_by(Product.updated_at.desc(), Product.id.desc()).all()
+        if product.display_stock_quantity > 0
+    ]
+    category_pick_products.sort(key=lambda product: (
+        -category_product_counts.get(product.category_id, 0),
+        product.category.name.casefold(),
+        product.category_id,
+    ))
+    category_pick_split = (len(category_pick_products) + 1) // 2
+    category_pick_rows = (
+        category_pick_products[:category_pick_split],
+        category_pick_products[category_pick_split:],
+    )
+
     categories = Category.query.join(Product).filter(Product.active.is_(True)).group_by(Category.id).order_by(Category.name).all()
     home_category_cards = get_home_category_cards(categories)
     category_sections = []
@@ -392,6 +414,7 @@ def home():
         seo_description=section_description, canonical_url=home_canonical, og_image=home_og_image,
         og_image_width=1200, og_image_height=630, og_image_type="image/png", og_image_alt=section_title + " at FityStores",
         featured=featured, top_added=top_added, discounted=discounted,
+        category_pick_rows=category_pick_rows,
         cart_add_counts=cart_add_counts, product_like_counts=product_like_counts,
         liked_product_ids=liked_product_ids, product_likes_enabled=likes_enabled,
         home_category_cards=home_category_cards, category_sections=category_sections,
