@@ -88,6 +88,41 @@ def test_homepage_renders(client):
     assert b"Manage category images" not in rv.data
 
 
+def test_contact_page_shows_all_contact_channels_and_uses_othaya_location(client, app):
+    with app.app_context():
+        settings = ShopSettings.query.one()
+        settings.public_location = "Othaya Mathenge Technical Training Institute"
+        settings.collection_instructions = (
+            "Collection point: Othaya Mathenge Technical Training Institute."
+        )
+        settings.contact_email = "hello@fitystore.top"
+        db.session.commit()
+
+    response = client.get("/contact")
+
+    assert response.status_code == 200
+    assert b"Othaya, Kenya" in response.data
+    assert b"Mathenge" not in response.data
+    assert b"Technical Training Institute" not in response.data
+    assert b'href="https://wa.me/254700000000?' in response.data
+    assert b'href="tel:0791305329"' in response.data
+    assert b'href="mailto:hello@fitystore.top"' in response.data
+    assert b'data-contact-open-chat' in response.data
+    assert b'data-support-launcher' in response.data
+    assert b"https://www.instagram.com/fitystore.top/" in response.data
+    assert b"https://www.facebook.com/oxy.jen.975729" in response.data
+    assert b"https://www.tiktok.com/@official_fitystore" in response.data
+    assert b"Everything You Need to Know" not in response.data
+    assert b"M-Pesa Payment" not in response.data
+
+
+def test_contact_page_omits_email_when_not_configured(client):
+    response = client.get("/contact")
+
+    assert response.status_code == 200
+    assert b"Email FityStores" not in response.data
+
+
 def test_home_category_bubbles_precede_most_added_and_link_to_categories(client, app):
     with app.app_context():
         socks = Product.query.filter_by(slug="plain-socks").one()

@@ -50,6 +50,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=quick-add-visibility-v1">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-logos-home-admin-v5">{% endif %}
+  {% if request.endpoint == 'public.contact' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/contact-page.css') }}?v=contact-page-20261202-v1">{% endif %}
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio.css') }}?v=20261127-live-catalogue-v3">{% endif %}
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio-storefront.css') }}?v=20261126">{% endif %}
   {% if request.endpoint == 'admin.email_center' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email.css') }}?v=admin-email-full-width-20261201-v1">{% endif %}
@@ -68,6 +69,7 @@
   <script defer src="{{ url_for('static', filename='js/cookie-notice.js') }}?v=cookie-notice-20261127-v1"></script>
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
   {% if request.endpoint == 'admin.sponsor_logos' %}<script defer src="{{ url_for('static', filename='js/sponsor-logo-admin.js') }}?v=sponsor-logo-admin-v3"></script>{% endif %}
+  {% if request.endpoint == 'public.contact' %}<script defer src="{{ url_for('static', filename='js/contact-page.js') }}?v=contact-page-chat-v1"></script>{% endif %}
   {% if request.endpoint == 'support_admin.dashboard' %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v2"></script>
   <script defer src="{{ url_for('static', filename='js/support-admin.js') }}?v=support-agent-autogrow-compose-v26"></script>

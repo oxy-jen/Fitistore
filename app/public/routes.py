@@ -1710,7 +1710,20 @@ def brevo_email_events():
 
 @public_bp.route("/contact")
 def contact():
-    return render_template("contact.html", title="Contact FityStores", seo_title="Contact FityStores | Customer Support", seo_description="Contact FityStores about products, orders, payment instructions, delivery, or collection.")
+    settings = current_settings()
+    contact_location = (settings.public_location or "").strip()
+    if not contact_location or any(
+        legacy_name in contact_location.casefold()
+        for legacy_name in ("mathenge", "technical training institute")
+    ):
+        contact_location = "Othaya, Kenya"
+    return render_template(
+        "contact.html",
+        title="Contact FityStores",
+        seo_title="Contact FityStores | Othaya, Kenya",
+        seo_description="Contact FityStores in Othaya, Kenya by WhatsApp, phone, live chat, email, or social media.",
+        contact_location=contact_location,
+    )
 
 @public_bp.route("/about")
 def about():

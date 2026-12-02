@@ -2068,9 +2068,9 @@ def ensure_columns():
         if "contact_email" not in settings_columns:
             db.session.execute(text('ALTER TABLE shop_settings ADD COLUMN contact_email VARCHAR(120) DEFAULT ""'))
         if "public_location" not in settings_columns:
-            db.session.execute(text('ALTER TABLE shop_settings ADD COLUMN public_location VARCHAR(255) DEFAULT "Othaya Mathenge Technical Training Institute"'))
+            db.session.execute(text('ALTER TABLE shop_settings ADD COLUMN public_location VARCHAR(255) DEFAULT "Othaya, Kenya"'))
         if "collection_instructions" not in settings_columns:
-            db.session.execute(text('ALTER TABLE shop_settings ADD COLUMN collection_instructions TEXT DEFAULT "Collection point: Othaya Mathenge Technical Training Institute. Confirm the exact meeting spot with the seller before travelling."'))
+            db.session.execute(text('ALTER TABLE shop_settings ADD COLUMN collection_instructions TEXT DEFAULT "Collection point in Othaya, Kenya. Confirm the exact meeting spot with the seller before travelling."'))
         if "delivery_area" not in settings_columns:
             db.session.execute(text('ALTER TABLE shop_settings ADD COLUMN delivery_area TEXT DEFAULT "Nearby delivery can be discussed on WhatsApp or by calling 0791305329 before payment."'))
         if "delivery_fee_cents" not in settings_columns:
