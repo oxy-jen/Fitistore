@@ -109,6 +109,10 @@ def test_contact_page_shows_all_contact_channels_and_uses_othaya_location(client
     assert b'href="mailto:hello@fitystore.top"' in response.data
     assert b'data-contact-open-chat' in response.data
     assert b'data-support-launcher' in response.data
+    assert b'class="contact-uiverse-card"' in response.data
+    assert b'class="contact-uiverse-card__top"' in response.data
+    assert b"contact-live-chat-card.css" in response.data
+    assert b"Start a live chat" in response.data
     assert response.data.index(b'class="contact-method contact-method-chat"') < response.data.index(
         b'class="contact-method contact-method-whatsapp"'
     )
