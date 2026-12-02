@@ -2,9 +2,17 @@
 .home-sponsor-heading{display:grid;justify-items:center;gap:.48rem;margin:0 auto 1rem;text-align:center}
 .home-sponsor-heading__eyebrow{display:inline-flex;align-items:center;gap:.42rem;padding:.34rem .72rem;border:1px solid rgba(201,21,54,.14);border-radius:999px;background:linear-gradient(120deg,rgba(242,191,117,.2),rgba(201,21,54,.07));color:#9f1934;font-size:.62rem;font-weight:800;letter-spacing:.14em;line-height:1;text-transform:uppercase}
 .home-sponsor-heading__eyebrow::before{width:.42rem;height:.42rem;border-radius:50%;background:linear-gradient(135deg,#f2bf75,#c91536);content:""}
-.home-sponsor-showcase h2{position:relative;width:max-content;max-width:100%;margin:0;padding:0 0 .58rem;color:#252a32;font-size:clamp(1.45rem,2.5vw,2rem);font-weight:850;letter-spacing:-.045em;line-height:1.05;text-align:center}
-.home-sponsor-showcase h2 span{color:#c91536}
-.home-sponsor-showcase h2::after{position:absolute;right:0;bottom:0;left:0;width:42%;height:3px;margin:auto;border-radius:99px;background:linear-gradient(90deg,#f2bf75,#c91536);content:""}
+/* From Uiverse.io by Thomas-Cabrit - https://uiverse.io/Thomas-Cabrit/helpless-penguin-80
+   MIT License, Copyright (c) Thomas-Cabrit (Thomas) */
+.home-sponsor-heading__title{display:flex;width:min(100%,680px);height:clamp(3.6rem,9vw,5.6rem);align-items:center;justify-content:center;margin:0 auto;perspective:900px}
+.home-sponsor-heading__holo{position:relative;display:flex;width:100%;height:100%;align-items:center;justify-content:center;border-radius:26px;transform-style:preserve-3d;pointer-events:none;animation:home-sponsor-heading-wobble 6.2s ease-in-out infinite}
+@keyframes home-sponsor-heading-wobble{0%{transform:rotateX(16deg) rotateY(-18deg)}50%{transform:rotateX(18deg) rotateY(18deg)}100%{transform:rotateX(16deg) rotateY(-18deg)}}
+.home-sponsor-heading__layer{position:absolute;font-size:clamp(2.2rem,8.5vw,4.5rem);font-weight:900;letter-spacing:-.055em;line-height:1;white-space:nowrap;-webkit-text-stroke:1px rgba(0,123,255,.7);background:linear-gradient(90deg,rgba(0,123,255,.18) 0%,rgba(0,123,255,.92) 35%,rgba(0,180,255,.7) 60%,rgba(0,123,255,.22) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 10px 22px rgba(0,0,0,.55));opacity:.95;transform-style:preserve-3d}
+.home-sponsor-heading__layer--back{opacity:.18;filter:blur(1px);transform:translateZ(-70px);-webkit-text-stroke:1px rgba(0,123,255,.45)}
+.home-sponsor-heading__layer--mid{opacity:.42;filter:blur(.4px);transform:translateZ(-34px);-webkit-text-stroke:1px rgba(0,123,255,.55)}
+.home-sponsor-heading__layer--front{opacity:.98;transform:translateZ(0);-webkit-text-stroke:1px rgba(0,123,255,.78)}
+.home-sponsor-heading__holo::before{position:absolute;inset:0;border-radius:26px;background:radial-gradient(circle at 40% 35%,rgba(0,123,255,.14),rgba(0,0,0,0) 62%);filter:blur(8px);opacity:.9;transform:translateZ(-80px);content:""}
+.home-sponsor-heading__holo::after{position:absolute;inset:0;border:1px solid rgba(0,123,255,.16);border-radius:26px;background:linear-gradient(120deg,rgba(255,255,255,.05),rgba(255,255,255,.01) 45%,rgba(0,0,0,0));opacity:.55;transform:translateZ(-45px);content:""}
 .home-sponsor-rail{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:var(--sponsor-vertical-overflow,3.25rem) 0;overscroll-behavior-inline:contain;scrollbar-color:rgba(255,255,255,.4) transparent;scroll-snap-type:x proximity}
 .home-sponsor-row{display:flex;width:max-content;min-width:100%;align-items:stretch;justify-content:center;gap:clamp(.85rem,2vw,1.25rem);margin:0;padding:0 .1rem;list-style:none}
 .home-sponsor-item{position:relative;flex:0 0 152px;min-width:0;height:178px;scroll-snap-align:start}
@@ -46,7 +54,8 @@
 .sponsor-admin-entry>form[data-delete-sponsor]{display:flex;justify-content:flex-end;margin-top:.7rem}
 .sponsor-admin-empty{grid-column:1/-1;padding:1rem;border:1px dashed var(--border-subtle,#d9dde2);border-radius:12px;color:var(--muted,#667080);text-align:center}
 @media(max-width:700px){.home-sponsor-showcase{margin:.3rem .75rem;padding:1rem .65rem}.home-sponsor-item{flex-basis:140px;height:166px}.home-sponsor-name{top:83%}.home-sponsor-rail{padding-top:var(--sponsor-vertical-overflow,2.75rem);padding-bottom:var(--sponsor-vertical-overflow,2.75rem)}.sponsor-admin-create form,.sponsor-admin-entry form[data-sponsor-form]{grid-template-columns:1fr}.sponsor-admin-preview{grid-row:1;width:140px;height:166px}.sponsor-admin-fields{grid-template-columns:1fr}.sponsor-color-settings{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){.home-sponsor-book__cover{transition:none;-webkit-transition:none}}
+@media(max-width:600px){.home-sponsor-heading__holo{border-radius:24px}.home-sponsor-heading__layer{font-size:clamp(2.1rem,9vw,3rem);letter-spacing:-.05em}}
+@media(prefers-reduced-motion:reduce){.home-sponsor-book__cover{transition:none;-webkit-transition:none}.home-sponsor-heading__holo{animation:none}}
 /* From Uiverse.io by eslam-hany - https://uiverse.io/eslam-hany/selfish-bobcat-73
    MIT License, Copyright (c) eslam-hany (Eslam Hany) */
 .home-sponsor-book{position:relative;display:flex;width:100%;height:100%;align-items:center;justify-content:center;-webkit-transform-style:preserve-3d;transform-style:preserve-3d;-webkit-perspective:2000px;perspective:2000px;color:var(--sponsor-text,#252525)}

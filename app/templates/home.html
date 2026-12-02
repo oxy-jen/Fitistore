@@ -137,7 +137,13 @@
   <section class="home-sponsor-showcase" aria-labelledby="home-sponsor-title">
     <div class="home-sponsor-heading">
       <span class="home-sponsor-heading__eyebrow">Our partners</span>
-      <h2 id="home-sponsor-title">Sponsored <span>by</span></h2>
+      <h2 class="home-sponsor-heading__title" id="home-sponsor-title" aria-label="Sponsored by">
+        <span class="home-sponsor-heading__holo" aria-hidden="true">
+          <span class="home-sponsor-heading__layer home-sponsor-heading__layer--back">Sponsored by</span>
+          <span class="home-sponsor-heading__layer home-sponsor-heading__layer--mid">Sponsored by</span>
+          <span class="home-sponsor-heading__layer home-sponsor-heading__layer--front">Sponsored by</span>
+        </span>
+      </h2>
     </div>
     <div class="home-sponsor-rail" role="region" aria-label="Sponsored companies" tabindex="0" style="--sponsor-vertical-overflow:{{ sponsor_logo_vertical_padding }}px">
       <ul class="home-sponsor-row">

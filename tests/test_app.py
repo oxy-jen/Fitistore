@@ -1719,7 +1719,10 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
     category_end = homepage.data.index(b'</section>', homepage.data.index(b'id="category-showcase"'))
     sponsor_start = homepage.data.index(b'class="home-sponsor-showcase"')
     assert sponsor_start > category_end
-    assert b">Sponsored <span>by</span></h2>" in homepage.data
+    assert b'aria-label="Sponsored by"' in homepage.data
+    assert b'class="home-sponsor-heading__layer home-sponsor-heading__layer--back">Sponsored by</span>' in homepage.data
+    assert b'class="home-sponsor-heading__layer home-sponsor-heading__layer--mid">Sponsored by</span>' in homepage.data
+    assert b'class="home-sponsor-heading__layer home-sponsor-heading__layer--front">Sponsored by</span>' in homepage.data
     assert b"North Star Partner" in homepage.data
     assert b"North Star makes locally designed everyday essentials." in homepage.data
     assert b'href="https://northstar.example/"' in homepage.data
