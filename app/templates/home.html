@@ -113,23 +113,17 @@
   </section>
   {% endif %}
 
-  {% if category_pick_rows and category_pick_rows[0] %}
-  <section class="category-pick-showcase" id="category-picks" aria-labelledby="category-picks-title">
+  {% if category_pick_products %}
+  <section class="category-pick-showcase" id="category-picks" aria-labelledby="category-picks-title" data-category-picks>
     <div class="section-title">
       <div><p class="eyebrow">More to explore</p><h2 id="category-picks-title">Find your next favourite</h2><p>Browse available picks from across our categories.</p></div>
-      <div class="home-section-actions"><a href="{{ url_for('public.shop') }}">Show more <span aria-hidden="true">&rarr;</span></a></div>
     </div>
-    <div class="category-pick-rows" aria-label="Available products">
-      {% for row in category_pick_rows %}
-        {% if row %}
-        <div class="category-pick-row" tabindex="0" aria-label="Product picks row {{ loop.index }}">
-          {% for product in row %}
-          <div class="category-pick-tile">{% with compact_product_card=true, category_pick_home_card=true %}{% include "partials/product_card.html" %}{% endwith %}</div>
-          {% endfor %}
-        </div>
-        {% endif %}
+    <div class="category-pick-grid" data-category-pick-grid role="list" aria-label="Available products from all categories">
+      {% for product in category_pick_products %}
+      <div class="category-pick-tile" role="listitem">{% with compact_product_card=true, category_pick_home_card=true %}{% include "partials/product_card.html" %}{% endwith %}</div>
       {% endfor %}
     </div>
+    <div class="category-pick-more" data-category-pick-more hidden><a href="{{ url_for('public.shop') }}">Show more products <span aria-hidden="true">&rarr;</span></a></div>
   </section>
   {% endif %}
 

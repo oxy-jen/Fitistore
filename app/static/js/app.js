@@ -404,6 +404,29 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   window.addEventListener('resize',()=>homeScrollRails.forEach(rail=>rail.update()),{passive:true});
 
+  const categoryPicks=document.querySelector('[data-category-picks]');
+  if(categoryPicks){
+    const grid=categoryPicks.querySelector('[data-category-pick-grid]');
+    const more=categoryPicks.querySelector('[data-category-pick-more]');
+    const tiles=grid?Array.from(grid.children):[];
+    if(grid&&more&&tiles.length){
+      let frame=0;
+      const update=()=>{
+        frame=0;
+        const columns=getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length||1;
+        const visibleLimit=columns*2;
+        tiles.forEach((tile,index)=>{tile.hidden=index>=visibleLimit});
+        more.hidden=tiles.length<=visibleLimit;
+      };
+      const scheduleUpdate=()=>{
+        if(frame)return;
+        frame=requestAnimationFrame(update);
+      };
+      update();
+      window.addEventListener('resize',scheduleUpdate,{passive:true});
+    }
+  }
+
   const mostAdded=document.querySelector('[data-most-added]');
   if(mostAdded){
     const track=mostAdded.querySelector('[data-most-added-track]');

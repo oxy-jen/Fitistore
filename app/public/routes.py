@@ -334,22 +334,37 @@ def home():
         .filter(Product.active.is_(True))
         .group_by(Product.category_id).all()
     )
-    category_pick_products = [
+    category_pick_candidates = [
         product for product in product_list_options(
             Product.query.filter(Product.active.is_(True))
         ).order_by(Product.updated_at.desc(), Product.id.desc()).all()
         if product.display_stock_quantity > 0
     ]
-    category_pick_products.sort(key=lambda product: (
-        -category_product_counts.get(product.category_id, 0),
-        product.category.name.casefold(),
-        product.category_id,
-    ))
-    category_pick_split = (len(category_pick_products) + 1) // 2
-    category_pick_rows = (
-        category_pick_products[:category_pick_split],
-        category_pick_products[category_pick_split:],
+    category_pick_groups = {}
+    for product in category_pick_candidates:
+        category_pick_groups.setdefault(product.category_id, []).append(product)
+    category_pick_category_ids = sorted(
+        category_pick_groups,
+        key=lambda category_id: (
+            -category_product_counts.get(category_id, 0),
+            category_pick_groups[category_id][0].category.name.casefold(),
+            category_id,
+        ),
     )
+    category_pick_products = []
+    category_pick_max_group_size = max(
+        (len(products) for products in category_pick_groups.values()),
+        default=0,
+    )
+    for index in range(category_pick_max_group_size):
+        for category_id in category_pick_category_ids:
+            products = category_pick_groups[category_id]
+            if index < len(products):
+                category_pick_products.append(products[index])
+                if len(category_pick_products) == 48:
+                    break
+        if len(category_pick_products) == 48:
+            break
 
     categories = Category.query.join(Product).filter(Product.active.is_(True)).group_by(Category.id).order_by(Category.name).all()
     home_category_cards = get_home_category_cards(categories)
@@ -414,7 +429,7 @@ def home():
         seo_description=section_description, canonical_url=home_canonical, og_image=home_og_image,
         og_image_width=1200, og_image_height=630, og_image_type="image/png", og_image_alt=section_title + " at FityStores",
         featured=featured, top_added=top_added, discounted=discounted,
-        category_pick_rows=category_pick_rows,
+        category_pick_products=category_pick_products,
         cart_add_counts=cart_add_counts, product_like_counts=product_like_counts,
         liked_product_ids=liked_product_ids, product_likes_enabled=likes_enabled,
         home_category_cards=home_category_cards, category_sections=category_sections,

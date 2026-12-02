@@ -1552,7 +1552,7 @@ def test_homepage_most_added_carousel_keeps_popularity_order_and_pagination_cont
     assert section.index(b"Unpriced Cap") < section.index(b"Plain Socks")
 
 
-def test_homepage_category_picks_sort_by_category_size_and_render_two_scroll_rows(client, app):
+def test_homepage_category_picks_mix_categories_and_fill_a_two_row_grid(client, app):
     with app.app_context():
         popular = Category(name="Popular Home Picks", slug="popular-home-picks")
         db.session.add(popular)
@@ -1592,13 +1592,16 @@ def test_homepage_category_picks_sort_by_category_size_and_render_two_scroll_row
 
     section = response.data[picks_start:categories_start]
     assert b'href="/shop"' in section
-    assert b"Show more" in section
-    assert section.count(b'class="category-pick-row"') == 2
+    assert b'data-category-pick-grid' in section
+    assert b'data-category-pick-more' in section
+    assert section.count(b'class="category-pick-tile"') == 5
     assert b"category-pick-product-card" in section
     assert b'class="btn primary add-cart category-pick-add"' in section
     assert b'data-compact-add' in section
     assert b"Unavailable Popular Pick" not in section
-    assert section.index(b"Popular Pick 0") < section.index(b"Plain Socks")
+    assert section.index(b'data-category-group="other"') < section.index(b'data-category-group="socks-essentials"')
+    assert b"Unpriced Cap" in section
+    assert b"Plain Socks" in section
     assert b'class="most-added-view-detail"' not in section
 
 
