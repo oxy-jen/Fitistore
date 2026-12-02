@@ -139,7 +139,7 @@ class SponsorLogo(TimestampMixin, db.Model):
     card_background_color = db.Column(db.String(7), nullable=False, default="#8f1321", server_default="#8f1321")
     circle_background_color = db.Column(db.String(7), nullable=False, default="#f7e9e9", server_default="#f7e9e9")
     accent_color = db.Column(db.String(7), nullable=False, default="#f2bf75", server_default="#f2bf75")
-    text_color = db.Column(db.String(7), nullable=False, default="#ffffff", server_default="#ffffff")
+    text_color = db.Column(db.String(7), nullable=False, default="#252525", server_default="#252525")
     display_order = db.Column(db.Integer, nullable=False, default=0, server_default="0", index=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true(), index=True)
     __table_args__ = (

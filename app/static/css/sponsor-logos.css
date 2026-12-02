@@ -1,5 +1,5 @@
-.home-sponsor-showcase{margin:.35rem clamp(.75rem,3vw,2.5rem);padding:1.15rem clamp(.75rem,2.2vw,1.5rem);overflow:visible;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:radial-gradient(ellipse at 50% -25%,rgba(216,171,111,.18),transparent 58%),linear-gradient(115deg,#211227,#35183d 54%,#452044);color:#fff}
-.home-sponsor-showcase h2{position:relative;width:max-content;max-width:100%;margin:0 auto 1rem;padding:0 .2rem .55rem;color:#fff;font-size:clamp(1.2rem,2vw,1.55rem);font-weight:800;letter-spacing:-.025em;text-align:center}
+.home-sponsor-showcase{margin:.35rem clamp(.75rem,3vw,2.5rem);padding:1.15rem clamp(.75rem,2.2vw,1.5rem);overflow:visible;border:0;border-radius:0;background:transparent;color:#252525}
+.home-sponsor-showcase h2{position:relative;width:max-content;max-width:100%;margin:0 auto 1rem;padding:0 .2rem .55rem;color:#252525;font-size:clamp(1.2rem,2vw,1.55rem);font-weight:800;letter-spacing:-.025em;text-align:center}
 .home-sponsor-showcase h2::after{position:absolute;right:0;bottom:0;left:0;width:44%;height:2px;margin:auto;border-radius:99px;background:linear-gradient(90deg,#f2bf75,#c91536);content:""}
 .home-sponsor-rail{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:var(--sponsor-vertical-overflow,3.25rem) 0;overscroll-behavior-inline:contain;scrollbar-color:rgba(255,255,255,.4) transparent;scroll-snap-type:x proximity}
 .home-sponsor-row{display:flex;width:max-content;min-width:100%;align-items:stretch;justify-content:center;gap:clamp(.85rem,2vw,1.25rem);margin:0;padding:0 .1rem;list-style:none}

@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS homepage_sponsor_logo (
     card_background_color VARCHAR(7) NOT NULL DEFAULT '#8f1321',
     circle_background_color VARCHAR(7) NOT NULL DEFAULT '#f7e9e9',
     accent_color VARCHAR(7) NOT NULL DEFAULT '#f2bf75',
-    text_color VARCHAR(7) NOT NULL DEFAULT '#ffffff',
+    text_color VARCHAR(7) NOT NULL DEFAULT '#252525',
     display_order INTEGER NOT NULL DEFAULT 0
         CHECK (display_order >= 0),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,

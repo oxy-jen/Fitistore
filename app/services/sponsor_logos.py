@@ -19,7 +19,7 @@ SPONSOR_LOGO_DEFAULT_COLORS = {
     "card_background_color": "#8f1321",
     "circle_background_color": "#f7e9e9",
     "accent_color": "#f2bf75",
-    "text_color": "#ffffff",
+    "text_color": "#252525",
 }
 
 
