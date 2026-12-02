@@ -1599,7 +1599,7 @@ def checkout():
                     return redirect(url_for("public.checkout"))
                 return render_template(
                     "checkout_ready.html",
-                    title="Open WhatsApp",
+                    title="M-Pesa payment",
                     order=existing_attempt.order,
                     validation=None,
                     whatsapp_url=whatsapp_link(existing_attempt.order, settings),
@@ -1785,7 +1785,7 @@ def checkout():
                     if linked_order:
                         return render_template(
                             "checkout_ready.html",
-                            title="Open WhatsApp",
+                            title="M-Pesa payment",
                             order=existing_attempt.order,
                             validation=None,
                             whatsapp_url=whatsapp_link(existing_attempt.order, settings),
@@ -1946,7 +1946,7 @@ def checkout():
         )
         return render_template(
             "checkout_ready.html",
-            title="Open WhatsApp",
+            title="M-Pesa payment" if payment_attempt else "Open WhatsApp",
             order=order,
             validation=validation,
             whatsapp_url=link,

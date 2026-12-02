@@ -3,9 +3,14 @@
   <div class="receipt-card">
     <header class="receipt-hero">
       <div class="receipt-mark"><svg class="icon"><use href="#icon-checkout"></use></svg></div>
-      <p class="eyebrow">Order enquiry saved</p>
+      <p class="eyebrow">{{ 'M-Pesa Express payment' if payment_attempt else 'Order enquiry saved' }}</p>
+      {% if payment_attempt %}
+      <h1 id="receipt-title">{% if order.payment_status == 'Paid' %}Payment confirmed{% elif order.payment_status in ['Failed', 'Cancelled'] %}M-Pesa payment not completed{% elif order.payment_status == 'Reconciliation required' %}Payment is being checked{% else %}Check your phone to pay{% endif %}</h1>
+      <p>{% if order.payment_status == 'Paid' %}Safaricom confirmed your payment. FityStores will confirm your items and collection or delivery arrangements.{% elif order.payment_status in ['Failed', 'Cancelled'] %}No payment was confirmed. Check your M-Pesa messages and contact FityStores with your order reference before trying again.{% elif order.payment_status == 'Reconciliation required' %}We could not confirm the payment request state. Contact FityStores with your order reference before retrying.{% else %}A Safaricom payment prompt was requested for {{ payment_attempt.customer_phone }}. Check that phone and enter your PIN in the Safaricom prompt only. Never enter your PIN on this website. Keep this page open to see the verified payment status.{% endif %}</p>
+      {% else %}
       <h1 id="receipt-title">Awaiting seller confirmation</h1>
       <p>Your request is ready. Send the WhatsApp message so FityStores can confirm item availability, the final amount, payment and collection or delivery arrangements. Requested quantities are held in inventory while the request is reviewed; this is not confirmation of the sale.</p>
+      {% endif %}
     </header>
 
     <div class="receipt-meta">
@@ -17,7 +22,7 @@
     {% if payment_attempt %}
     <section class="receipt-stk-status" data-daraja-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
       <span class="receipt-stk-label">M-Pesa STK Push</span>
-      <strong data-daraja-status-label>{{ 'Paid' if order.payment_status == 'Paid' else 'Waiting for M-Pesa confirmation' }}</strong>
+      <strong data-daraja-status-label>{% if order.payment_status == 'Paid' %}Payment confirmed{% elif order.payment_status == 'Processing' %}Prompt sent — check your phone{% elif order.payment_status == 'Failed' %}Payment not completed{% elif order.payment_status == 'Cancelled' %}Payment cancelled{% elif order.payment_status == 'Reconciliation required' %}Payment verification needed{% else %}{{ order.payment_status }}{% endif %}</strong>
       <p data-daraja-status-detail>{{ payment_attempt.result_description or 'Keep your phone available and enter your M-Pesa PIN.' }}</p>
     </section>
     {% endif %}
@@ -50,9 +55,15 @@
     <section class="receipt-next">
       <h2>Next steps</h2>
       <ol>
+        {% if payment_attempt %}
+        <li><span>1</span><p>Check {{ payment_attempt.customer_phone }} for the Safaricom prompt and enter your PIN there only.</p></li>
+        <li><span>2</span><p>Leave this page open while Safaricom confirms the payment. The order is not marked paid until verification succeeds.</p></li>
+        <li><span>3</span><p>After payment, contact FityStores on WhatsApp if you need to confirm item availability or fulfilment details.</p></li>
+        {% else %}
         <li><span>1</span><p>Open WhatsApp and send the prepared order message.</p></li>
         <li><span>2</span><p>Wait for the seller to confirm the items, final total, payment, and fulfilment. A submitted M-Pesa reference or screenshot is not confirmation of payment.</p></li>
         <li><span>3</span><p>Use the tracking page to follow updates with your private code.</p></li>
+        {% endif %}
       </ol>
     </section>
 
@@ -63,7 +74,7 @@
 
     <div class="receipt-actions">
       {% if whatsapp_url %}
-        <a class="btn primary" href="{{ whatsapp_url }}" target="_blank" rel="noopener"><svg class="icon"><use href="#icon-message"></use></svg><span>Open WhatsApp</span></a>
+        <a class="btn primary" href="{{ whatsapp_url }}" target="_blank" rel="noopener"><svg class="icon"><use href="#icon-message"></use></svg><span>{{ 'Notify FityStores on WhatsApp' if payment_attempt else 'Open WhatsApp' }}</span></a>
       {% else %}
         <div class="empty">WhatsApp ordering is unavailable right now. Keep your order reference and call FityStores to discuss next steps.</div>
       {% endif %}

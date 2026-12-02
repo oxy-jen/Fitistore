@@ -3104,7 +3104,7 @@ def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
         "stk_phone": "0712345678",
     })
     assert response.status_code == 200
-    assert b"Open WhatsApp" in response.data
+    assert b"Notify FityStores on WhatsApp" in response.data
     with app.app_context():
         order = Order.query.one()
         attempt = order.payment_attempts[0]
@@ -3147,6 +3147,10 @@ def test_checkout_repeating_same_stk_request_does_not_send_another_push(client, 
     repeated = client.post("/checkout", data=checkout_data)
     assert first.status_code == 200
     assert repeated.status_code == 200
+    assert b"Check your phone to pay" in first.data
+    assert b"Safaricom payment prompt was requested" in first.data
+    assert b"enter your PIN in the Safaricom prompt only" in first.data
+    assert b"Notify FityStores on WhatsApp" in first.data
     assert len(initiated) == 1
     with app.app_context():
         assert Order.query.count() == 1
@@ -3172,6 +3176,9 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     assert b'name="mpesa_payer_phone"' in checkout_page.data
     assert b'name="payment_reference"' in checkout_page.data
     assert b"Enter your PIN only in Safaricom" in checkout_page.data
+    assert b"Review order and continue" in checkout_page.data
+    assert b"After reviewing your order, click" in checkout_page.data
+    assert b"checkout-payment-cta-v2" in checkout_page.data
     assert b'name="payment_idempotency_key"' in checkout_page.data
     assert b'id="delivery-map"' in checkout_page.data
     assert b'name="delivery_latitude"' in checkout_page.data
