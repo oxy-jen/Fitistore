@@ -4284,6 +4284,15 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   line-height: 1.45;
 }
 
+.fity-support-order-decision {
+  margin: 12px 0 0;
+  padding-top: 11px;
+  border-top: 1px solid #eceef1;
+  color: #303744;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .fity-support-order-item-copy p {
   overflow-wrap: anywhere;
 }

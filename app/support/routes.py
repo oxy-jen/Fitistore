@@ -62,6 +62,7 @@ from app.services.support_chat import (
     support_bot_reply,
     support_order_detail_guidance,
     support_order_detail_prompt,
+    support_order_details_replies,
     support_order_detail_step,
     support_order_details_help_requested,
 )
@@ -595,10 +596,9 @@ def _order_detail_reply(
         f"{ORDER_DETAILS_SHARED_MARKER}\n"
         f"Order Reference: {order.reference}\n"
         f"Private Tracking Code: {order.tracking_token}\n"
-        "I found your order. Its latest progress and item details are below. "
-        "I’ve also shared these details with customer care and am connecting you now.",
-        [],
-        True,
+        "I found your order. Its latest progress and item details are below.",
+        support_order_details_replies(),
+        False,
     )
 
 
@@ -1064,12 +1064,14 @@ def customer_send_message(public_id: str):
                 {
                     "message": message_payload(message),
                     "bot_message": _customer_message_payload(previous_bot_message),
-                    "quick_replies": [],
-                    "connect_to_agent": (
-                        ORDER_DETAILS_SHARED_MARKER in previous_bot_message.body
+                    "quick_replies": (
+                        support_order_details_replies()
+                        if ORDER_DETAILS_SHARED_MARKER in previous_bot_message.body
                         and conversation.status == "waiting"
                         and not conversation.escalation_requested_at
+                        else []
                     ),
+                    "connect_to_agent": False,
                 }
             ), 200
     else:
@@ -1262,7 +1264,8 @@ def customer_resolve_conversation(public_id: str):
         )
         bot_message, bot_created = _store_bot_message(
             conversation,
-            "Glad I could help. You can start another chat any time you need us.",
+            "Glad I could help. Please rate your support experience below when you have a moment. "
+            "You can start another chat any time you need us.",
             resolution_id,
         )
         conversation.status = "closed"

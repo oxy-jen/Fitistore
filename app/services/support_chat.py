@@ -32,6 +32,13 @@ _RESOLUTION_REPLIES = (
 )
 
 
+def support_order_details_replies() -> list[dict[str, str]]:
+    return [
+        {"label": "Connect me to customer care", "action": "escalate"},
+        {"label": "I’m satisfied", "action": "resolve"},
+    ]
+
+
 def _message_replies(*items: tuple[str, str]) -> list[dict[str, str]]:
     return [
         {"label": label, "message": message, "action": "reply"}

@@ -365,10 +365,14 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
         json={"body": tracking_code, "client_message_id": tracking_message_id},
     )
     assert verified.status_code == 201
-    assert verified.json["connect_to_agent"] is True
+    assert verified.json["connect_to_agent"] is False
     assert f"Order Reference: {order_reference}" in verified.json["bot_message"]["body"]
     assert f"Private Tracking Code: {tracking_code}" in verified.json["bot_message"]["body"]
-    assert "connecting you now" in verified.json["bot_message"]["body"].lower()
+    assert "connecting you now" not in verified.json["bot_message"]["body"].lower()
+    assert verified.json["quick_replies"] == [
+        {"label": "Connect me to customer care", "action": "escalate"},
+        {"label": "I’m satisfied", "action": "resolve"},
+    ]
     order_details = verified.json["bot_message"]["order_details"]
     assert order_details["reference"] == order_reference
     assert order_details["status"] == "Preparing order"
@@ -402,8 +406,9 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
         json={"body": tracking_code, "client_message_id": tracking_message_id},
     )
     assert retry.status_code == 200
-    assert retry.json["connect_to_agent"] is True
+    assert retry.json["connect_to_agent"] is False
     assert retry.json["bot_message"]["body"] == verified.json["bot_message"]["body"]
+    assert retry.json["quick_replies"] == verified.json["quick_replies"]
 
     admin = support_app.test_client()
     _sign_in(admin, "1")
@@ -1471,7 +1476,11 @@ def test_support_agent_can_open_initial_chat_email_link_read_only(support_app):
 
     customer = support_app.test_client()
     _sign_in_customer(customer, support_app)
-    conversation_id = _start_chat(customer).json["conversation"]["id"]
+    conversation_id = _start_chat(
+        customer,
+        topic="products",
+        body="I have a product question.",
+    ).json["conversation"]["id"]
 
     assigned_customer = support_app.test_client()
     _sign_in_customer(
@@ -1627,6 +1636,30 @@ def test_customer_can_rate_closed_agent_conversation_only_once(support_app):
         conversation = SupportConversation.query.filter_by(public_id=conversation_id).one()
         assert conversation.customer_rating == 5
         assert conversation.customer_rating_comment == "Quick and helpful."
+
+
+def test_customer_can_rate_assistant_resolved_conversation(support_app):
+    from app.models import SupportConversation
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    conversation_id = _start_chat(customer).json["conversation"]["id"]
+
+    resolved = customer.post(f"/support/conversations/{conversation_id}/resolve")
+    assert resolved.status_code == 201
+    assert resolved.json["conversation"]["status"] == "closed"
+    assert "rate your support experience" in resolved.json["bot_message"]["body"].lower()
+
+    rating = customer.post(
+        f"/support/conversations/{conversation_id}/rating",
+        json={"rating": 5, "comment": "That answered my question."},
+    )
+    assert rating.status_code == 201
+    assert rating.json["rating"] == 5
+
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(public_id=conversation_id).one()
+        assert conversation.customer_rating == 5
 
 
 def test_agent_can_end_chat_and_customer_review_updates_agent_stats(support_app):

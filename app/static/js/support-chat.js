@@ -128,7 +128,6 @@
   let loading = false;
   let sendingMessage = false;
   let customerCareRequestInProgress = false;
-  let orderDetailsEscalationAttemptedFor = null;
   let pendingMessage = null;
   let pendingInitialMessage = null;
   let notificationsEnabled = false;
@@ -325,7 +324,9 @@
     const sender = document.createElement('strong');
     sender.textContent = message.sender_type === 'customer' ? 'You' : (message.sender_name || 'FityStores Agent');
     const body = document.createElement('p');
-    body.textContent = message.body;
+    body.textContent = (message.body || '')
+      .replace(/^Order details for customer care:\s*/i, '')
+      .replace(/I[’']ve also shared these details with customer care and am connecting you now\./i, '');
     article.append(sender, body);
     if (message.attachment?.url) {
       let attachment = window.FitySupportMedia?.createAttachment(
@@ -539,6 +540,11 @@
       empty.textContent = 'Item details are not available for this order.';
       card.append(empty);
     }
+
+    const decision = document.createElement('p');
+    decision.className = 'fity-support-order-decision';
+    decision.textContent = 'Would you like me to connect you with customer care, or are you satisfied with this update? Choose an option below. If you’re satisfied, you can rate your experience.';
+    card.append(decision);
 
     const time = article.querySelector('time');
     article.insertBefore(card, time || null);
@@ -763,20 +769,16 @@
       loader.hidden = true;
       quickReplies.replaceChildren();
       presenceIndicator.classList.add('is-assigned');
-      showError('This chat is complete. Start another chat whenever you need us.');
+      availability.textContent = 'This chat is complete. Start another chat whenever you need us.';
       restartButton.hidden = false;
     }
     const showRatingForm = (
       next.status === 'closed'
-      && next.escalation_requested
-      && Boolean(next.assigned)
       && !next.customer_rating
     );
     ratingForm.hidden = !showRatingForm;
     ratingThanks.hidden = !(
       next.status === 'closed'
-      && next.escalation_requested
-      && Boolean(next.assigned)
       && next.customer_rating
     );
     if (next.status === 'assigned') {
@@ -804,7 +806,6 @@
   async function refreshMessages() {
     const activeConversation = conversation;
     if (!activeConversation || loading) return;
-    let shouldRequestOrderDetailsHandoff = false;
     loading = true;
     try {
       const data = await request(`/support/conversations/${encodeURIComponent(activeConversation.id)}/messages?after=${cursor}`);
@@ -817,18 +818,10 @@
         );
       }
       if (data.messages.length) cursor = Math.max(cursor, ...data.messages.map((message) => message.id));
-      shouldRequestOrderDetailsHandoff = hasPendingOrderDetailsHandoff();
     } catch (requestError) {
       if (conversation?.id === activeConversation.id) showError(requestError.message);
     } finally {
       loading = false;
-    }
-    if (
-      shouldRequestOrderDetailsHandoff
-      && orderDetailsEscalationAttemptedFor !== activeConversation.id
-    ) {
-      orderDetailsEscalationAttemptedFor = activeConversation.id;
-      await requestCustomerCare();
     }
   }
 
@@ -979,14 +972,24 @@
     ).pop()?.textContent?.toLowerCase() || '';
   }
 
-  function hasPendingOrderDetailsHandoff() {
+  function hasPendingOrderDetailsDecision() {
+    const latestAssistantMessage = latestAssistantMessageText();
     return conversation?.status === 'waiting'
       && !conversation.escalation_requested
-      && latestAssistantMessageText().includes('order details for customer care:');
+      && (
+        latestAssistantMessage.includes('would you like me to connect you with customer care')
+        || latestAssistantMessage.includes('am connecting you now')
+      );
   }
 
   function resumedQuickReplies(topic) {
     const latestAssistantMessage = latestAssistantMessageText();
+    if (hasPendingOrderDetailsDecision()) {
+      return [
+        { label: 'Connect me to customer care', action: 'escalate' },
+        { label: 'I’m satisfied', action: 'resolve' },
+      ];
+    }
     if (
       latestAssistantMessage.includes('please enter your order reference')
       || latestAssistantMessage.includes('please enter your private tracking code')
@@ -1220,13 +1223,6 @@
       clearTimeout(typingTimer);
       customerTyping = false;
       if (socket?.connected) socket.emit('typing', { conversation_id: conversation.id, typing: false, csrf_token: csrfToken });
-      if (
-        data.connect_to_agent
-        && orderDetailsEscalationAttemptedFor !== conversation.id
-      ) {
-        orderDetailsEscalationAttemptedFor = conversation.id;
-        await requestCustomerCare();
-      }
       return true;
     } catch (requestError) {
       removeOptimisticMessage(messageId);
