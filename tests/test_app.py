@@ -3165,6 +3165,13 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     sign_in_verified_customer(client)
     checkout_page = client.get("/checkout")
     assert checkout_page.status_code == 200
+    assert b"M-Pesa Express" in checkout_page.data
+    assert b"Send Money" in checkout_page.data
+    assert b'name="stk_phone"' in checkout_page.data
+    assert b'name="mpesa_payer_name"' in checkout_page.data
+    assert b'name="mpesa_payer_phone"' in checkout_page.data
+    assert b'name="payment_reference"' in checkout_page.data
+    assert b"Enter your PIN only in Safaricom" in checkout_page.data
     assert b'name="payment_idempotency_key"' in checkout_page.data
     assert b'id="delivery-map"' in checkout_page.data
     assert b'name="delivery_latitude"' in checkout_page.data

@@ -95,19 +95,38 @@
       </div>
     </section>
     <label>Instructions for the seller<textarea name="instructions" maxlength="1000" placeholder="Timing, size, colour, or anything else important"></textarea></label>
-    <fieldset class="checkout-payment-method" data-payment-method>
+    <fieldset class="mpesa-payment-panel" data-payment-method>
       <legend>Payment method</legend>
-      <label><input type="radio" name="payment_method" value="stk_push" {% if daraja_enabled %}checked{% else %}disabled{% endif %}><span><strong>M-Pesa STK Push</strong><small>{% if daraja_enabled %}Safaricom sends a payment prompt to your phone.{% else %}Automatic M-Pesa is being configured.{% endif %}</small></span></label>
-      <label><input type="radio" name="payment_method" value="manual" {% if not daraja_enabled %}checked{% endif %}><span><strong>Send Money</strong><small>Send manually, then enter the M-Pesa reference and optional screenshot.</small></span></label>
+      <p class="mpesa-payment-intro">Choose how you want to pay. Each option asks only for the details it needs.</p>
+      <div class="mpesa-payment-options">
+        <label class="mpesa-payment-option">
+          <input type="radio" name="payment_method" value="stk_push" {% if daraja_enabled %}checked{% else %}disabled{% endif %}>
+          <span><strong>M-Pesa Express</strong><small>{% if daraja_enabled %}Get a secure payment prompt from Safaricom.{% else %}Express payments are not configured yet.{% endif %}</small></span>
+        </label>
+        <label class="mpesa-payment-option">
+          <input type="radio" name="payment_method" value="manual" {% if not daraja_enabled %}checked{% endif %}>
+          <span><strong>Send Money</strong><small>Pay to the store number, then share your transaction details.</small></span>
+        </label>
+      </div>
+      <div class="checkout-stk-fields mpesa-express-fields" data-stk-fields {% if not daraja_enabled %}hidden{% endif %}>
+        <label>Safaricom phone number<input name="stk_phone" maxlength="20" type="tel" autocomplete="tel" {% if daraja_enabled %}required{% endif %} placeholder="e.g. 0712 345 678"></label>
+        <p>A payment prompt will appear on this phone. Enter your PIN only in Safaricom's prompt, never on this website.</p>
+      </div>
+      <div class="checkout-payment-fields mpesa-send-money-fields" data-manual-fields {% if daraja_enabled %}hidden{% endif %}>
+        <div class="mpesa-send-money-instructions">
+          <div class="mpesa-send-money-number">
+            <span>Send Money to</span>
+            {% if settings.payment_number %}<strong>{{ settings.payment_number }}</strong>{% else %}<strong>Contact FityStores to confirm the number.</strong>{% endif %}
+          </div>
+          <p>{{ settings.payment_instructions or "Confirm the payment amount and recipient with FityStores before sending." }}</p>
+        </div>
+        <label>M-Pesa payer name<input name="mpesa_payer_name" maxlength="120" autocomplete="name" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder="Name shown on the payment"></label>
+        <label>Phone number used to pay<input name="mpesa_payer_phone" maxlength="40" type="tel" autocomplete="tel" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder="e.g. 0712 345 678"></label>
+        <label>Transaction code, if already paid<input name="payment_reference" maxlength="120" placeholder="e.g. QAB12C3D4E"></label>
+        <label>Payment screenshot, optional<input name="payment_proof" type="file" accept="image/*"></label>
+      </div>
+      <p class="mpesa-payment-safety">A Send Money reference or screenshot is not payment confirmation. FityStores verifies manual payments. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p>
     </fieldset>
-    <section class="payment-box checkout-payment"><div><span class="eyebrow">M-Pesa payment</span><h2>Payment instructions</h2><p>{{ settings.payment_instructions or "Confirm the payment method and amount with the seller before paying." }}</p></div>{% if settings.payment_number %}<div class="mpesa-number" aria-label="M-Pesa number {{ settings.payment_number }}" tabindex="0"><span class="mpesa-typing" aria-hidden="true">{{ settings.payment_number }}</span></div>{% else %}<p class="note">Contact the seller to confirm the payment number before paying.</p>{% endif %}<p class="payment-safety">A payment reference or screenshot alone does not confirm payment. Never share your M-Pesa PIN. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p></section>
-    <div class="checkout-stk-fields" data-stk-fields {% if not daraja_enabled %}hidden{% endif %}>
-      <label>M-Pesa phone number for STK Push<input name="stk_phone" maxlength="20" type="tel" autocomplete="tel" {% if daraja_enabled %}required{% endif %} placeholder="e.g. 0712345678"></label>
-      <p>Keep this phone available to enter your M-Pesa PIN.</p>
-    </div>
-    <div class="checkout-payment-fields" data-manual-fields {% if daraja_enabled %}hidden{% endif %}><label>M-Pesa payer name<input name="mpesa_payer_name" maxlength="120" autocomplete="name" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder="Name shown on the M-Pesa payment"></label>
-    <label>Phone number used to pay<input name="mpesa_payer_phone" maxlength="40" autocomplete="tel" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder="Number used for this M-Pesa payment"></label>
-    <label>M-Pesa reference code, if paid<input name="payment_reference" maxlength="120" placeholder="e.g. QAB12C3D4E"></label><label>Payment screenshot, optional<input name="payment_proof" type="file" accept="image/*"></label></div>
     <p class="checkout-policy-links">Review <a href="{{ url_for('public.delivery_policy') }}">delivery and collection</a>, <a href="{{ url_for('public.returns_policy') }}">returns</a>, and <a href="{{ url_for('public.terms') }}">terms</a>.</p>
     <button class="btn primary" type="submit" {% if not whatsapp_ready %}disabled{% endif %}><span>Continue to review</span></button>
   </form>

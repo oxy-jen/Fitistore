@@ -314,21 +314,21 @@ For a production PostgreSQL database, first confirm the target and verify a rece
 
 ## M-Pesa Daraja STK Push
 
-Checkout supports two M-Pesa methods: **M-Pesa STK Push** and **Send Money manually**. STK Push is disabled until Daraja credentials are configured. Secrets belong in Render environment variables, never in Git or chat.
+Checkout supports **M-Pesa Express** (STK Push) and **Send Money**. Each method displays only its own fields: Express asks for the phone number that receives Safaricom's payment prompt; Send Money shows the store's number and asks for payer name, payment phone, and an optional transaction code or screenshot. Manual payment details are set in the admin shop settings, not Render environment variables. Never enter or store a customer's M-Pesa PIN.
 
-Set these environment variables for the M-Pesa sandbox:
+Create a Safaricom developer account at [Daraja](https://developer.safaricom.co.ke/), create a sandbox app, and enable the Lipa na M-Pesa Online/STK Push product. Copy the sandbox app's consumer key and consumer secret, and use the shortcode and passkey provided in the sandbox test credentials. In Render, open the web service's **Environment** settings and add:
 
 ```text
 DARAJA_ENVIRONMENT=sandbox
-DARAJA_CONSUMER_KEY=your_sandbox_consumer_key
-DARAJA_CONSUMER_SECRET=your_sandbox_consumer_secret
-DARAJA_BUSINESS_SHORT_CODE=your_sandbox_shortcode
-DARAJA_PASSKEY=your_sandbox_passkey
-DARAJA_CALLBACK_URL=https://fitystore.top/api/payments/daraja/callback
+DARAJA_CONSUMER_KEY=<from your Daraja sandbox app>
+DARAJA_CONSUMER_SECRET=<from your Daraja sandbox app>
+DARAJA_BUSINESS_SHORT_CODE=<sandbox shortcode from Daraja test credentials>
+DARAJA_PASSKEY=<sandbox passkey from Daraja test credentials>
+DARAJA_CALLBACK_URL=https://<your-public-domain>/api/payments/daraja/callback
 DARAJA_TRANSACTION_TYPE=CustomerPayBillOnline
 ```
 
-The public callback URL must be reachable from Safaricom. `PUBLIC_BASE_URL=https://fitystore.top` is used automatically to build the callback URL if `DARAJA_CALLBACK_URL` is omitted. Keep `DARAJA_CALLBACK_URL` explicit on Render if the public domain or route is changed.
+Use the public HTTPS domain connected to this Render service in `DARAJA_CALLBACK_URL`; Safaricom must be able to reach it. If this variable is omitted, set `PUBLIC_BASE_URL` to that same public domain and the app builds `/api/payments/daraja/callback` automatically. `DARAJA_TRANSACTION_TYPE` is `CustomerPayBillOnline` for a PayBill shortcode or `CustomerBuyGoodsOnline` for a Till. For production, Safaricom must onboard the business and provide production credentials, shortcode, and passkey; switch `DARAJA_ENVIRONMENT=production` only after that approval. Add secrets directly in Render, never commit them or paste them into chat. The account reference is generated per order, so no reference environment variable is needed.
 
 Daraja responses are stored on `PaymentAttempt`; successful receipts are stored on `PaymentTransaction`. Each checkout carries a unique idempotency key persisted before the STK request, so resubmitting the same checkout does not issue another push. Successful callbacks must match both Daraja request IDs and the recorded order total, phone, receipt, and transaction time before an order is marked paid. Unmatched or invalid callbacks never create a verified transaction. The per-order reference is sent as the STK account reference. The tracking page and checkout receipt display the stored payment state; a prompt with no callback for 150 seconds is marked cancelled locally. Sandbox timeout/failure testing should use Daraja test phone numbers and cancellation; real PINs must not be stored or logged.
 

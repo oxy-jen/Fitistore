@@ -51,6 +51,18 @@ document.addEventListener("DOMContentLoaded", () => {
       ["Street/road", get("delivery_street")],
       ["Landmark", get("delivery_landmark")],
     ].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join(", ");
+    const selectedPaymentMethod = form.querySelector('[name="payment_method"]:checked')?.value || "manual";
+    const paymentRows = selectedPaymentMethod === "stk_push"
+      ? [
+          ["Payment method", "M-Pesa Express"],
+          ["Safaricom phone", get("stk_phone")],
+        ]
+      : [
+          ["Payment method", "Send Money"],
+          ["M-Pesa payer", get("mpesa_payer_name")],
+          ["Payment phone", get("mpesa_payer_phone")],
+          ["Transaction code", get("payment_reference") || "Not provided"],
+        ];
     const rows = [
       ["Name", get("customer_name")],
       ["Contact", get("customer_phone")],
@@ -60,9 +72,7 @@ document.addEventListener("DOMContentLoaded", () => {
         : pickup
           ? [["Pickup point", get("delivery_location_label")], ["Area", address]]
           : [["Collection note", "Call the seller before leaving"]]),
-      ["M-Pesa payer", get("mpesa_payer_name")],
-      ["Payment phone", get("mpesa_payer_phone")],
-      ["M-Pesa reference", get("payment_reference") || "Not provided"],
+      ...paymentRows,
     ];
 
     content.innerHTML = `<div class="review-receipt">${rows.map(([label, value]) => `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join("")}</div><div class="review-items"><strong>Items</strong><div id="review-items-loading">Checking stock and prices…</div></div>`;

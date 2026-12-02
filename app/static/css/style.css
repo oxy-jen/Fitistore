@@ -590,18 +590,34 @@ input,select,textarea,button{max-width:100%}
 @media(max-width:680px){.checkout-intro{margin:.65rem 0 .2rem;padding:1rem;border-radius:14px}.checkout-progress{gap:.28rem}.checkout-progress li{font-size:.7rem;gap:.3rem}.checkout-progress li+li:before{width:12px}.checkout-progress li span{width:22px;height:22px}.checkout-layout{grid-template-columns:1fr;padding:.35rem 0}.checkout-summary{position:static;min-height:0}.checkout-summary-note{margin-top:.65rem}.checkout-layout .checkout-form{padding:1rem}.checkout-contact-grid,.checkout-payment-fields{grid-template-columns:1fr}.checkout-contact-grid{gap:.7rem}.checkout-payment-fields{gap:.7rem}}
 @media(prefers-reduced-motion:reduce){.mpesa-typing{width:10ch;border:0;animation:none}.fulfilment-motion.is-delivery .checkout-motion-copy{clip-path:none;animation:none}.checkout-delivery-track svg,.checkout-delivery-track .car-wheel,.fulfilment-motion .walker-arm,.fulfilment-motion .walker-leg-a,.fulfilment-motion .walker-leg-b{animation:none}.checkout-delivery-track svg{left:1rem;opacity:1}}
 .checkout-progress li{min-width:0}.checkout-progress li strong{white-space:nowrap}@media(max-width:430px){.checkout-progress{justify-content:space-between}.checkout-progress li{gap:.25rem;font-size:.64rem}.checkout-progress li strong{white-space:normal;line-height:1.15;max-width:64px}.checkout-progress li+li:before{width:7px;margin-right:0}.checkout-progress li span{flex:0 0 22px}}
-.checkout-payment-method{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;padding:.8rem;border:1px solid #dfe3e8;border-radius:6px;background:#fff}
-.checkout-payment-method legend{padding:0 .35rem;font-size:.82rem;font-weight:850}
-.checkout-payment-method label{display:flex;align-items:flex-start;gap:.55rem;padding:.65rem;border:1px solid #dfe3e8;border-radius:4px;cursor:pointer}
-.checkout-payment-method label:has(input:checked){border-color:var(--red);background:#fffafa}
-.checkout-payment-method input{margin-top:.2rem}
-.checkout-payment-method strong,.checkout-payment-method small{display:block}
-.checkout-payment-method small{margin-top:.15rem;color:var(--muted);line-height:1.35}
-.checkout-stk-fields{display:grid;gap:.35rem;padding:.8rem;border:1px solid #dfe3e8;border-radius:6px;background:#fafbfc}
+/* From Uiverse.io by zanina-yassine - https://uiverse.io/zanina-yassine/angry-shrimp-34
+   MIT License, Copyright (c) zanina-yassine (Yassine Zanina) */
+.mpesa-payment-panel{display:grid;gap:.7rem;margin:0;padding:1rem;border:1px solid #d7dce1;border-radius:3px;background:#fff}
+.mpesa-payment-panel legend{padding:0 .3rem;font-size:.95rem;font-weight:750}
+.mpesa-payment-intro{margin:0;color:#626b75;font-size:.84rem;line-height:1.45}
+.mpesa-payment-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.mpesa-payment-option{display:flex;min-width:0;align-items:flex-start;gap:.6rem;padding:.75rem;border:1px solid #d7dce1;border-radius:3px;background:#fff;cursor:pointer;transition:border-color .15s,background-color .15s}
+.mpesa-payment-option:hover{border-color:#9aa3ad}
+.mpesa-payment-option:has(input:checked){border-color:#357b53;background:#f7faf8}
+.mpesa-payment-option input{flex:0 0 auto;margin:.15rem 0 0;accent-color:#357b53}
+.mpesa-payment-option strong,.mpesa-payment-option small{display:block}
+.mpesa-payment-option strong{font-size:.9rem;font-weight:750}
+.mpesa-payment-option small{margin-top:.2rem;color:#626b75;font-size:.78rem;line-height:1.4}
+.mpesa-express-fields{display:grid;gap:.45rem;margin-top:.15rem;padding:.8rem 0 0;border-top:1px solid #e1e4e8}
+.mpesa-payment-panel .mpesa-express-fields label{display:grid;gap:.35rem;margin:0;font-size:.85rem;font-weight:700}
+.mpesa-payment-panel input:not([type=radio]):not([type=file]){min-height:42px;padding:.6rem .7rem!important;border:1px solid #cfd5dc!important;border-radius:3px!important;background:#fff!important;box-shadow:none!important}
+.mpesa-payment-panel input:focus{border-color:#357b53!important;box-shadow:0 0 0 2px rgba(53,123,83,.12)!important}
+.mpesa-express-fields p{margin:0;color:#626b75;font-size:.78rem;line-height:1.45}
+.mpesa-send-money-fields{gap:.65rem}
+.mpesa-send-money-instructions{display:grid;grid-column:1/-1;grid-template-columns:minmax(0,.65fr) minmax(0,1.35fr);align-items:center;gap:.8rem;padding:.7rem 0;border-top:1px solid #e1e4e8;border-bottom:1px solid #e1e4e8}
+.mpesa-send-money-number span,.mpesa-send-money-number strong{display:block}
+.mpesa-send-money-number span{color:#626b75;font-size:.75rem}
+.mpesa-send-money-number strong{margin-top:.15rem;font-size:1.08rem;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.mpesa-send-money-instructions>p{margin:0;color:#626b75;font-size:.8rem;line-height:1.45}
+.mpesa-payment-safety{margin:0;color:#626b75;font-size:.77rem;line-height:1.45}
+.mpesa-payment-safety a{color:#38434e;font-weight:700}
 .checkout-stk-fields[hidden],.checkout-payment-fields[hidden]{display:none!important}
-.checkout-stk-fields label{display:grid;gap:.35rem;font-size:.88rem;font-weight:750}
-.checkout-stk-fields p{margin:.2rem 0 0;color:var(--muted);font-size:.78rem}
-@media(max-width:600px){.checkout-payment-method{grid-template-columns:1fr}}
+@media(max-width:600px){.mpesa-payment-options{grid-template-columns:1fr}.mpesa-send-money-instructions{grid-template-columns:1fr;gap:.4rem}}
 .receipt-stk-status{display:grid;gap:.25rem;margin:1rem 0;padding:.85rem 1rem;border:1px solid #dfe3e8;border-left:4px solid var(--green);border-radius:4px;background:#f8fbf9}
 .receipt-stk-status strong{font-size:.95rem}
 .receipt-stk-status p{margin:.15rem 0 0;color:var(--muted);font-size:.82rem}
