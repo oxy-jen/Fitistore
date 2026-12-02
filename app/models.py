@@ -135,7 +135,7 @@ class SponsorLogo(TimestampMixin, db.Model):
     cloudinary_public_id = db.Column(db.String(255))
     image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
-    image_scale = db.Column(db.Integer, nullable=False, default=88, server_default="88")
+    image_zoom_percent = db.Column(db.Integer, nullable=False, default=58, server_default="58")
     card_background_color = db.Column(db.String(7), nullable=False, default="#8f1321", server_default="#8f1321")
     circle_background_color = db.Column(db.String(7), nullable=False, default="#f7e9e9", server_default="#f7e9e9")
     accent_color = db.Column(db.String(7), nullable=False, default="#f2bf75", server_default="#f2bf75")
@@ -145,7 +145,6 @@ class SponsorLogo(TimestampMixin, db.Model):
     __table_args__ = (
         CheckConstraint("image_offset_x BETWEEN -50 AND 50", name="ck_sponsor_logo_offset_x"),
         CheckConstraint("image_offset_y BETWEEN -50 AND 50", name="ck_sponsor_logo_offset_y"),
-        CheckConstraint("image_scale BETWEEN 40 AND 180", name="ck_sponsor_logo_scale"),
         CheckConstraint("display_order >= 0", name="ck_sponsor_logo_order_nonnegative"),
     )
 

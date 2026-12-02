@@ -4,20 +4,18 @@
   forms.forEach((form) => {
     const entry = form.closest("[data-sponsor-entry]");
     const preview = form.querySelector("[data-sponsor-preview]") || entry?.querySelector("[data-sponsor-preview]");
+    const logoLayer = preview?.querySelector("[data-sponsor-logo-layer]");
     const image = preview?.querySelector("[data-sponsor-image]");
-    const circle = preview?.querySelector(".home-sponsor-logo-circle");
-    const placeholder = preview?.querySelector("[data-sponsor-empty]");
     const offsetXField = form.querySelector("[data-sponsor-offset-x]");
     const offsetYField = form.querySelector("[data-sponsor-offset-y]");
     const scaleInput = form.querySelector("[data-sponsor-scale]");
-    const scaleField = form.querySelector("[data-sponsor-scale-hidden]") || scaleInput;
     const scaleOutput = form.querySelector("[data-sponsor-scale-value]");
     const nameInput = form.querySelector("[data-sponsor-name-input]");
     const nameOutput = preview?.querySelector("[data-sponsor-preview-name]");
     let previewUrl = null;
     let pointer = null;
 
-    if (!preview || !image || !circle || !offsetXField || !offsetYField) return;
+    if (!preview || !logoLayer || !image || !offsetXField || !offsetYField) return;
 
     const clampOffset = (value) => Math.max(-50, Math.min(50, Math.round(value)));
     const updatePosition = (x, y) => {
@@ -26,17 +24,18 @@
       offsetXField.value = String(boundedX);
       offsetYField.value = String(boundedY);
       image.style.left = `${50 + boundedX}%`;
-      image.style.top = `${50 + boundedY}%`;
+      image.style.top = `${40 + boundedY}%`;
     };
-    const updateScale = () => {
-      if (!scaleInput || !scaleField) return;
-      const minimum = Number(scaleInput.min) || 40;
-      const maximum = Number(scaleInput.max) || 180;
-      const value = Math.max(minimum, Math.min(maximum, Number(scaleInput.value) || 88));
+    const updateScale = (rawValue = scaleInput?.value) => {
+      if (!scaleInput) return;
+      const value = Number(rawValue);
+      if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647) {
+        scaleInput.setCustomValidity("Enter a whole-number logo width of at least 1%.");
+        return;
+      }
+      scaleInput.setCustomValidity("");
       scaleInput.value = String(value);
-      scaleField.value = String(value);
-      image.style.width = `${value}%`;
-      image.style.height = `${value}%`;
+      logoLayer.style.width = `${value}%`;
       if (scaleOutput) scaleOutput.textContent = `${value}%`;
     };
     const updateName = () => {
@@ -66,8 +65,15 @@
         previewUrl = URL.createObjectURL(file);
         image.src = previewUrl;
         image.hidden = false;
-        if (placeholder) placeholder.hidden = true;
       }
+    });
+
+    form.querySelectorAll("[data-sponsor-zoom-step]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const current = Number(scaleInput?.value) || 58;
+        const step = Number(button.dataset.sponsorZoomStep) || 0;
+        updateScale(Math.max(1, Math.min(2147483647, current + step)));
+      });
     });
 
     const centerButton = form.querySelector("[data-sponsor-center]");
@@ -77,7 +83,7 @@
 
     image.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || image.hidden) return;
-      const bounds = circle.getBoundingClientRect();
+      const bounds = preview.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       pointer = {
         id: event.pointerId,
@@ -125,12 +131,7 @@
       );
     });
 
-    const startingScale = scaleInput || scaleField;
-    if (startingScale) {
-      image.style.width = `${startingScale.value}%`;
-      image.style.height = `${startingScale.value}%`;
-      if (scaleOutput) scaleOutput.textContent = `${startingScale.value}%`;
-    }
+    updateScale();
     updateName();
     updateColors();
 

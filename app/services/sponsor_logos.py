@@ -14,6 +14,7 @@ SPONSOR_LOGO_SCHEMA_REQUIRED_COLUMNS = {
     column.name for column in SponsorLogo.__table__.columns
 }
 SPONSOR_LOGO_SCHEMA_LOCK = 724930814
+SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT = 58
 SPONSOR_LOGO_DEFAULT_COLORS = {
     "card_background_color": "#8f1321",
     "circle_background_color": "#f7e9e9",
@@ -24,6 +25,27 @@ SPONSOR_LOGO_DEFAULT_COLORS = {
 
 class SponsorLogoSchemaError(RuntimeError):
     """Raised when sponsor-logo storage is unavailable or incomplete."""
+
+
+def _ensure_zoom_column(connection):
+    columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(SponsorLogo.__tablename__)
+    }
+    if "image_zoom_percent" in columns:
+        return
+
+    connection.exec_driver_sql(
+        "ALTER TABLE homepage_sponsor_logo "
+        "ADD COLUMN image_zoom_percent INTEGER NOT NULL DEFAULT 58"
+    )
+    if "image_scale" in columns:
+        connection.exec_driver_sql(
+            "UPDATE homepage_sponsor_logo "
+            "SET image_zoom_percent = CASE "
+            "WHEN CAST(ROUND(image_scale * 92.0 / 152.0) AS INTEGER) < 1 THEN 1 "
+            "ELSE CAST(ROUND(image_scale * 92.0 / 152.0) AS INTEGER) END"
+        )
 
 
 def ensure_sponsor_logo_schema(engine=None):
@@ -39,12 +61,14 @@ def ensure_sponsor_logo_schema(engine=None):
                 {"lock_id": SPONSOR_LOGO_SCHEMA_LOCK},
             )
             SponsorLogo.__table__.create(bind=connection, checkfirst=True)
+            _ensure_zoom_column(connection)
     else:
         with engine.connect() as connection:
             transaction = connection.begin()
             try:
                 connection.exec_driver_sql("BEGIN IMMEDIATE")
                 SponsorLogo.__table__.create(bind=connection, checkfirst=True)
+                _ensure_zoom_column(connection)
                 transaction.commit()
             except Exception:
                 transaction.rollback()

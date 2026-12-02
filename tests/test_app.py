@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import inspect
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 import app as app_module
@@ -1629,7 +1629,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
             "alt_text": "North Star Partner logo",
             "image_offset_x": "12",
             "image_offset_y": "-8",
-            "image_scale": "124",
+            "image_zoom_percent": "5000",
             "display_order": "2",
             "is_active": "1",
             "card_background_color": "#234567",
@@ -1651,7 +1651,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
         logo_storage_backend = logo.storage_backend
         assert logo.image_offset_x == 12
         assert logo.image_offset_y == -8
-        assert logo.image_scale == 124
+        assert logo.image_zoom_percent == 5000
         assert logo.card_background_color == "#234567"
 
     homepage = client.get("/")
@@ -1663,6 +1663,15 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
     assert b"North Star Partner" in homepage.data
     assert b'href="https://northstar.example/"' in homepage.data
     assert b"--sponsor-card-background:#234567" in homepage.data
+    assert b'home-sponsor-logo-circle' not in homepage.data
+    assert b'width:5000%' in homepage.data
+    assert b'Logo preview' not in homepage.data
+    assert b'--sponsor-vertical-overflow:3800px' in homepage.data
+    assert (
+        homepage.data.index(b'class="home-sponsor-surface"')
+        < homepage.data.index(b'class="home-sponsor-logo-layer"')
+        < homepage.data.index(b'class="home-sponsor-name"')
+    )
 
     response = client.post(
         f"/admin/sponsor-logos/{logo_id}",
@@ -1672,7 +1681,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
             "alt_text": "North Star Partner logo",
             "image_offset_x": "12",
             "image_offset_y": "-8",
-            "image_scale": "124",
+            "image_zoom_percent": "5000",
             "display_order": "2",
             "is_active": "1",
             "card_background_color": "#234567",
@@ -1694,7 +1703,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
             "alt_text": "North Star Partner logo",
             "image_offset_x": "12",
             "image_offset_y": "-8",
-            "image_scale": "124",
+            "image_zoom_percent": "5000",
             "display_order": "2",
             "card_background_color": "#234567",
             "circle_background_color": "#f0e2d4",
@@ -1715,6 +1724,57 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
         assert db.session.get(SponsorLogo, logo_id) is None
         if logo_storage_backend == "local":
             assert not (Path(app.config["UPLOAD_FOLDER"]) / logo_filename).exists()
+
+
+def test_sponsor_logo_schema_migrates_existing_scale_to_free_zoom():
+    engine = create_engine("sqlite:///:memory:")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                """
+                CREATE TABLE homepage_sponsor_logo (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    name VARCHAR(100) NOT NULL DEFAULT '',
+                    website_url VARCHAR(1000) NOT NULL DEFAULT '',
+                    alt_text VARCHAR(255) NOT NULL DEFAULT 'Sponsor logo',
+                    filename VARCHAR(255) NOT NULL DEFAULT '',
+                    storage_backend VARCHAR(20) NOT NULL DEFAULT 'local',
+                    cloudinary_public_id VARCHAR(255),
+                    image_offset_x INTEGER NOT NULL DEFAULT 0
+                        CHECK (image_offset_x BETWEEN -50 AND 50),
+                    image_offset_y INTEGER NOT NULL DEFAULT 0
+                        CHECK (image_offset_y BETWEEN -50 AND 50),
+                    image_scale INTEGER NOT NULL DEFAULT 88
+                        CHECK (image_scale BETWEEN 40 AND 180),
+                    card_background_color VARCHAR(7) NOT NULL DEFAULT '#8f1321',
+                    circle_background_color VARCHAR(7) NOT NULL DEFAULT '#f7e9e9',
+                    accent_color VARCHAR(7) NOT NULL DEFAULT '#f2bf75',
+                    text_color VARCHAR(7) NOT NULL DEFAULT '#ffffff',
+                    display_order INTEGER NOT NULL DEFAULT 0
+                        CHECK (display_order >= 0),
+                    is_active BOOLEAN NOT NULL DEFAULT 1,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL
+                )
+                """
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO homepage_sponsor_logo "
+                "(name, image_scale, created_at, updated_at) "
+                "VALUES ('Legacy sponsor', 124, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+
+        from app.services.sponsor_logos import ensure_sponsor_logo_schema
+
+        assert ensure_sponsor_logo_schema(engine)
+        with engine.connect() as connection:
+            migrated_zoom = connection.exec_driver_sql(
+                "SELECT image_zoom_percent FROM homepage_sponsor_logo "
+                "WHERE name = 'Legacy sponsor'"
+            ).scalar_one()
+        assert migrated_zoom == 75
+    finally:
+        engine.dispose()
 
 
 def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(client, app):

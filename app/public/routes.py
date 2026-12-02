@@ -426,6 +426,11 @@ def home():
     home_canonical = public_origin + "/" if requested_share == "home" and "share" not in request.args else public_origin + url_for("public.home", share=requested_share)
     media_showcases = showcases_by_placement("home")
     sponsor_logos = get_active_sponsor_logos()
+    max_sponsor_zoom = max(
+        (sponsor["logo"].image_zoom_percent for sponsor in sponsor_logos),
+        default=58,
+    )
+    sponsor_logo_vertical_padding = max(52, (max_sponsor_zoom * 152 + 199) // 200)
     return render_template(
         "home.html", title="FityStores essentials", seo_title=section_title + " | FityStores",
         seo_description=section_description, canonical_url=home_canonical, og_image=home_og_image,
@@ -436,6 +441,7 @@ def home():
         liked_product_ids=liked_product_ids, product_likes_enabled=likes_enabled,
         home_category_cards=home_category_cards, category_sections=category_sections,
         sponsor_logos=sponsor_logos,
+        sponsor_logo_vertical_padding=sponsor_logo_vertical_padding,
         mamba_products=mamba_products, mamba_categories=mamba_categories,
         mamba_collection_configured=mamba_collection_configured,
         suggestion_categories=SUGGESTION_CATEGORIES, upcoming_merchandise=UPCOMING_MERCHANDISE,

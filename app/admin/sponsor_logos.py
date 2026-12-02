@@ -11,6 +11,7 @@ from app.models import SponsorLogo
 from app.services.product_images import legacy_local_image_path, product_image_url
 from app.services.sponsor_logos import (
     SPONSOR_LOGO_DEFAULT_COLORS,
+    SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT,
     normalize_sponsor_color,
     normalize_sponsor_website_url,
     sponsor_logo_schema_ready,
@@ -18,9 +19,8 @@ from app.services.sponsor_logos import (
 
 
 IMAGE_OFFSET_MAX = 50
-IMAGE_SCALE_MIN = 40
-IMAGE_SCALE_MAX = 180
-IMAGE_SCALE_DEFAULT = 88
+IMAGE_ZOOM_PERCENT_MIN = 1
+IMAGE_ZOOM_PERCENT_MAX = 2147483647
 
 
 def _form_values():
@@ -47,7 +47,12 @@ def _form_values():
     numeric_fields = (
         ("image_offset_x", -IMAGE_OFFSET_MAX, IMAGE_OFFSET_MAX, 0),
         ("image_offset_y", -IMAGE_OFFSET_MAX, IMAGE_OFFSET_MAX, 0),
-        ("image_scale", IMAGE_SCALE_MIN, IMAGE_SCALE_MAX, IMAGE_SCALE_DEFAULT),
+        (
+            "image_zoom_percent",
+            IMAGE_ZOOM_PERCENT_MIN,
+            IMAGE_ZOOM_PERCENT_MAX,
+            SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT,
+        ),
         ("display_order", 0, 10000, 0),
     )
     numbers = {}
@@ -136,9 +141,8 @@ def register_sponsor_logo_routes(
             next_display_order=next_display_order,
             default_colors=SPONSOR_LOGO_DEFAULT_COLORS,
             image_offset_max=IMAGE_OFFSET_MAX,
-            image_scale_min=IMAGE_SCALE_MIN,
-            image_scale_max=IMAGE_SCALE_MAX,
-            image_scale_default=IMAGE_SCALE_DEFAULT,
+            image_zoom_percent_min=IMAGE_ZOOM_PERCENT_MIN,
+            image_zoom_percent_default=SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT,
         )
 
     @admin_bp.post("/sponsor-logos")

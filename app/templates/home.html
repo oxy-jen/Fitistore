@@ -136,16 +136,20 @@
   {% if sponsor_logos %}
   <section class="home-sponsor-showcase" aria-labelledby="home-sponsor-title">
     <h2 id="home-sponsor-title">Trusted by...</h2>
-    <div class="home-sponsor-rail" role="region" aria-label="Sponsor logos" tabindex="0">
+    <div class="home-sponsor-rail" role="region" aria-label="Sponsor logos" tabindex="0" style="--sponsor-vertical-overflow:{{ sponsor_logo_vertical_padding }}px">
       <ul class="home-sponsor-row">
         {% for sponsor in sponsor_logos %}
         <li class="home-sponsor-item">
+          {% set sponsor_card_style = "--sponsor-card-background:" ~ sponsor.logo.card_background_color ~ ";--sponsor-border-color:" ~ sponsor.logo.circle_background_color ~ ";--sponsor-accent:" ~ sponsor.logo.accent_color ~ ";--sponsor-text:" ~ sponsor.logo.text_color %}
           {% if sponsor.logo.website_url %}
-          <a class="home-sponsor-card" href="{{ sponsor.logo.website_url }}" target="_blank" rel="noopener noreferrer sponsored" style="--sponsor-card-background:{{ sponsor.logo.card_background_color }};--sponsor-circle-background:{{ sponsor.logo.circle_background_color }};--sponsor-accent:{{ sponsor.logo.accent_color }};--sponsor-text:{{ sponsor.logo.text_color }}">
+          <a class="home-sponsor-card" href="{{ sponsor.logo.website_url }}" target="_blank" rel="noopener noreferrer sponsored" style="{{ sponsor_card_style }}">
           {% else %}
-          <div class="home-sponsor-card" style="--sponsor-card-background:{{ sponsor.logo.card_background_color }};--sponsor-circle-background:{{ sponsor.logo.circle_background_color }};--sponsor-accent:{{ sponsor.logo.accent_color }};--sponsor-text:{{ sponsor.logo.text_color }}">
+          <div class="home-sponsor-card" style="{{ sponsor_card_style }}">
           {% endif %}
-            <span class="home-sponsor-logo-circle"><img src="{{ sponsor.image_url }}" alt="{{ sponsor.image_alt }}" loading="lazy" decoding="async" style="left:{{ 50 + sponsor.logo.image_offset_x }}%;top:{{ 50 + sponsor.logo.image_offset_y }}%;width:{{ sponsor.logo.image_scale }}%;height:{{ sponsor.logo.image_scale }}%"></span>
+            <span class="home-sponsor-surface" aria-hidden="true"></span>
+            <span class="home-sponsor-logo-layer" style="left:{{ 50 + sponsor.logo.image_offset_x }}%;top:{{ 40 + sponsor.logo.image_offset_y }}%;width:{{ sponsor.logo.image_zoom_percent }}%">
+              <img class="home-sponsor-logo" src="{{ sponsor.image_url }}" alt="{{ sponsor.image_alt }}" loading="lazy" decoding="async">
+            </span>
             {% if sponsor.logo.name %}<span class="home-sponsor-name">{{ sponsor.logo.name }}</span>{% endif %}
           {% if sponsor.logo.website_url %}
           </a>

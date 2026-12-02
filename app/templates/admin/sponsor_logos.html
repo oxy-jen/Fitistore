@@ -4,7 +4,7 @@
   <div>
     <p class="eyebrow">Homepage merchandising</p>
     <h1>Trusted by sponsor logos</h1>
-    <p>Add partner logos to the homepage row after Shop by category. Drag each logo within its circle, adjust its size, and customize card colors to match the sponsor.</p>
+    <p>Add partner logos to the homepage row after Shop by category. Drag each logo over the colored card area, let it overflow the card, and adjust its size and colors.</p>
   </div>
   <div class="actions">
     <a class="btn" href="{{ url_for('public.home') }}">View homepage</a>
@@ -29,11 +29,10 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="image_offset_x" value="0" data-sponsor-offset-x>
       <input type="hidden" name="image_offset_y" value="0" data-sponsor-offset-y>
-      <input type="hidden" name="image_scale" value="{{ image_scale_default }}" data-sponsor-scale-hidden>
-      <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-background:{{ default_colors.card_background_color }};--sponsor-circle-background:{{ default_colors.circle_background_color }};--sponsor-accent:{{ default_colors.accent_color }};--sponsor-text:{{ default_colors.text_color }}">
-        <span class="home-sponsor-logo-circle">
-          <img alt="" hidden data-sponsor-image draggable="false" tabindex="0" style="left:50%;top:50%;width:{{ image_scale_default }}%;height:{{ image_scale_default }}%">
-          <span class="sponsor-logo-placeholder" data-sponsor-empty>Logo preview</span>
+      <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-background:{{ default_colors.card_background_color }};--sponsor-border-color:{{ default_colors.circle_background_color }};--sponsor-accent:{{ default_colors.accent_color }};--sponsor-text:{{ default_colors.text_color }}">
+        <span class="home-sponsor-surface" aria-hidden="true"></span>
+        <span class="home-sponsor-logo-layer" data-sponsor-logo-layer style="left:50%;top:40%;width:{{ image_zoom_percent_default }}%">
+          <img class="home-sponsor-logo" alt="" hidden data-sponsor-image draggable="false" tabindex="0">
         </span>
         <span class="home-sponsor-name" data-sponsor-preview-name hidden></span>
       </div>
@@ -55,8 +54,13 @@
         </label>
         <label class="sponsor-checkbox"><input type="checkbox" name="is_active" value="1" checked> Show on homepage</label>
         <div class="sponsor-image-controls">
-          <label>Logo size <output data-sponsor-scale-value>{{ image_scale_default }}%</output>
-            <input type="range" min="{{ image_scale_min }}" max="{{ image_scale_max }}" value="{{ image_scale_default }}" data-sponsor-scale>
+          <label>Logo width (%)
+            <span class="sponsor-zoom-control">
+              <button class="btn" type="button" data-sponsor-zoom-step="-10" aria-label="Reduce logo size">-</button>
+              <input type="number" name="image_zoom_percent" min="{{ image_zoom_percent_min }}" step="1" value="{{ image_zoom_percent_default }}" required data-sponsor-scale>
+              <button class="btn" type="button" data-sponsor-zoom-step="10" aria-label="Enlarge logo">+</button>
+            </span>
+            <output data-sponsor-scale-value>{{ image_zoom_percent_default }}%</output>
           </label>
           <button class="btn" type="button" data-sponsor-center>Center logo</button>
         </div>
@@ -64,8 +68,8 @@
           <label>Card background
             <input type="color" name="card_background_color" value="{{ default_colors.card_background_color }}" data-sponsor-color="--sponsor-card-background">
           </label>
-          <label>Circle background
-            <input type="color" name="circle_background_color" value="{{ default_colors.circle_background_color }}" data-sponsor-color="--sponsor-circle-background">
+          <label>Card border
+            <input type="color" name="circle_background_color" value="{{ default_colors.circle_background_color }}" data-sponsor-color="--sponsor-border-color">
           </label>
           <label>Accent color
             <input type="color" name="accent_color" value="{{ default_colors.accent_color }}" data-sponsor-color="--sponsor-accent">
@@ -87,10 +91,10 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="image_offset_x" value="{{ logo.image_offset_x }}" data-sponsor-offset-x>
         <input type="hidden" name="image_offset_y" value="{{ logo.image_offset_y }}" data-sponsor-offset-y>
-        <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-background:{{ logo.card_background_color }};--sponsor-circle-background:{{ logo.circle_background_color }};--sponsor-accent:{{ logo.accent_color }};--sponsor-text:{{ logo.text_color }}">
-          <span class="home-sponsor-logo-circle">
-            <img src="{{ item.image_url }}" alt="{{ logo.alt_text }}" data-sponsor-image draggable="false" tabindex="0" style="left:{{ 50 + logo.image_offset_x }}%;top:{{ 50 + logo.image_offset_y }}%;width:{{ logo.image_scale }}%;height:{{ logo.image_scale }}%">
-            <span class="sponsor-logo-placeholder" data-sponsor-empty hidden>Logo preview</span>
+        <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-background:{{ logo.card_background_color }};--sponsor-border-color:{{ logo.circle_background_color }};--sponsor-accent:{{ logo.accent_color }};--sponsor-text:{{ logo.text_color }}">
+          <span class="home-sponsor-surface" aria-hidden="true"></span>
+          <span class="home-sponsor-logo-layer" data-sponsor-logo-layer style="left:{{ 50 + logo.image_offset_x }}%;top:{{ 40 + logo.image_offset_y }}%;width:{{ logo.image_zoom_percent }}%">
+            <img class="home-sponsor-logo" src="{{ item.image_url }}" alt="{{ logo.alt_text }}" data-sponsor-image draggable="false" tabindex="0">
           </span>
           <span class="home-sponsor-name" data-sponsor-preview-name {% if not logo.name %}hidden{% endif %}>{{ logo.name }}</span>
         </div>
@@ -112,8 +116,13 @@
           </label>
           <label class="sponsor-checkbox"><input type="checkbox" name="is_active" value="1" {% if logo.is_active %}checked{% endif %}> Show on homepage</label>
           <div class="sponsor-image-controls">
-            <label>Logo size <output data-sponsor-scale-value>{{ logo.image_scale }}%</output>
-              <input type="range" name="image_scale" min="{{ image_scale_min }}" max="{{ image_scale_max }}" value="{{ logo.image_scale }}" data-sponsor-scale>
+            <label>Logo width (%)
+              <span class="sponsor-zoom-control">
+                <button class="btn" type="button" data-sponsor-zoom-step="-10" aria-label="Reduce logo size">-</button>
+                <input type="number" name="image_zoom_percent" min="{{ image_zoom_percent_min }}" step="1" value="{{ logo.image_zoom_percent }}" required data-sponsor-scale>
+                <button class="btn" type="button" data-sponsor-zoom-step="10" aria-label="Enlarge logo">+</button>
+              </span>
+              <output data-sponsor-scale-value>{{ logo.image_zoom_percent }}%</output>
             </label>
             <button class="btn" type="button" data-sponsor-center>Center logo</button>
           </div>
@@ -121,8 +130,8 @@
             <label>Card background
               <input type="color" name="card_background_color" value="{{ logo.card_background_color }}" data-sponsor-color="--sponsor-card-background">
             </label>
-            <label>Circle background
-              <input type="color" name="circle_background_color" value="{{ logo.circle_background_color }}" data-sponsor-color="--sponsor-circle-background">
+            <label>Card border
+              <input type="color" name="circle_background_color" value="{{ logo.circle_background_color }}" data-sponsor-color="--sponsor-border-color">
             </label>
             <label>Accent color
               <input type="color" name="accent_color" value="{{ logo.accent_color }}" data-sponsor-color="--sponsor-accent">

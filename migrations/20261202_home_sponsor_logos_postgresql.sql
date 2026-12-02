@@ -11,8 +11,7 @@ CREATE TABLE IF NOT EXISTS homepage_sponsor_logo (
         CHECK (image_offset_x BETWEEN -50 AND 50),
     image_offset_y INTEGER NOT NULL DEFAULT 0
         CHECK (image_offset_y BETWEEN -50 AND 50),
-    image_scale INTEGER NOT NULL DEFAULT 88
-        CHECK (image_scale BETWEEN 40 AND 180),
+    image_zoom_percent INTEGER NOT NULL DEFAULT 58,
     card_background_color VARCHAR(7) NOT NULL DEFAULT '#8f1321',
     circle_background_color VARCHAR(7) NOT NULL DEFAULT '#f7e9e9',
     accent_color VARCHAR(7) NOT NULL DEFAULT '#f2bf75',
@@ -23,6 +22,37 @@ CREATE TABLE IF NOT EXISTS homepage_sponsor_logo (
     created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+DO $$
+DECLARE
+    has_legacy_scale BOOLEAN;
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'homepage_sponsor_logo'
+          AND column_name = 'image_zoom_percent'
+    ) THEN
+        SELECT EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'homepage_sponsor_logo'
+              AND column_name = 'image_scale'
+        ) INTO has_legacy_scale;
+
+        ALTER TABLE homepage_sponsor_logo
+            ADD COLUMN image_zoom_percent INTEGER NOT NULL DEFAULT 58;
+        IF has_legacy_scale THEN
+            UPDATE homepage_sponsor_logo
+            SET image_zoom_percent = GREATEST(
+                1,
+                CAST(ROUND(image_scale * 92.0 / 152.0) AS INTEGER)
+            );
+        END IF;
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS ix_homepage_sponsor_logo_display_order
     ON homepage_sponsor_logo (display_order);
