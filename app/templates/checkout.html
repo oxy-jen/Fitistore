@@ -1,15 +1,32 @@
 {% extends "base.html" %}{% block content %}
 <style>
-.checkout-delivery-location{display:grid;gap:14px;padding:18px;border:1px solid #e1e5eb;border-radius:16px;background:#fff}
-.checkout-delivery-location h3{margin:0;font-size:17px}
-.checkout-delivery-location>p{margin:0;color:#606a78;font-size:13px;line-height:1.55}
-.checkout-delivery-map-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.checkout-delivery-map-heading button,.checkout-delivery-map-actions button{min-height:38px;padding:8px 12px;border:1px solid #d5dbe3;border-radius:9px;background:#fff;color:#202633;font:inherit;font-size:13px;font-weight:650;cursor:pointer}
-#delivery-map{height:310px;min-height:260px;border:1px solid #dfe4ea;border-radius:12px;background:#f1f3f5;z-index:0}
-.checkout-delivery-map-status{min-height:20px!important;color:#374151!important;font-weight:600}
-.checkout-delivery-map-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.checkout-delivery-map-actions small{color:#697383;font-size:11px;line-height:1.45}
-@media(max-width:600px){.checkout-delivery-location{padding:14px}.checkout-delivery-map-heading,.checkout-delivery-map-actions{align-items:flex-start;flex-direction:column}#delivery-map{height:280px}}
+.checkout-delivery-location{display:grid;gap:10px;padding:14px;border:1px solid #dfe3e8;border-radius:6px;background:#fff}
+.checkout-delivery-location h3{margin:0;font-size:16px}
+.checkout-location-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.checkout-location-heading a{color:var(--red);font-size:.82rem;font-weight:800;text-decoration:none}
+.checkout-saved-location{display:grid;gap:7px;padding:12px;border:1px solid #dfe3e8;border-radius:4px;background:#fafbfc}
+.checkout-saved-location strong{font-size:.94rem}
+.checkout-saved-location p{margin:0;color:#596273;font-size:.84rem;line-height:1.45}
+.checkout-saved-location-actions{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.checkout-saved-location-actions label{display:flex;align-items:center;gap:.45rem;font-size:.86rem;font-weight:800}
+.checkout-saved-location-actions a{color:var(--red);font-size:.82rem;font-weight:800;text-decoration:none}
+.checkout-location-choice{display:flex;align-items:center;padding:.25rem 0}
+.checkout-location-choice label{display:flex;align-items:center;gap:.45rem;font-size:.86rem;font-weight:700}
+.checkout-location-editor{display:grid;gap:10px}
+.checkout-location-editor[hidden],.checkout-saved-location[hidden]{display:none!important}
+.checkout-location-editor .checkout-contact-grid{gap:.55rem}
+.checkout-location-editor .address-map-picker{display:grid;gap:.55rem;padding:0;border:0;border-radius:0}
+.checkout-location-editor .address-place-search-row{align-items:center}
+.checkout-location-editor .address-place-search-row input{min-height:42px!important}
+.checkout-location-editor .address-place-search-row .btn{min-height:42px;border-radius:5px}
+.checkout-location-editor #delivery-map{height:220px;min-height:220px;border:1px solid #dfe3e8;border-radius:4px;background:#f1f3f5;z-index:0}
+.checkout-delivery-map-status{min-height:18px!important;margin:0!important;color:#374151!important;font-size:.78rem}
+.checkout-delivery-map-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.checkout-delivery-map-actions button{min-height:34px;padding:6px 9px;border:1px solid #d5dbe3;border-radius:4px;background:#fff;color:#202633;font:inherit;font-size:.78rem;font-weight:650;cursor:pointer}
+.checkout-delivery-map-actions small{display:none;color:#697383;font-size:.72rem}
+.address-place-results{max-height:180px;border-radius:4px}
+.address-default-option{margin:0!important;font-size:.82rem!important}
+@media(max-width:600px){.checkout-delivery-location{padding:11px}.checkout-saved-location-actions{align-items:flex-start;flex-direction:column}.checkout-location-editor #delivery-map{height:260px}.checkout-location-editor .address-place-search-row{align-items:stretch;flex-direction:column}.checkout-location-editor .address-place-search-row .btn{width:100%}}
 </style>
 <div class="checkout-page">
 <section class="checkout-intro"><p class="eyebrow">ORDER REQUEST</p><h1>Checkout</h1><p>Review your order, choose collection or nearby delivery, and confirm payment details with the seller.</p><ol class="checkout-progress" aria-label="Checkout steps"><li class="current"><span>1</span><strong>Your details</strong></li><li><span>2</span><strong>Review order</strong></li><li><span>3</span><strong>WhatsApp confirmation</strong></li></ol></section>
@@ -25,47 +42,57 @@
     <fieldset class="checkout-fulfilment"><legend>How would you like to receive it?</legend><label><input type="radio" name="fulfilment_method" value="Collection" checked><span><strong>Collection</strong><small>Call the seller on {{ local_contact_number }} before leaving to agree on collection.</small></span></label><label><input type="radio" name="fulfilment_method" value="Nearby delivery"><span><strong>Door delivery</strong><small>Share the full address and pin the drop-off location.</small></span></label><label><input type="radio" name="fulfilment_method" value="Pickup point"><span><strong>Pickup point</strong><small>Choose a nearby public place where you can collect your order.</small></span></label></fieldset>
     <div class="fulfilment-motion is-collection" id="fulfilment-motion" role="status" aria-live="polite"><span class="motion-icon walking" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="33" cy="9" r="6"/><path class="walker-body" d="m31 18 9 17-8 6-11-13 4-9Z"/><path class="walker-arm" d="m27 21-11 8-5 11"/><path class="walker-leg-a" d="m32 39-9 12-7 8"/><path class="walker-leg-b" d="m33 40 9 10 10 3"/></svg></span><div class="checkout-motion-copy"><strong>Collection selected</strong><small>Call the seller on {{ local_contact_number }} before setting off.</small></div></div>
     <section id="delivery-address-field" class="checkout-delivery-location" data-checkout-address-field hidden aria-labelledby="delivery-location-title">
-      <div>
+      <div class="checkout-location-heading">
         <h3 id="delivery-location-title">Delivery address</h3>
-        <p data-address-help>Choose a saved address or search for a place and select its map marker. Coordinates are saved automatically.</p>
+        <a href="{{ url_for('customer.address_book') }}">Manage addresses</a>
       </div>
-      <label class="checkout-saved-address">Use a saved address
-        <select name="saved_address_id" data-saved-address-select>
-          <option value="">Enter a new location</option>
-          {% for address in customer_addresses %}
-          <option value="{{ address.id }}" data-address-type="{{ address.address_type }}" data-country="{{ address.country }}" data-county="{{ address.county }}" data-town="{{ address.town }}" data-estate="{{ address.estate }}" data-street="{{ address.street }}" data-landmark="{{ address.landmark }}" data-location-label="{{ address.location_label }}" data-latitude="{{ address.latitude }}" data-longitude="{{ address.longitude }}">{{ address.label }} — {{ address.location_label or address.town }}, {{ address.county }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <div class="checkout-contact-grid">
-        <label>Country<select name="delivery_country" data-place-country data-door-required data-pickup-required>
-          {% for country in ['Kenya', 'Uganda', 'Tanzania', 'Rwanda', 'Ethiopia', 'South Sudan'] %}<option value="{{ country }}" {% if country == 'Kenya' %}selected{% endif %}>{{ country }}</option>{% endfor %}
-        </select></label>
-        <label>County or region<input name="delivery_county" maxlength="80" autocomplete="address-level1" data-door-required data-pickup-required placeholder="e.g. Nyeri"></label>
-        <label>Town or area<input name="delivery_town" maxlength="100" autocomplete="address-level2" data-door-required data-pickup-required placeholder="e.g. Othaya"></label>
-        <label class="checkout-door-field">Estate or building<input name="delivery_estate" maxlength="120" autocomplete="address-line1" data-door-required placeholder="Estate, apartment, or building"></label>
-        <label class="checkout-door-field">Street or road<input name="delivery_street" maxlength="120" autocomplete="street-address" data-door-required placeholder="Street or road name"></label>
-        <label class="checkout-door-field">Nearby landmark<input name="delivery_landmark" maxlength="180" data-door-required placeholder="A shop, school, junction, or other landmark"></label>
-        <label class="checkout-selected-location">Selected place<input name="delivery_location_label" maxlength="240" readonly placeholder="Choose a search result or map point"></label>
+      <select name="saved_address_id" data-saved-address-select hidden>
+        <option value="">Enter a new location</option>
+        {% for address in customer_addresses %}
+        <option value="{{ address.id }}" data-default="{{ '1' if address.is_default else '0' }}" data-address-type="{{ address.address_type }}" data-country="{{ address.country }}" data-county="{{ address.county }}" data-town="{{ address.town }}" data-estate="{{ address.estate }}" data-street="{{ address.street }}" data-landmark="{{ address.landmark }}" data-location-label="{{ address.location_label }}" data-latitude="{{ address.latitude }}" data-longitude="{{ address.longitude }}">{{ address.label }} — {{ address.location_label or address.town }}, {{ address.county }}</option>
+        {% endfor %}
+      </select>
+      <div class="checkout-saved-location" data-saved-location-panel hidden>
+        <strong data-saved-location-name>Saved location</strong>
+        <p data-saved-location-detail></p>
+        <div class="checkout-saved-location-actions">
+          <label><input type="radio" name="delivery_location_choice" value="saved" checked> Use this saved location</label>
+          <a href="{{ url_for('customer.address_book') }}">Change in address book</a>
+        </div>
       </div>
-      <fieldset class="address-map-picker" data-place-picker>
-        <legend>Find and pin your location</legend>
-        <div class="address-place-search-row">
-          <label>Search places<input type="search" data-place-search autocomplete="off" placeholder="Search a town, landmark, street or building"></label>
-          <button class="btn" type="button" data-place-geolocate>Use my location</button>
+      <div class="checkout-location-choice" data-location-choice hidden>
+        <label><input type="radio" name="delivery_location_choice" value="other"> Use another location</label>
+      </div>
+      <div class="checkout-location-editor" data-location-editor>
+        <div class="checkout-contact-grid">
+          <label>Country<select name="delivery_country" data-place-country data-door-required data-pickup-required>
+            {% for country in ['Kenya', 'Uganda', 'Tanzania', 'Rwanda', 'Ethiopia', 'South Sudan'] %}<option value="{{ country }}" {% if country == 'Kenya' %}selected{% endif %}>{{ country }}</option>{% endfor %}
+          </select></label>
+          <label>County or region<input name="delivery_county" maxlength="80" autocomplete="address-level1" data-door-required data-pickup-required placeholder="e.g. Nyeri"></label>
+          <label>Town or area<input name="delivery_town" maxlength="100" autocomplete="address-level2" data-door-required data-pickup-required placeholder="e.g. Othaya"></label>
+          <label class="checkout-door-field">Estate or building<input name="delivery_estate" maxlength="120" autocomplete="address-line1" data-door-required placeholder="Estate, apartment, or building"></label>
+          <label class="checkout-door-field">Street or road<input name="delivery_street" maxlength="120" autocomplete="street-address" data-door-required placeholder="Street or road name"></label>
+          <label class="checkout-door-field">Nearby landmark<input name="delivery_landmark" maxlength="180" data-door-required placeholder="A shop, school, junction, or other landmark"></label>
+          <label class="checkout-selected-location">Selected place<input name="delivery_location_label" maxlength="240" readonly placeholder="Choose a search result or map point"></label>
         </div>
-        <div class="address-place-results" data-place-results role="listbox" aria-label="Place search results" hidden></div>
-        <div id="delivery-map" class="address-map" data-place-map role="application" aria-label="Map location picker"></div>
-        <p class="checkout-delivery-map-status address-map-status" id="delivery-map-status" data-place-status role="status" aria-live="polite">Search for a nearby place, or click the map to pin your location.</p>
-        <input type="hidden" name="delivery_latitude" data-place-latitude>
-        <input type="hidden" name="delivery_longitude" data-place-longitude>
-        <div class="checkout-delivery-map-actions">
-          <button type="button" id="delivery-clear-location" data-place-clear>Clear map pin</button>
-          <small>Place search and map data © OpenStreetMap contributors. Your selected location is shared with FityStores to arrange fulfilment.</small>
-        </div>
-      </fieldset>
-      <label class="address-default-option"><input type="checkbox" name="save_delivery_address" value="yes" data-save-address> Save this location to my address book</label>
-      <label class="checkout-address-label" data-save-address-label hidden>Save as<input name="address_label" maxlength="80" placeholder="Home, work, or pickup point"></label>
+        <fieldset class="address-map-picker" data-place-picker>
+          <div class="address-place-search-row">
+            <label>Search places<input type="search" data-place-search autocomplete="off" placeholder="Search a town, landmark or building"></label>
+            <button class="btn" type="button" data-place-geolocate>Use my location</button>
+          </div>
+          <div class="address-place-results" data-place-results role="listbox" aria-label="Place search results" hidden></div>
+          <div id="delivery-map" class="address-map" data-place-map role="application" aria-label="Map location picker"></div>
+          <p class="checkout-delivery-map-status address-map-status" id="delivery-map-status" data-place-status role="status" aria-live="polite">Search for a place or pin the location.</p>
+          <input type="hidden" name="delivery_latitude" data-place-latitude>
+          <input type="hidden" name="delivery_longitude" data-place-longitude>
+          <div class="checkout-delivery-map-actions">
+            <button type="button" id="delivery-clear-location" data-place-clear>Clear pin</button>
+            <small>OpenStreetMap place data</small>
+          </div>
+        </fieldset>
+        <label class="address-default-option"><input type="checkbox" name="save_delivery_address" value="yes" data-save-address> Save this location</label>
+        <label class="checkout-address-label" data-save-address-label hidden>Save as<input name="address_label" maxlength="80" placeholder="Home or pickup point"></label>
+      </div>
     </section>
     <label>Instructions for the seller<textarea name="instructions" maxlength="1000" placeholder="Timing, size, colour, or anything else important"></textarea></label>
     <section class="payment-box checkout-payment"><div><span class="eyebrow">M-Pesa payment</span><h2>Payment instructions</h2><p>{{ settings.payment_instructions or "Confirm the payment method and amount with the seller before paying." }}</p></div>{% if settings.payment_number %}<div class="mpesa-number" aria-label="M-Pesa number {{ settings.payment_number }}" tabindex="0"><span class="mpesa-typing" aria-hidden="true">{{ settings.payment_number }}</span></div>{% else %}<p class="note">Contact the seller to confirm the payment number before paying.</p>{% endif %}<p class="payment-safety">A reference or screenshot is not payment confirmation. Never share your M-Pesa PIN. We check payment manually. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p><p class="nearby-contact"><strong>Nearby delivery:</strong> discuss availability on WhatsApp or call <a href="tel:{{ local_contact_number }}">{{ local_contact_number }}</a> before payment.</p></section>
@@ -80,7 +107,7 @@
 <script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-address-map-v1"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-nominatim-v2"></script>
-<script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-book-v1"></script>
+<script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-confirmation-v2"></script>
 </div>
 {% endblock %}
 

@@ -2738,6 +2738,56 @@ def test_wishlist_is_authenticated_and_duplicate_safe(client, app):
     assert b"Plain Socks" in wishlist.data
 
 
+def test_checkout_reuses_saved_pickup_address(client, app):
+    sign_in_verified_customer(client)
+    with app.app_context():
+        account = CustomerAccount.query.one()
+        address = CustomerAddress(
+            account_id=account.id,
+            address_type="pickup",
+            label="Town pickup",
+            recipient_name="A Customer",
+            phone="0700123456",
+            country="Kenya",
+            county="Nyeri",
+            town="Mahiga ward",
+            estate="",
+            street="",
+            landmark="Mahiga Girls' Secondary School",
+            location_label="Mahiga Girls' Secondary School, Mahiga ward, Nyeri, Kenya",
+            latitude=-0.514898,
+            longitude=36.914164,
+            is_default=True,
+        )
+        db.session.add(address)
+        db.session.commit()
+        address_id = address.id
+
+    page = client.get("/checkout")
+    assert page.status_code == 200
+    assert b'data-saved-location-panel' in page.data
+    assert b'data-location-editor' in page.data
+    assert b"Mahiga Girls" in page.data
+
+    created = client.post("/checkout", data={
+        "cart_json": '[{"product_id":1,"quantity":1}]',
+        "customer_name": "A",
+        "customer_phone": "0700",
+        "fulfilment_method": "Pickup point",
+        "saved_address_id": str(address_id),
+        "mpesa_payer_name": "A",
+        "mpesa_payer_phone": "0700",
+    })
+    assert created.status_code == 200
+    assert b"Open WhatsApp" in created.data
+    with app.app_context():
+        order = Order.query.one()
+        assert order.fulfilment_method == "Pickup point"
+        assert "Mahiga Girls' Secondary School" in order.delivery_landmark
+        assert order.delivery_latitude == pytest.approx(-0.514898)
+        assert order.delivery_longitude == pytest.approx(36.914164)
+
+
 def test_customer_address_migration_is_repeatable(client, app):
     runner = app.test_cli_runner()
     first = runner.invoke(args=["migrate-customer-address-book-schema"])
