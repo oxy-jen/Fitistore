@@ -1,9 +1,11 @@
 
 {% extends "base.html" %}
 
-{% block title %}Track Your Order | FityStores{% endblock %}
+{% block title %}{{ 'Track Your Orders' if customer_order_trackings else 'Track Your Order' }} | FityStores{% endblock %}
 
 {% block content %}
+
+{% set hero_order = order if order else (customer_order_trackings[0].order if customer_order_trackings else none) %}
 
 <style>
 /* =====================================
@@ -843,6 +845,19 @@
 .tr-search-actions{gap:9px}
 .tr-privacy-note{margin-top:14px}
 .tr-order-card{margin-top:18px}
+.tr-account-orders>.tr-section-heading{margin-bottom:20px}
+.tr-account-order-card{margin-top:20px}
+.tr-account-order-card .tr-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tr-account-order-card .tr-metric small{display:block;margin-top:6px;color:var(--tr-muted);font-size:11px;line-height:1.5}
+.tr-order-products{padding:20px 24px;border-bottom:1px solid var(--tr-border)}
+.tr-order-products h3{margin:0 0 12px;font-size:17px}
+.tr-order-product-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.tr-order-product-list>li{display:flex;align-items:center;gap:14px;min-width:0;padding:12px;border:1px solid #e7e7e7;border-radius:10px;background:#fff}
+.tr-order-product-image{display:grid;flex:0 0 78px;width:78px;height:78px;place-items:center;overflow:hidden;border-radius:8px;background:#f4f5f6}
+.tr-order-product-image img{width:100%;height:100%;object-fit:contain}
+.tr-order-product-copy{display:grid;gap:4px;min-width:0;color:var(--tr-muted);font-size:12px;line-height:1.5}
+.tr-order-product-copy strong{color:var(--tr-black);font-size:14px;overflow-wrap:anywhere}
+.tr-order-products-empty{color:var(--tr-muted)}
 .tr-order-header{padding:22px 24px}
 .tr-tracking-heading{margin-bottom:16px}
 .tracking-layout{grid-template-columns:minmax(0,1fr);gap:22px;padding:22px 24px}
@@ -868,7 +883,7 @@
 .tr-map-disclaimer{margin:10px 0 0!important;font-size:11px!important}
 .tr-bottom-cta{margin-top:10px}
 @media(max-width:900px){.tr-track-grid{grid-template-columns:minmax(0,1fr) 270px;gap:16px}.tr-track-sidebar{top:86px}.tr-order-header{padding:20px}.tracking-layout{padding:20px}}
-@media(max-width:720px){.tr-track-grid{grid-template-columns:1fr;gap:18px}.tr-track-sidebar{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.tr-data-note{grid-column:1/-1}.tr-search-card{padding:18px}.tr-order-header{padding:18px}.tracking-layout{padding:18px}.tr-bottom-cta{margin-top:0}}
+@media(max-width:720px){.tr-track-grid{grid-template-columns:1fr;gap:18px}.tr-track-sidebar{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.tr-data-note{grid-column:1/-1}.tr-search-card{padding:18px}.tr-order-header{padding:18px}.tr-order-products{padding:18px}.tr-account-order-card .tr-metrics{grid-template-columns:1fr}.tr-account-order-card .tr-metric{border-right:0;border-bottom:1px solid var(--tr-border)}.tr-account-order-card .tr-metric:last-child{border-bottom:0}.tracking-layout{padding:18px}.tr-bottom-cta{margin-top:0}}
 @media(max-width:500px){.tr-track-sidebar{grid-template-columns:1fr}.tr-data-note{grid-column:auto}.tr-track-main .tr-section-heading h2{font-size:24px}.tr-order-header{gap:14px}.tr-status-pill{max-width:100%}}
 
 
@@ -881,15 +896,15 @@
         <div class="track-container tr-hero-inner">
             <div class="tr-hero-copy">
                 <span class="tr-eyebrow">ORDER TRACKING</span>
-                <h1>Track your <span>FityStores order.</span></h1>
-                <p>Enter your order reference and private tracking code for the latest confirmed updates.</p>
+                <h1>{% if customer_order_trackings %}Track your <span>FityStores orders.</span>{% else %}Track your <span>FityStores order.</span>{% endif %}</h1>
+                <p>{% if customer_order_trackings %}See every order linked to your account, including product photos, order progress, and delivery maps when available.{% else %}Enter your order reference and private tracking code for the latest confirmed updates.{% endif %}</p>
             </div>
-            <a href="#track-search" class="tr-btn tr-btn-red">Track an order</a>
+            <a href="{{ '#customer-orders' if customer_order_trackings else '#track-search' }}" class="tr-btn tr-btn-red">{{ 'View your orders' if customer_order_trackings else 'Track an order' }}</a>
         </div>
         <div class="track-container tr-route-banner" aria-label="An animated delivery bike reveals an order update; a delivery truck clears it and reveals a thank-you message">
             <div class="tr-route-glow" aria-hidden="true"></div>
-            <p class="tr-route-message tr-bike-message" aria-live="off">{{ ('Status: ' ~ order.status) if order else 'Enter your reference and private code to view order updates.' }}</p>
-            <p class="tr-route-message tr-car-message" aria-live="off">{{ ('Order ' ~ order.reference) if order else 'Seller-confirmed updates, clearly shown.' }}</p>
+            <p class="tr-route-message tr-bike-message" aria-live="off">{{ ('Status: ' ~ hero_order.status) if hero_order else 'Enter your reference and private code to view order updates.' }}</p>
+            <p class="tr-route-message tr-car-message" aria-live="off">{{ ('Order ' ~ hero_order.reference) if hero_order else 'Seller-confirmed updates, clearly shown.' }}</p>
             <div class="tr-route-stops" aria-hidden="true">
                 <span>Order received</span><i></i><span>Being prepared</span><i></i><span>Collection or delivery</span>
             </div>
@@ -906,7 +921,7 @@
                 <div class="tr-trust-icon">01</div>
                 <div>
                     <strong>Private Tracking</strong>
-                    <small>Your reference and private code protect your details.</small>
+                    <small>{% if customer_order_trackings %}Only orders linked to your signed-in account appear here.{% else %}Your reference and private code protect your details.{% endif %}</small>
                 </div>
             </div>
 
@@ -934,6 +949,115 @@
         <div class="track-container tr-track-grid">
             <div class="tr-track-main">
 
+            {% if customer_order_trackings %}
+            <section class="tr-account-orders" id="customer-orders" aria-labelledby="tr-account-orders-title">
+                <div class="tr-section-heading">
+                    <span class="tr-eyebrow">Your account</span>
+                    <h2 id="tr-account-orders-title">Your orders</h2>
+                    <p>All orders linked to your signed-in account are shown here. Each order has its own items, progress, and delivery map when location sharing is available.</p>
+                </div>
+
+                {% for tracking in customer_order_trackings %}
+                {% set customer_order = tracking.order %}
+                {% set customer_payment_attempt = tracking.payment_attempt %}
+                {% set customer_tracking_map = tracking.tracking_map %}
+                {% set saved_delivery_address = [customer_order.delivery_country, customer_order.delivery_county, customer_order.delivery_town, customer_order.delivery_estate, customer_order.delivery_street, customer_order.delivery_landmark]|reject('equalto', '')|join(', ') %}
+                <article class="tr-order-card tr-account-order-card" id="account-tracking-{{ customer_order.id }}">
+                    <header class="tr-order-header">
+                        <div>
+                            <span class="tr-order-reference-label">Order reference</span>
+                            <h2>{{ customer_order.reference }}</h2>
+                            <p>Placed {{ customer_order.created_at.strftime('%d %b %Y, %H:%M') }}<br>Fulfilment: {{ customer_order.fulfilment_method }}</p>
+                        </div>
+                        <span class="tr-status-pill {{ 'bad' if customer_order.status == 'Cancelled' else 'good' if customer_order.status in ['Ready for collection', 'Out for delivery', 'Completed'] else '' }}">{{ customer_order.status }}</span>
+                    </header>
+
+                    <div class="tr-metrics">
+                        <article class="tr-metric">
+                            <span>Payment status</span>
+                            <strong {% if customer_payment_attempt %}data-daraja-tracking-status data-reference="{{ customer_order.reference }}" data-tracking-token="{{ customer_order.tracking_token }}" data-status-url="{{ url_for('public.daraja_stk_status') }}" aria-live="polite"{% endif %}>{{ customer_order.payment_status }}</strong>
+                            {% if customer_payment_attempt %}<small data-daraja-tracking-detail>{{ customer_payment_attempt.result_description or 'Waiting for Safaricom confirmation.' }}</small>{% endif %}
+                        </article>
+                        <article class="tr-metric">
+                            <span>Order total</span>
+                            <strong>{{ money(customer_order.total_cents, settings.currency) if customer_order.total_cents is not none else 'Some prices to confirm' }}</strong>
+                        </article>
+                        <article class="tr-metric">
+                            <span>Items</span>
+                            <strong>{{ customer_order.items|sum(attribute='quantity') }}</strong>
+                        </article>
+                    </div>
+
+                    <section class="tr-order-products" aria-label="Products in order {{ customer_order.reference }}">
+                        <h3>Products</h3>
+                        <ul class="tr-order-product-list">
+                            {% for item in customer_order.items %}
+                            {% set item_image = none %}
+                            {% if item.variant and item.variant.image and valid_product_image(item.variant.image) %}
+                                {% set item_image = item.variant.image %}
+                            {% elif item.product %}
+                                {% set item_image = product_display_image(item.product) %}
+                            {% endif %}
+                            <li>
+                                <div class="tr-order-product-image">
+                                    <img data-order-product-image src="{{ product_image_url(item_image) if item_image else url_for('static', filename='images/mainLogo-160.png') }}" alt="{{ item.product_name }}" loading="lazy">
+                                </div>
+                                <div class="tr-order-product-copy">
+                                    <strong>{{ item.product_name }}</strong>
+                                    {% if item.variant_label %}<span>{{ item.variant_label }}</span>{% elif item.size or item.color %}<span>{% if item.size %}Size {{ item.size }}{% endif %}{% if item.size and item.color %} · {% endif %}{% if item.color %}{{ item.color }}{% endif %}</span>{% endif %}
+                                    <span>Quantity: {{ item.quantity }}</span>
+                                    <span>Subtotal: {{ money(item.subtotal_cents, settings.currency) if item.subtotal_cents is not none else 'Price to confirm' }}</span>
+                                </div>
+                            </li>
+                            {% else %}
+                            <li class="tr-order-products-empty">Product details are not available for this order.</li>
+                            {% endfor %}
+                        </ul>
+                    </section>
+
+                    <div class="tracking-layout">
+                        <section>
+                            <h3 class="tr-tracking-heading">Order progress</h3>
+                            <ol class="tracking-steps" aria-label="Order progress for {{ customer_order.reference }}">
+                                {% for step in tracking.tracking_steps %}
+                                <li class="{{ step.state }}">
+                                    <div class="tracking-dot" aria-hidden="true"></div>
+                                    <div class="tracking-step-copy">
+                                        <span>{{ step.time.strftime('%d %b %Y, %H:%M') if step.time else 'Pending' }}</span>
+                                        <strong>{{ step.label }}</strong>
+                                        <p>{{ step.description }}</p>
+                                    </div>
+                                </li>
+                                {% endfor %}
+                            </ol>
+                        </section>
+
+                        <aside class="tracking-details">
+                            <h3>{{ 'Collection Point' if customer_order.fulfilment_method == 'Collection' else 'Pickup Point' if customer_order.fulfilment_method == 'Pickup point' else 'Delivery Information' }}</h3>
+                            {% if customer_order.fulfilment_method == 'Collection' %}
+                                <p>{{ settings.collection_instructions }}</p>
+                            {% else %}
+                                {% if customer_order.fulfilment_method == 'Pickup point' %}<p><strong>Pickup location:</strong> {{ customer_order.delivery_landmark }}, {{ customer_order.delivery_town }}, {{ customer_order.delivery_county }}, {{ customer_order.delivery_country }}</p>{% else %}<p><strong>Delivery coverage:</strong> {{ settings.delivery_area or 'The seller will confirm delivery availability.' }}</p>{% endif %}
+                                {% if saved_delivery_address %}<p><strong>Destination:</strong> {{ saved_delivery_address }}</p>{% endif %}
+                                {% if customer_tracking_map %}
+                                <section class="tr-map-card" aria-labelledby="tr-map-title-{{ customer_order.id }}">
+                                    <h4 id="tr-map-title-{{ customer_order.id }}">{{ 'Pickup point map' if customer_order.fulfilment_method == 'Pickup point' else 'Delivery map' }}</h4>
+                                    <p>The map refreshes automatically as your delivery team shares its current position.</p>
+                                    <div class="tr-map-canvas" data-order-tracking-map role="application" aria-label="Map for order {{ customer_order.reference }}"></div>
+                                    <p class="tr-map-status" data-order-tracking-map-status role="status" aria-live="polite">Loading delivery map…</p>
+                                    <p class="tr-map-disclaimer">The dashed line and distance are straight-line estimates, not a road route or ETA. Map data © OpenStreetMap contributors.</p>
+                                    <script type="application/json" data-order-tracking-map-data>{{ customer_tracking_map|tojson }}</script>
+                                </section>
+                                {% elif customer_order.delivery_latitude is none or customer_order.delivery_longitude is none %}
+                                <p>A map pin was not saved for this order, so map tracking is unavailable.</p>
+                                {% endif %}
+                            {% endif %}
+                        </aside>
+                    </div>
+                </article>
+                {% endfor %}
+            </section>
+            {% else %}
             <div class="tr-section-heading">
                 <span class="tr-eyebrow">Private order lookup</span>
                 <h2>Enter your order details</h2>
@@ -1022,6 +1146,7 @@
                 </div>
 
             </form>
+            {% endif %}
 
             <!-- ORDER RESULT -->
             {% if order %}
@@ -1160,11 +1285,11 @@
                         <section class="tr-map-card" aria-labelledby="tr-map-title">
                             <h4 id="tr-map-title">{{ 'Pickup point map' if order.fulfilment_method == 'Pickup point' else 'Delivery map' }}</h4>
                             <p>The map refreshes automatically as your delivery team shares its current position. It shows the latest position, the destination, and the approximate straight-line distance between them.</p>
-                            <div id="order-tracking-map" class="tr-map-canvas" role="application" aria-label="Map showing delivery destination and recorded team location updates"></div>
-                            <p id="order-tracking-map-status" class="tr-map-status" role="status" aria-live="polite">Loading delivery map…</p>
+                            <div id="order-tracking-map" class="tr-map-canvas" data-order-tracking-map role="application" aria-label="Map showing delivery destination and recorded team location updates"></div>
+                            <p id="order-tracking-map-status" class="tr-map-status" data-order-tracking-map-status role="status" aria-live="polite">Loading delivery map…</p>
                             <p class="tr-map-disclaimer">When the delivery team starts sharing from its phone, the location is saved immediately and refreshed every 5 minutes while sharing is active. The dashed line and distance are straight-line estimates, not a road route or ETA. Map data © OpenStreetMap contributors.</p>
                         </section>
-                        <script id="order-tracking-map-data" type="application/json">{{ tracking_map|tojson }}</script>
+                        <script id="order-tracking-map-data" type="application/json" data-order-tracking-map-data>{{ tracking_map|tojson }}</script>
                         {% elif order.delivery_latitude is none or order.delivery_longitude is none %}
                         <p>A map pin was not saved for this order, so map tracking is unavailable.</p>
                         {% endif %}
@@ -1224,7 +1349,7 @@
                 </section>
                 <section class="tr-side-card tr-quick-card">
                     <h2>Quick actions</h2>
-                    <a href="#track-search"><span>Track another order</span><b aria-hidden="true">&rsaquo;</b></a>
+                    <a href="{{ (url_for('customer.dashboard') ~ '#account-orders') if customer_order_trackings else '#track-search' }}"><span>{{ 'Link an existing order' if customer_order_trackings else 'Track an order' }}</span><b aria-hidden="true">&rsaquo;</b></a>
                     <a href="{{ url_for('public.shop') }}"><span>Browse the shop</span><b aria-hidden="true">&rsaquo;</b></a>
                 </section>
                 <p class="tr-data-note">Order details and progress shown here come from the information saved for your order. Status changes appear after they are recorded by the store.</p>
@@ -1285,19 +1410,19 @@
     const routeBikeMessage = document.querySelector('.tr-bike-message');
     const routeCarMessage = document.querySelector('.tr-car-message');
     const bikeUpdates = {{ ([
-        'Status: ' ~ order.status,
-        'Payment: ' ~ order.payment_status,
-        'Fulfilment: ' ~ order.fulfilment_method
-    ] if order else [
+        'Status: ' ~ hero_order.status,
+        'Payment: ' ~ hero_order.payment_status,
+        'Fulfilment: ' ~ hero_order.fulfilment_method
+    ] if hero_order else [
         'Enter your reference and private code to view order updates.',
         'Order progress appears after the store records an update.',
         'Your private code keeps your order details protected.'
     ]) | tojson }};
     const carMessages = {{ ([
-        'Order ' ~ order.reference,
-        'Placed ' ~ order.created_at.strftime('%d %b %Y'),
-        'Total: ' ~ (money(order.total_cents, settings.currency) if order.total_cents is not none else 'price to confirm')
-    ] if order else [
+    'Order ' ~ hero_order.reference,
+    'Placed ' ~ hero_order.created_at.strftime('%d %b %Y'),
+    'Total: ' ~ (money(hero_order.total_cents, settings.currency) if hero_order.total_cents is not none else 'price to confirm')
+    ] if hero_order else [
         'Seller-confirmed updates, clearly shown.',
         'Secure order lookup, in one place.',
         'Collection and delivery details when available.'
@@ -1322,13 +1447,13 @@
         result.setAttribute('tabindex', '-1');
     }
 
-    const paymentStatus = document.querySelector('[data-daraja-tracking-status]');
-    if (paymentStatus) {
-        const detail = document.querySelector('[data-daraja-tracking-detail]');
+    const paymentStatuses = Array.from(document.querySelectorAll('[data-daraja-tracking-status]'));
+    if (paymentStatuses.length) {
         const terminal = new Set(['Paid', 'Failed', 'Cancelled', 'Reconciliation required']);
-        let stopped = false;
-        const pollPaymentStatus = async function () {
-            if (stopped) return;
+        const pollPaymentStatus = async function (paymentStatus) {
+            if (terminal.has(paymentStatus.textContent.trim())) return;
+            const orderCard = paymentStatus.closest('.tr-order-card') || document;
+            const detail = orderCard.querySelector('[data-daraja-tracking-detail]');
             const params = new URLSearchParams({
                 reference: paymentStatus.dataset.reference,
                 tracking_token: paymentStatus.dataset.trackingToken
@@ -1348,13 +1473,16 @@
                             : 'Waiting for the payment provider to confirm the transaction.'
                     );
                 }
-                if (terminal.has(data.payment_status)) stopped = true;
+                if (terminal.has(data.payment_status)) paymentStatus.textContent = data.payment_status;
             } catch (_) {}
         };
-        pollPaymentStatus();
-        const paymentPollTimer = window.setInterval(pollPaymentStatus, 5000);
+        const pollPaymentStatuses = function () {
+            paymentStatuses.forEach(pollPaymentStatus);
+        };
+        pollPaymentStatuses();
+        const paymentPollTimer = window.setInterval(pollPaymentStatuses, 5000);
         document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) pollPaymentStatus();
+            if (!document.hidden) pollPaymentStatuses();
         });
         window.addEventListener('beforeunload', function () {
             window.clearInterval(paymentPollTimer);
@@ -1364,7 +1492,7 @@
 </script>
 
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script defer src="{{ url_for('static', filename='js/order-tracking-map.js') }}?v=delivery-gps-refresh-v2"></script>
+<script defer src="{{ url_for('static', filename='js/order-tracking-map.js') }}?v=account-order-maps-v1"></script>
 
 {% endblock %}
 

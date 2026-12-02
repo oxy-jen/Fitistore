@@ -3485,6 +3485,74 @@ def test_order_tracking_requires_private_token(client, app):
     assert b"Method Not Allowed" not in private_post.data
 
 
+def test_signed_in_tracking_page_lists_all_account_orders_with_products_and_maps(client, app, app_context):
+    from app.models import OrderLocationUpdate
+
+    account = CustomerAccount(email="track-owner@example.com", display_name="Track Owner", email_verified_at=datetime.utcnow())
+    other_account = CustomerAccount(email="track-other@example.com", display_name="Other Customer", email_verified_at=datetime.utcnow())
+    db.session.add_all([account, other_account])
+    db.session.flush()
+    first_order = Order(
+        reference="FITY-TRACK-ACCOUNT-1",
+        fulfilment_method="Delivery",
+        status="Out for delivery",
+        payment_status="Paid",
+        delivery_latitude=-0.55,
+        delivery_longitude=36.95,
+    )
+    second_order = Order(
+        reference="FITY-TRACK-ACCOUNT-2",
+        fulfilment_method="Delivery",
+        status="Preparing order",
+        payment_status="Paid",
+        delivery_latitude=-0.56,
+        delivery_longitude=36.96,
+    )
+    other_order = Order(reference="FITY-TRACK-OTHER", fulfilment_method="Collection")
+    db.session.add_all([first_order, second_order, other_order])
+    db.session.flush()
+    product = Product.query.filter_by(slug="plain-socks").one()
+    first_order.items.append(OrderItem(
+        product=product,
+        product_name=product.name,
+        quantity=2,
+        price_cents=15000,
+        subtotal_cents=30000,
+    ))
+    second_order.items.append(OrderItem(
+        product=product,
+        product_name=product.name,
+        quantity=1,
+        price_cents=15000,
+        subtotal_cents=15000,
+    ))
+    db.session.add_all([
+        CustomerOrderLink(account_id=account.id, order_id=first_order.id),
+        CustomerOrderLink(account_id=account.id, order_id=second_order.id),
+        CustomerOrderLink(account_id=other_account.id, order_id=other_order.id),
+        OrderLocationUpdate(
+            order_id=first_order.id,
+            label="Delivery team",
+            latitude=-0.54,
+            longitude=36.94,
+        ),
+    ])
+    db.session.commit()
+    sign_in_verified_customer(client, account.email)
+
+    response = client.get("/track")
+
+    assert response.status_code == 200
+    assert b"FITY-TRACK-ACCOUNT-1" in response.data
+    assert b"FITY-TRACK-ACCOUNT-2" in response.data
+    assert b"FITY-TRACK-OTHER" not in response.data
+    assert b"Private Tracking Code" not in response.data
+    assert b"Order progress" in response.data
+    assert response.data.count(b"data-order-product-image") == 2
+    assert response.data.count(b'data-order-tracking-map role="application"') == 2
+    assert b"Plain Socks" in response.data
+
+
 def test_product_enquiry_and_restock_alert_save(client, app):
     rv = client.post("/product/plain-socks/enquiry", data={"message":"Do you have black?","contact":"0700","preferred_contact":"WhatsApp","consent_to_contact":"on"}, follow_redirects=True)
     assert rv.status_code == 200

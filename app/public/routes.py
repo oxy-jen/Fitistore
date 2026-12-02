@@ -902,45 +902,65 @@ def restock_alert(slug):
     return redirect(url_for("public.product_detail", slug=product.slug))
 
 
-def render_tracking_page(order=None):
-    tracking_map = None
+def tracking_map_for(order):
+    if (
+        not order
+        or order.fulfilment_method == "Collection"
+        or order.delivery_latitude is None
+        or order.delivery_longitude is None
+    ):
+        return None
+
+    address = ", ".join(filter(None, (
+        order.delivery_county,
+        order.delivery_town,
+        order.delivery_estate,
+        order.delivery_street,
+        order.delivery_landmark,
+    )))
+    return {
+        "destination": {
+            "latitude": order.delivery_latitude,
+            "longitude": order.delivery_longitude,
+            "label": address or "Delivery destination",
+        },
+        "updates": _serialize_tracking_location_updates(order.id),
+        "updates_url": url_for(
+            "public.order_tracking_location_updates",
+            reference=order.reference,
+            tracking_token=order.tracking_token,
+        ),
+    }
+
+
+def render_tracking_page(order=None, customer_orders=()):
     payment_attempt = next(
         (attempt for attempt in order.payment_attempts if attempt.payment_method == "Daraja STK Push"),
         None,
     ) if order else None
-    if (
-        order
-        and order.fulfilment_method != "Collection"
-        and order.delivery_latitude is not None
-        and order.delivery_longitude is not None
-    ):
-        address = ", ".join(filter(None, (
-            order.delivery_county,
-            order.delivery_town,
-            order.delivery_estate,
-            order.delivery_street,
-            order.delivery_landmark,
-        )))
-        tracking_map = {
-            "destination": {
-                "latitude": order.delivery_latitude,
-                "longitude": order.delivery_longitude,
-                "label": address or "Delivery destination",
-            },
-            "updates": _serialize_tracking_location_updates(order.id),
-            "updates_url": url_for(
-                "public.order_tracking_location_updates",
-                reference=order.reference,
-                tracking_token=order.tracking_token,
+    customer_order_trackings = [
+        {
+            "order": customer_order,
+            "payment_attempt": next(
+                (
+                    attempt for attempt in customer_order.payment_attempts
+                    if attempt.payment_method == "Daraja STK Push"
+                ),
+                None,
             ),
+            "tracking_steps": tracking_steps_for(customer_order),
+            "tracking_map": tracking_map_for(customer_order),
         }
+        for customer_order in customer_orders
+    ]
     return render_template(
         "track_order.html",
         title="Track order",
         order=order,
         payment_attempt=payment_attempt,
         tracking_steps=tracking_steps_for(order),
-        tracking_map=tracking_map,
+        tracking_map=tracking_map_for(order),
+        customer_order_trackings=customer_order_trackings,
     )
 
 
@@ -966,6 +986,27 @@ def _serialize_tracking_location_updates(order_id):
 
 @public_bp.route("/track", methods=["GET", "POST"])
 def track_order():
+    customer_orders = []
+    customer = current_user._get_current_object() if current_user.is_authenticated else None
+    if isinstance(customer, CustomerAccount) and customer.active:
+        customer_orders = (
+            db.session.query(Order)
+            .join(CustomerOrderLink, CustomerOrderLink.order_id == Order.id)
+            .filter(CustomerOrderLink.account_id == customer.id)
+            .order_by(Order.created_at.desc(), Order.id.desc())
+            .options(
+                selectinload(Order.items)
+                .joinedload(OrderItem.product)
+                .selectinload(Product.images),
+                selectinload(Order.items)
+                .joinedload(OrderItem.variant)
+                .joinedload(ProductVariant.image),
+                selectinload(Order.history),
+                selectinload(Order.payment_attempts),
+            )
+            .all()
+        )
+
     order = None
     reference = (request.values.get("reference") or "").strip()
     token = (request.values.get("tracking_token") or "").strip()
@@ -973,7 +1014,9 @@ def track_order():
         order = Order.query.filter_by(reference=reference, tracking_token=token).first()
         if not order:
             flash("We could not find an order with that reference and tracking code.", "error")
-    return render_tracking_page(order)
+        elif any(customer_order.id == order.id for customer_order in customer_orders):
+            order = None
+    return render_tracking_page(order, customer_orders)
 
 
 @public_bp.get("/api/track/<reference>/locations")
