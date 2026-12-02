@@ -129,6 +129,7 @@ class SponsorLogo(TimestampMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False, default="", server_default="")
     website_url = db.Column(db.String(1000), nullable=False, default="", server_default="")
+    company_description = db.Column(db.String(600), nullable=False, default="", server_default="")
     alt_text = db.Column(db.String(255), nullable=False, default="Sponsor logo", server_default="Sponsor logo")
     filename = db.Column(db.String(255), nullable=False, default="", server_default="")
     storage_backend = db.Column(db.String(20), nullable=False, default="local", server_default="local")

@@ -141,21 +141,35 @@
         {% for sponsor in sponsor_logos %}
         <li class="home-sponsor-item">
           {% set sponsor_card_style = "--sponsor-card-frame:" ~ sponsor.logo.card_frame_background_color ~ ";--sponsor-card-background:" ~ sponsor.logo.card_background_color ~ ";--sponsor-border-color:" ~ sponsor.logo.circle_background_color ~ ";--sponsor-accent:" ~ sponsor.logo.accent_color ~ ";--sponsor-text:" ~ sponsor.logo.name_color %}
-          {% if sponsor.logo.website_url %}
-          <a class="home-sponsor-card" href="{{ sponsor.logo.website_url }}" target="_blank" rel="noopener noreferrer sponsored" style="{{ sponsor_card_style }}">
-          {% else %}
-          <div class="home-sponsor-card" style="{{ sponsor_card_style }}">
-          {% endif %}
-            <span class="home-sponsor-surface" aria-hidden="true"></span>
-            <span class="home-sponsor-logo-layer" style="left:{{ 50 + sponsor.logo.image_offset_x }}%;top:{{ 40 + sponsor.logo.image_offset_y }}%;width:{{ sponsor.logo.image_zoom_percent }}%">
-              <img class="home-sponsor-logo" src="{{ sponsor.image_url }}" alt="{{ sponsor.image_alt }}" loading="lazy" decoding="async">
-            </span>
-            {% if sponsor.logo.name %}<span class="home-sponsor-name">{{ sponsor.logo.name }}</span>{% endif %}
-          {% if sponsor.logo.website_url %}
-          </a>
-          {% else %}
+          {% set sponsor_description = sponsor.logo.company_description|trim %}
+          {% if not sponsor_description %}{% set sponsor_description = "Company information coming soon." %}{% endif %}
+          {% set sponsor_accessible_label = (sponsor.logo.name or "Sponsor") ~ ". " ~ sponsor_description ~ (". Visit website." if sponsor.logo.website_url else "") %}
+          <div class="home-sponsor-book" style="{{ sponsor_card_style }}">
+            <div class="home-sponsor-book__inside">
+              <span class="home-sponsor-book__inside-title">{{ sponsor.logo.name or "Our partner" }}</span>
+              <span class="home-sponsor-book__inside-description">{{ sponsor_description }}</span>
+              {% if sponsor.logo.website_url %}
+              <a class="home-sponsor-book__inside-link" href="{{ sponsor.logo.website_url }}" target="_blank" rel="noopener noreferrer sponsored">Visit website <span aria-hidden="true">↗</span></a>
+              {% endif %}
+            </div>
+            {% if sponsor.logo.website_url %}
+            <a class="home-sponsor-book__cover" href="{{ sponsor.logo.website_url }}" target="_blank" rel="noopener noreferrer sponsored" aria-label="{{ sponsor_accessible_label }}">
+            {% else %}
+            <div class="home-sponsor-book__cover" role="group" tabindex="0" aria-label="{{ sponsor_accessible_label }}">
+            {% endif %}
+              <span class="home-sponsor-card" aria-hidden="true">
+                <span class="home-sponsor-surface"></span>
+                <span class="home-sponsor-logo-layer" style="left:{{ 50 + sponsor.logo.image_offset_x }}%;top:{{ 40 + sponsor.logo.image_offset_y }}%;width:{{ sponsor.logo.image_zoom_percent }}%">
+                  <img class="home-sponsor-logo" src="{{ sponsor.image_url }}" alt="" loading="lazy" decoding="async">
+                </span>
+                {% if sponsor.logo.name %}<span class="home-sponsor-name">{{ sponsor.logo.name }}</span>{% endif %}
+              </span>
+            {% if sponsor.logo.website_url %}
+            </a>
+            {% else %}
+            </div>
+            {% endif %}
           </div>
-          {% endif %}
         </li>
         {% endfor %}
       </ul>

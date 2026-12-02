@@ -4,7 +4,7 @@
   <div>
     <p class="eyebrow">Homepage merchandising</p>
     <h1>Trusted by sponsor logos</h1>
-    <p>Add partner logos to the homepage row after Shop by category. Drag each logo over the colored card area, let it overflow the card, and adjust its size and colors.</p>
+    <p>Add partner logos to the homepage row after Shop by category. The logo stays on the front; visitors can flip the card to read company information on the reverse.</p>
   </div>
   <div class="actions">
     <a class="btn" href="{{ url_for('public.home') }}">View homepage</a>
@@ -23,7 +23,7 @@
     <div>
       <p class="eyebrow">New sponsor</p>
       <h2 id="sponsor-create-title">Add a logo card</h2>
-      <p>Set the outer card, logo panel, and sponsor-name colors separately, then drag and size the logo over the panel.</p>
+      <p>Set the card colors, position the logo, and add a short company description for the reverse side.</p>
     </div>
     <form method="post" action="{{ url_for('admin.create_sponsor_logo') }}" enctype="multipart/form-data" data-sponsor-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -48,6 +48,9 @@
         </label>
         <label>Image description <span class="sponsor-field-note">(for accessibility)</span>
           <input type="text" name="alt_text" maxlength="255" placeholder="Sponsor logo">
+        </label>
+        <label class="sponsor-description-field">Company information <span class="sponsor-field-note">(shown on the reverse)</span>
+          <textarea name="company_description" rows="3" maxlength="{{ company_description_max_length }}" placeholder="A short introduction to the company and what it does."></textarea>
         </label>
         <label>Display order
           <input type="number" name="display_order" min="0" max="10000" value="{{ next_display_order }}" required>
@@ -113,6 +116,9 @@
           </label>
           <label>Image description <span class="sponsor-field-note">(for accessibility)</span>
             <input type="text" name="alt_text" maxlength="255" value="{{ logo.alt_text }}">
+          </label>
+          <label class="sponsor-description-field">Company information <span class="sponsor-field-note">(shown on the reverse)</span>
+            <textarea name="company_description" rows="3" maxlength="{{ company_description_max_length }}" placeholder="A short introduction to the company and what it does.">{{ logo.company_description }}</textarea>
           </label>
           <label>Display order
             <input type="number" name="display_order" min="0" max="10000" value="{{ logo.display_order }}" required>

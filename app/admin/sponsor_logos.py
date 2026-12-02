@@ -10,6 +10,7 @@ from app.extensions import db
 from app.models import SponsorLogo
 from app.services.product_images import legacy_local_image_path, product_image_url
 from app.services.sponsor_logos import (
+    SPONSOR_COMPANY_DESCRIPTION_MAX_LENGTH,
     SPONSOR_LOGO_DEFAULT_COLORS,
     SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT,
     normalize_sponsor_color,
@@ -27,6 +28,12 @@ def _form_values():
     name = (request.form.get("name") or "").strip()
     if len(name) > 100:
         return None, "Sponsor names must be 100 characters or fewer."
+    company_description = (request.form.get("company_description") or "").strip()
+    if len(company_description) > SPONSOR_COMPANY_DESCRIPTION_MAX_LENGTH:
+        return None, (
+            "Company information must be "
+            f"{SPONSOR_COMPANY_DESCRIPTION_MAX_LENGTH} characters or fewer."
+        )
     try:
         website_url = normalize_sponsor_website_url(request.form.get("website_url"))
         colors = {
@@ -68,6 +75,7 @@ def _form_values():
     return {
         "name": name,
         "website_url": website_url,
+        "company_description": company_description,
         "alt_text": alt_text,
         "is_active": request.form.get("is_active") == "1",
         **numbers,
@@ -143,6 +151,7 @@ def register_sponsor_logo_routes(
             image_offset_max=IMAGE_OFFSET_MAX,
             image_zoom_percent_min=IMAGE_ZOOM_PERCENT_MIN,
             image_zoom_percent_default=SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT,
+            company_description_max_length=SPONSOR_COMPANY_DESCRIPTION_MAX_LENGTH,
         )
 
     @admin_bp.post("/sponsor-logos")
@@ -199,6 +208,8 @@ def register_sponsor_logo_routes(
         if error:
             flash(error, "error")
             return sponsor_logos_url()
+        if "company_description" not in request.form:
+            values["company_description"] = logo.company_description or ""
 
         uploaded, error = upload_sponsor_image(request.files.get("image"))
         if error:

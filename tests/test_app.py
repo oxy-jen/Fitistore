@@ -1665,6 +1665,15 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
     assert b"data-sponsor-image" in admin_page.data
     assert b'name="card_frame_background_color"' in admin_page.data
     assert b'name="name_color"' in admin_page.data
+    assert b'name="company_description"' in admin_page.data
+    assert b'maxlength="600"' in admin_page.data
+
+    invalid_description = client.post(
+        "/admin/sponsor-logos",
+        data={"company_description": "x" * 601},
+        follow_redirects=True,
+    )
+    assert b"Company information must be 600 characters or fewer." in invalid_description.data
 
     image = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
     response = client.post(
@@ -1672,6 +1681,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
         data={
             "name": "North Star Partner",
             "website_url": "https://northstar.example/",
+            "company_description": "North Star makes locally designed everyday essentials.",
             "alt_text": "North Star Partner logo",
             "image_offset_x": "12",
             "image_offset_y": "-8",
@@ -1702,6 +1712,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
         assert logo.card_frame_background_color == "#e8f1ff"
         assert logo.card_background_color == "#234567"
         assert logo.name_color == "#17324d"
+        assert logo.company_description == "North Star makes locally designed everyday essentials."
 
     homepage = client.get("/")
     assert homepage.status_code == 200
@@ -1710,7 +1721,11 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
     assert sponsor_start > category_end
     assert b">Trusted by...</h2>" in homepage.data
     assert b"North Star Partner" in homepage.data
+    assert b"North Star makes locally designed everyday essentials." in homepage.data
     assert b'href="https://northstar.example/"' in homepage.data
+    assert b'class="home-sponsor-book"' in homepage.data
+    assert b'class="home-sponsor-book__cover"' in homepage.data
+    assert b'class="home-sponsor-book__inside"' in homepage.data
     assert b"--sponsor-card-background:#234567" in homepage.data
     assert b"--sponsor-card-frame:#e8f1ff" in homepage.data
     assert b"--sponsor-text:#17324d" in homepage.data
@@ -1752,6 +1767,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
         data={
             "name": "North Star Partner",
             "website_url": "https://northstar.example/",
+            "company_description": "North Star continues to make practical essentials.",
             "alt_text": "North Star Partner logo",
             "image_offset_x": "12",
             "image_offset_y": "-8",
@@ -1770,6 +1786,7 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
         updated_logo = db.session.get(SponsorLogo, logo_id)
         assert updated_logo.card_frame_background_color == "#ffefcc"
         assert updated_logo.name_color == "#56261d"
+        assert updated_logo.company_description == "North Star continues to make practical essentials."
     assert b'class="home-sponsor-showcase"' not in client.get("/").data
 
     response = client.post(
@@ -1832,7 +1849,7 @@ def test_sponsor_logo_schema_migrates_existing_scale_to_free_zoom():
         with engine.connect() as connection:
             migrated_zoom = connection.exec_driver_sql(
                 "SELECT image_zoom_percent, image_zoom_version, "
-                "card_frame_background_color, name_color "
+                "card_frame_background_color, name_color, company_description "
                 "FROM homepage_sponsor_logo WHERE name = 'Legacy sponsor'"
             ).one()
             migrated_custom_color = connection.exec_driver_sql(
@@ -1843,6 +1860,7 @@ def test_sponsor_logo_schema_migrates_existing_scale_to_free_zoom():
         assert migrated_zoom.image_zoom_version == 2
         assert migrated_zoom.card_frame_background_color == "#ffffff"
         assert migrated_zoom.name_color == "#252525"
+        assert migrated_zoom.company_description == ""
         assert migrated_custom_color == "#123456"
 
         assert ensure_sponsor_logo_schema(engine)

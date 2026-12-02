@@ -11,8 +11,7 @@
 .home-sponsor-name{position:absolute;top:83%;right:0;bottom:0;left:0;z-index:2;display:-webkit-box;max-width:100%;overflow:hidden;color:var(--sponsor-text,#252525);font-size:.78rem;font-weight:750;line-height:1.15;text-align:center;text-overflow:ellipsis;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .home-sponsor-name[hidden]{display:none}
 .home-sponsor-item:hover,.home-sponsor-item:focus-within{z-index:3}
-.home-sponsor-card:hover{transform:translateY(-3px)}
-.home-sponsor-card:focus-visible{outline:3px solid #252a32;outline-offset:3px}
+.home-sponsor-book__cover:focus-visible{outline:3px solid #252a32;outline-offset:3px}
 .sponsor-admin{display:grid;gap:1rem}
 .sponsor-admin-create,.sponsor-admin-entry{min-width:0;padding:1rem;border:1px solid var(--border-subtle,#d9dde2);border-radius:14px;background:#fff;box-shadow:var(--shadow-card,0 8px 24px rgba(28,35,45,.08))}
 .sponsor-admin-create>div:first-child h2{margin:.1rem 0 .35rem;font-size:1.15rem}
@@ -43,4 +42,16 @@
 .sponsor-admin-entry>form[data-delete-sponsor]{display:flex;justify-content:flex-end;margin-top:.7rem}
 .sponsor-admin-empty{grid-column:1/-1;padding:1rem;border:1px dashed var(--border-subtle,#d9dde2);border-radius:12px;color:var(--muted,#667080);text-align:center}
 @media(max-width:700px){.home-sponsor-showcase{margin:.3rem .75rem;padding:1rem .65rem}.home-sponsor-item{flex-basis:140px;height:166px}.home-sponsor-name{top:83%}.home-sponsor-rail{padding-top:var(--sponsor-vertical-overflow,2.75rem);padding-bottom:var(--sponsor-vertical-overflow,2.75rem)}.sponsor-admin-create form,.sponsor-admin-entry form[data-sponsor-form]{grid-template-columns:1fr}.sponsor-admin-preview{grid-row:1;width:140px;height:166px}.sponsor-admin-fields{grid-template-columns:1fr}.sponsor-color-settings{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){.home-sponsor-card{transition:none}}
+@media(prefers-reduced-motion:reduce){.home-sponsor-book__cover{transition:none;-webkit-transition:none}}
+/* From Uiverse.io by eslam-hany - https://uiverse.io/eslam-hany/selfish-bobcat-73
+   MIT License, Copyright (c) eslam-hany (Eslam Hany) */
+.home-sponsor-book{position:relative;display:flex;width:100%;height:100%;align-items:center;justify-content:center;-webkit-transform-style:preserve-3d;transform-style:preserve-3d;-webkit-perspective:2000px;perspective:2000px;color:var(--sponsor-text,#252525)}
+.home-sponsor-book__inside{position:absolute;inset:0;z-index:0;display:flex;overflow:hidden;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;padding:.65rem;border:1px solid var(--sponsor-border-color,#e5e7eb);border-radius:12px;background:var(--sponsor-card-frame,#fff);box-shadow:1px 1px 12px rgba(0,0,0,.55);text-align:center}
+.home-sponsor-book__inside-title{font-size:.77rem;font-weight:800;line-height:1.2}
+.home-sponsor-book__inside-description{max-height:7em;overflow-y:auto;font-size:.67rem;line-height:1.35;scrollbar-color:var(--sponsor-accent,#f2bf75) transparent;scrollbar-width:thin}
+.home-sponsor-book__inside-link{color:var(--sponsor-accent,#f2bf75);font-size:.66rem;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.home-sponsor-book__cover{position:absolute;top:0;left:0;z-index:1;display:flex;width:100%;height:100%;align-items:center;justify-content:center;transform-origin:0;-webkit-transform-origin:0;border-radius:10px;background:var(--sponsor-card-frame,#fff);box-shadow:1px 1px 12px #000;color:inherit;text-decoration:none;transition:all .5s;-webkit-transition:all .5s;cursor:pointer}
+.home-sponsor-book:hover .home-sponsor-book__cover,.home-sponsor-book:focus-within .home-sponsor-book__cover{transform:rotateY(-80deg);-webkit-transform:rotateY(-80deg)}
+.home-sponsor-book:focus-within{outline:3px solid #252a32;outline-offset:3px;border-radius:12px}
+.sponsor-admin-fields>label.sponsor-description-field{grid-column:1/-1}
+.sponsor-admin-fields textarea{width:100%;min-width:0;max-width:100%;min-height:74px;padding:.55rem .65rem;border:1px solid var(--border-subtle,#d9dde2);border-radius:7px;background:#fff;color:inherit;font:inherit;font-size:.86rem;resize:vertical}

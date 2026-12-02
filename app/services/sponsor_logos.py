@@ -17,6 +17,7 @@ SPONSOR_LOGO_SCHEMA_LOCK = 724930814
 SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT = 87
 SPONSOR_LOGO_LEGACY_ZOOM_DEFAULT_PERCENT = 58
 SPONSOR_LOGO_IMAGE_ZOOM_VERSION = 2
+SPONSOR_COMPANY_DESCRIPTION_MAX_LENGTH = 600
 SPONSOR_LOGO_DEFAULT_COLORS = {
     "card_frame_background_color": "#ffffff",
     "card_background_color": "#8f1321",
@@ -96,6 +97,19 @@ def _ensure_image_zoom_version(connection):
     )
 
 
+def _ensure_company_description_column(connection):
+    columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(SponsorLogo.__tablename__)
+    }
+    if "company_description" not in columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE homepage_sponsor_logo "
+            f"ADD COLUMN company_description VARCHAR({SPONSOR_COMPANY_DESCRIPTION_MAX_LENGTH}) "
+            "NOT NULL DEFAULT ''"
+        )
+
+
 def ensure_sponsor_logo_schema(engine=None):
     engine = engine or db.engine
     if engine.dialect.name not in {"sqlite", "postgresql"}:
@@ -112,6 +126,7 @@ def ensure_sponsor_logo_schema(engine=None):
             _ensure_zoom_column(connection)
             _ensure_card_color_columns(connection)
             _ensure_image_zoom_version(connection)
+            _ensure_company_description_column(connection)
     else:
         with engine.connect() as connection:
             transaction = connection.begin()
@@ -121,6 +136,7 @@ def ensure_sponsor_logo_schema(engine=None):
                 _ensure_zoom_column(connection)
                 _ensure_card_color_columns(connection)
                 _ensure_image_zoom_version(connection)
+                _ensure_company_description_column(connection)
                 transaction.commit()
             except Exception:
                 transaction.rollback()
