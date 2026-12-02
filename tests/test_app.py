@@ -1619,6 +1619,8 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
     assert admin_page.status_code == 200
     assert b"Add a logo card" in admin_page.data
     assert b"data-sponsor-image" in admin_page.data
+    assert b'name="card_frame_background_color"' in admin_page.data
+    assert b'name="name_color"' in admin_page.data
 
     image = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
     response = client.post(
@@ -1632,10 +1634,11 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
             "image_zoom_percent": "5000",
             "display_order": "2",
             "is_active": "1",
+            "card_frame_background_color": "#e8f1ff",
             "card_background_color": "#234567",
             "circle_background_color": "#f0e2d4",
             "accent_color": "#c09152",
-            "text_color": "#ffffff",
+            "name_color": "#17324d",
             "image": (io.BytesIO(image), "north-star.png"),
         },
         content_type="multipart/form-data",
@@ -1652,7 +1655,9 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
         assert logo.image_offset_x == 12
         assert logo.image_offset_y == -8
         assert logo.image_zoom_percent == 5000
+        assert logo.card_frame_background_color == "#e8f1ff"
         assert logo.card_background_color == "#234567"
+        assert logo.name_color == "#17324d"
 
     homepage = client.get("/")
     assert homepage.status_code == 200
@@ -1663,6 +1668,8 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
     assert b"North Star Partner" in homepage.data
     assert b'href="https://northstar.example/"' in homepage.data
     assert b"--sponsor-card-background:#234567" in homepage.data
+    assert b"--sponsor-card-frame:#e8f1ff" in homepage.data
+    assert b"--sponsor-text:#17324d" in homepage.data
     assert b'home-sponsor-logo-circle' not in homepage.data
     assert b'width:5000%' in homepage.data
     assert b'Logo preview' not in homepage.data
@@ -1684,10 +1691,11 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
             "image_zoom_percent": "5000",
             "display_order": "2",
             "is_active": "1",
+            "card_frame_background_color": "#e8f1ff",
             "card_background_color": "#234567",
             "circle_background_color": "#f0e2d4",
             "accent_color": "#c09152",
-            "text_color": "#ffffff",
+            "name_color": "#17324d",
         },
         follow_redirects=True,
     )
@@ -1705,14 +1713,19 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
             "image_offset_y": "-8",
             "image_zoom_percent": "5000",
             "display_order": "2",
+            "card_frame_background_color": "#ffefcc",
             "card_background_color": "#234567",
             "circle_background_color": "#f0e2d4",
             "accent_color": "#c09152",
-            "text_color": "#ffffff",
+            "name_color": "#56261d",
         },
         follow_redirects=True,
     )
     assert b"Sponsor logo saved." in response.data
+    with app.app_context():
+        updated_logo = db.session.get(SponsorLogo, logo_id)
+        assert updated_logo.card_frame_background_color == "#ffefcc"
+        assert updated_logo.name_color == "#56261d"
     assert b'class="home-sponsor-showcase"' not in client.get("/").data
 
     response = client.post(
@@ -1763,16 +1776,28 @@ def test_sponsor_logo_schema_migrates_existing_scale_to_free_zoom():
                 "(name, image_scale, created_at, updated_at) "
                 "VALUES ('Legacy sponsor', 124, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             )
+            connection.exec_driver_sql(
+                "INSERT INTO homepage_sponsor_logo "
+                "(name, image_scale, text_color, created_at, updated_at) "
+                "VALUES ('Custom legacy sponsor', 88, '#123456', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
 
         from app.services.sponsor_logos import ensure_sponsor_logo_schema
 
         assert ensure_sponsor_logo_schema(engine)
         with engine.connect() as connection:
             migrated_zoom = connection.exec_driver_sql(
-                "SELECT image_zoom_percent FROM homepage_sponsor_logo "
-                "WHERE name = 'Legacy sponsor'"
+                "SELECT image_zoom_percent, card_frame_background_color, name_color "
+                "FROM homepage_sponsor_logo WHERE name = 'Legacy sponsor'"
+            ).one()
+            migrated_custom_color = connection.exec_driver_sql(
+                "SELECT name_color FROM homepage_sponsor_logo "
+                "WHERE name = 'Custom legacy sponsor'"
             ).scalar_one()
-        assert migrated_zoom == 75
+        assert migrated_zoom.image_zoom_percent == 75
+        assert migrated_zoom.card_frame_background_color == "#ffffff"
+        assert migrated_zoom.name_color == "#252525"
+        assert migrated_custom_color == "#123456"
     finally:
         engine.dispose()
 

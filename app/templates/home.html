@@ -140,7 +140,7 @@
       <ul class="home-sponsor-row">
         {% for sponsor in sponsor_logos %}
         <li class="home-sponsor-item">
-          {% set sponsor_card_style = "--sponsor-card-background:" ~ sponsor.logo.card_background_color ~ ";--sponsor-border-color:" ~ sponsor.logo.circle_background_color ~ ";--sponsor-accent:" ~ sponsor.logo.accent_color ~ ";--sponsor-text:" ~ sponsor.logo.text_color %}
+          {% set sponsor_card_style = "--sponsor-card-frame:" ~ sponsor.logo.card_frame_background_color ~ ";--sponsor-card-background:" ~ sponsor.logo.card_background_color ~ ";--sponsor-border-color:" ~ sponsor.logo.circle_background_color ~ ";--sponsor-accent:" ~ sponsor.logo.accent_color ~ ";--sponsor-text:" ~ sponsor.logo.name_color %}
           {% if sponsor.logo.website_url %}
           <a class="home-sponsor-card" href="{{ sponsor.logo.website_url }}" target="_blank" rel="noopener noreferrer sponsored" style="{{ sponsor_card_style }}">
           {% else %}

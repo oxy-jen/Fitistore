@@ -12,10 +12,11 @@ CREATE TABLE IF NOT EXISTS homepage_sponsor_logo (
     image_offset_y INTEGER NOT NULL DEFAULT 0
         CHECK (image_offset_y BETWEEN -50 AND 50),
     image_zoom_percent INTEGER NOT NULL DEFAULT 58,
+    card_frame_background_color VARCHAR(7) NOT NULL DEFAULT '#ffffff',
     card_background_color VARCHAR(7) NOT NULL DEFAULT '#8f1321',
     circle_background_color VARCHAR(7) NOT NULL DEFAULT '#f7e9e9',
     accent_color VARCHAR(7) NOT NULL DEFAULT '#f2bf75',
-    text_color VARCHAR(7) NOT NULL DEFAULT '#252525',
+    name_color VARCHAR(7) NOT NULL DEFAULT '#252525',
     display_order INTEGER NOT NULL DEFAULT 0
         CHECK (display_order >= 0),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS homepage_sponsor_logo (
 DO $$
 DECLARE
     has_legacy_scale BOOLEAN;
+    has_legacy_text_color BOOLEAN;
 BEGIN
     IF NOT EXISTS (
         SELECT 1
@@ -50,6 +52,43 @@ BEGIN
                 1,
                 CAST(ROUND(image_scale * 92.0 / 152.0) AS INTEGER)
             );
+        END IF;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'homepage_sponsor_logo'
+          AND column_name = 'card_frame_background_color'
+    ) THEN
+        ALTER TABLE homepage_sponsor_logo
+            ADD COLUMN card_frame_background_color VARCHAR(7) NOT NULL DEFAULT '#ffffff';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'homepage_sponsor_logo'
+          AND column_name = 'name_color'
+    ) THEN
+        SELECT EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'homepage_sponsor_logo'
+              AND column_name = 'text_color'
+        ) INTO has_legacy_text_color;
+
+        ALTER TABLE homepage_sponsor_logo
+            ADD COLUMN name_color VARCHAR(7) NOT NULL DEFAULT '#252525';
+        IF has_legacy_text_color THEN
+            UPDATE homepage_sponsor_logo
+            SET name_color = CASE
+                WHEN lower(text_color) = '#ffffff' THEN '#252525'
+                ELSE text_color
+            END;
         END IF;
     END IF;
 END $$;

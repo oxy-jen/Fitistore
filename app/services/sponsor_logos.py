@@ -16,10 +16,11 @@ SPONSOR_LOGO_SCHEMA_REQUIRED_COLUMNS = {
 SPONSOR_LOGO_SCHEMA_LOCK = 724930814
 SPONSOR_LOGO_DEFAULT_ZOOM_PERCENT = 58
 SPONSOR_LOGO_DEFAULT_COLORS = {
+    "card_frame_background_color": "#ffffff",
     "card_background_color": "#8f1321",
     "circle_background_color": "#f7e9e9",
     "accent_color": "#f2bf75",
-    "text_color": "#252525",
+    "name_color": "#252525",
 }
 
 
@@ -48,6 +49,29 @@ def _ensure_zoom_column(connection):
         )
 
 
+def _ensure_card_color_columns(connection):
+    columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(SponsorLogo.__tablename__)
+    }
+    if "card_frame_background_color" not in columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE homepage_sponsor_logo "
+            "ADD COLUMN card_frame_background_color VARCHAR(7) NOT NULL DEFAULT '#ffffff'"
+        )
+    if "name_color" not in columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE homepage_sponsor_logo "
+            "ADD COLUMN name_color VARCHAR(7) NOT NULL DEFAULT '#252525'"
+        )
+        if "text_color" in columns:
+            connection.exec_driver_sql(
+                "UPDATE homepage_sponsor_logo SET name_color = "
+                "CASE WHEN lower(text_color) = '#ffffff' "
+                "THEN '#252525' ELSE text_color END"
+            )
+
+
 def ensure_sponsor_logo_schema(engine=None):
     engine = engine or db.engine
     if engine.dialect.name not in {"sqlite", "postgresql"}:
@@ -62,6 +86,7 @@ def ensure_sponsor_logo_schema(engine=None):
             )
             SponsorLogo.__table__.create(bind=connection, checkfirst=True)
             _ensure_zoom_column(connection)
+            _ensure_card_color_columns(connection)
     else:
         with engine.connect() as connection:
             transaction = connection.begin()
@@ -69,6 +94,7 @@ def ensure_sponsor_logo_schema(engine=None):
                 connection.exec_driver_sql("BEGIN IMMEDIATE")
                 SponsorLogo.__table__.create(bind=connection, checkfirst=True)
                 _ensure_zoom_column(connection)
+                _ensure_card_color_columns(connection)
                 transaction.commit()
             except Exception:
                 transaction.rollback()

@@ -23,13 +23,13 @@
     <div>
       <p class="eyebrow">New sponsor</p>
       <h2 id="sponsor-create-title">Add a logo card</h2>
-      <p>Upload a transparent logo, add an optional sponsor name and website, and match the card to their preferred colors.</p>
+      <p>Set the outer card, logo panel, and sponsor-name colors separately, then drag and size the logo over the panel.</p>
     </div>
     <form method="post" action="{{ url_for('admin.create_sponsor_logo') }}" enctype="multipart/form-data" data-sponsor-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="image_offset_x" value="0" data-sponsor-offset-x>
       <input type="hidden" name="image_offset_y" value="0" data-sponsor-offset-y>
-      <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-background:{{ default_colors.card_background_color }};--sponsor-border-color:{{ default_colors.circle_background_color }};--sponsor-accent:{{ default_colors.accent_color }};--sponsor-text:{{ default_colors.text_color }}">
+      <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-frame:{{ default_colors.card_frame_background_color }};--sponsor-card-background:{{ default_colors.card_background_color }};--sponsor-border-color:{{ default_colors.circle_background_color }};--sponsor-accent:{{ default_colors.accent_color }};--sponsor-text:{{ default_colors.name_color }}">
         <span class="home-sponsor-surface" aria-hidden="true"></span>
         <span class="home-sponsor-logo-layer" data-sponsor-logo-layer style="left:50%;top:40%;width:{{ image_zoom_percent_default }}%">
           <img class="home-sponsor-logo" alt="" hidden data-sponsor-image draggable="false" tabindex="0">
@@ -66,6 +66,9 @@
         </div>
         <div class="sponsor-color-settings">
           <label>Card background
+            <input type="color" name="card_frame_background_color" value="{{ default_colors.card_frame_background_color }}" data-sponsor-color="--sponsor-card-frame">
+          </label>
+          <label>Logo panel background
             <input type="color" name="card_background_color" value="{{ default_colors.card_background_color }}" data-sponsor-color="--sponsor-card-background">
           </label>
           <label>Card border
@@ -75,7 +78,7 @@
             <input type="color" name="accent_color" value="{{ default_colors.accent_color }}" data-sponsor-color="--sponsor-accent">
           </label>
           <label>Name color
-            <input type="color" name="text_color" value="{{ default_colors.text_color }}" data-sponsor-color="--sponsor-text">
+            <input type="color" name="name_color" value="{{ default_colors.name_color }}" data-sponsor-color="--sponsor-text">
           </label>
         </div>
         <button class="btn primary" type="submit">Add sponsor logo</button>
@@ -91,7 +94,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="image_offset_x" value="{{ logo.image_offset_x }}" data-sponsor-offset-x>
         <input type="hidden" name="image_offset_y" value="{{ logo.image_offset_y }}" data-sponsor-offset-y>
-        <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-background:{{ logo.card_background_color }};--sponsor-border-color:{{ logo.circle_background_color }};--sponsor-accent:{{ logo.accent_color }};--sponsor-text:{{ logo.text_color }}">
+        <div class="home-sponsor-card sponsor-admin-preview" data-sponsor-preview style="--sponsor-card-frame:{{ logo.card_frame_background_color }};--sponsor-card-background:{{ logo.card_background_color }};--sponsor-border-color:{{ logo.circle_background_color }};--sponsor-accent:{{ logo.accent_color }};--sponsor-text:{{ logo.name_color }}">
           <span class="home-sponsor-surface" aria-hidden="true"></span>
           <span class="home-sponsor-logo-layer" data-sponsor-logo-layer style="left:{{ 50 + logo.image_offset_x }}%;top:{{ 40 + logo.image_offset_y }}%;width:{{ logo.image_zoom_percent }}%">
             <img class="home-sponsor-logo" src="{{ item.image_url }}" alt="{{ logo.alt_text }}" data-sponsor-image draggable="false" tabindex="0">
@@ -128,6 +131,9 @@
           </div>
           <div class="sponsor-color-settings">
             <label>Card background
+              <input type="color" name="card_frame_background_color" value="{{ logo.card_frame_background_color }}" data-sponsor-color="--sponsor-card-frame">
+            </label>
+            <label>Logo panel background
               <input type="color" name="card_background_color" value="{{ logo.card_background_color }}" data-sponsor-color="--sponsor-card-background">
             </label>
             <label>Card border
@@ -137,7 +143,7 @@
               <input type="color" name="accent_color" value="{{ logo.accent_color }}" data-sponsor-color="--sponsor-accent">
             </label>
             <label>Name color
-              <input type="color" name="text_color" value="{{ logo.text_color }}" data-sponsor-color="--sponsor-text">
+              <input type="color" name="name_color" value="{{ logo.name_color }}" data-sponsor-color="--sponsor-text">
             </label>
           </div>
           <button class="btn primary" type="submit">Save sponsor</button>
