@@ -67,6 +67,17 @@ def _confirmed_customer_email_migration_args():
 def test_homepage_renders(client):
     rv = client.get("/")
     assert rv.status_code == 200
+    header_start = rv.data.index(b'<header class="site-header neu-navigation home-header">')
+    search_start = rv.data.index(b'<form class="home-header-search"', header_start)
+    header_end = rv.data.index(b"</header>", search_start)
+    home_header = rv.data[header_start:header_end]
+    assert home_header.rindex(b"</nav>") < search_start - header_start
+    assert b'action="/shop"' in home_header
+    assert b'name="q"' in home_header
+    assert b'type="search"' in home_header
+    assert b'<button class="home-header-search__submit" type="submit"' in home_header
+    assert b'<form class="market-search"' not in rv.data
+    assert b"home-header-search.css?v=home-header-search-uiverse-v1" in rv.data
     assert b"Shop Smart." in rv.data
     assert b"Black Friday" in rv.data
     assert rv.data.count(b"data-home-banner-slide") == 4

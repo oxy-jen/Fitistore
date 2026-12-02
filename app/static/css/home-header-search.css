@@ -1,0 +1,126 @@
+/* From Uiverse.io by seyed-mohsen-mousavi - https://uiverse.io/seyed-mohsen-mousavi/blue-impala-67 */
+/* MIT License, Copyright (c) seyed-mohsen-mousavi (SEYED) */
+
+.site-header.home-header {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  grid-template-areas:
+    "brand account nav"
+    "search search search";
+  align-items: center;
+  justify-content: initial;
+  column-gap: clamp(.65rem, 1.4vw, 1.15rem);
+  row-gap: .15rem;
+}
+
+.site-header.home-header > .brand {
+  grid-area: brand;
+}
+
+.site-header.home-header > .header-account-slot {
+  grid-area: account;
+  min-width: 0;
+}
+
+.site-header.home-header > nav.nav {
+  grid-area: nav;
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.site-header.home-header > .home-header-search {
+  position: relative;
+  grid-area: search;
+  display: block;
+  width: min(14rem, 100%);
+  max-width: 100%;
+  justify-self: center;
+  margin: .15rem 0 .45rem;
+  transition: width .2s ease;
+}
+
+.site-header.home-header > .home-header-search:focus-within {
+  width: min(16rem, 100%);
+}
+
+.home-header-search__input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 3rem;
+  padding: .7rem 3rem .7rem 1.25rem;
+  border: 1px solid #d1d5db;
+  border-radius: .75rem;
+  background: transparent;
+  color: #252a32;
+  font: inherit;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .1), 0 4px 6px -4px rgba(0, 0, 0, .1);
+  outline: none;
+  transition: border-width .15s ease, box-shadow .15s ease;
+}
+
+.home-header-search__input::placeholder {
+  color: #68717d;
+  opacity: 1;
+}
+
+.home-header-search__input:focus {
+  border-width: 2px;
+}
+
+.home-header-search__submit {
+  position: absolute;
+  top: 50%;
+  right: .45rem;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: #68717d;
+  cursor: pointer;
+}
+
+.home-header-search__submit svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.home-header-search__submit:hover {
+  color: #252a32;
+}
+
+.home-header-search__submit:focus-visible {
+  outline: 2px solid #252a32;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1100px) {
+  .site-header.home-header {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas:
+      "brand account"
+      "nav nav"
+      "search search";
+    row-gap: .22rem;
+  }
+
+  .site-header.home-header > nav.nav {
+    position: static;
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header.home-header > .home-header-search,
+  .home-header-search__input {
+    transition: none;
+  }
+}

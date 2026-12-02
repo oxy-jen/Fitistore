@@ -2,7 +2,6 @@
 <div class="home-market">
   <section class="market-hero home-shop-start" aria-label="Start shopping">
     <div class="market-main">
-      <form class="market-search" action="{{ url_for('public.shop') }}"><input name="q" placeholder="Search products, brands, categories..." aria-label="Search products"><button class="btn primary" type="submit" aria-label="Search products"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg><span class="market-search-label">Search</span></button></form>
       <div class="market-banner home-banner" data-home-banner data-interval="7500" role="region" aria-roledescription="carousel" aria-label="FityStores featured collections">
         <article class="home-banner-slide home-banner-slide--dark home-banner-slide--black-friday is-active" data-home-banner-slide aria-label="1 of 4: Get ready for Black Friday">
           <img class="home-banner-photo" src="{{ url_for('static', filename='images/home-banner/home3banner.webp') }}" alt="Black Friday FityStores fashion and footwear offer" fetchpriority="high">
