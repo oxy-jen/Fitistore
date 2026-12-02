@@ -109,6 +109,11 @@ def test_contact_page_shows_all_contact_channels_and_uses_othaya_location(client
     assert b'href="mailto:hello@fitystore.top"' in response.data
     assert b'data-contact-open-chat' in response.data
     assert b'data-support-launcher' in response.data
+    assert response.data.index(b'class="contact-method contact-method-chat"') < response.data.index(
+        b'class="contact-method contact-method-whatsapp"'
+    )
+    assert b'class="contact-icon contact-icon-phosphor" viewBox="0 0 256 256" aria-hidden="true"><path d=' in response.data
+    assert b'class="contact-icon contact-icon-simpleicons" viewBox="0 0 24 24" aria-hidden="true"><path d=' in response.data
     assert b"https://www.instagram.com/fitystore.top/" in response.data
     assert b"https://www.facebook.com/oxy.jen.975729" in response.data
     assert b"https://www.tiktok.com/@official_fitystore" in response.data

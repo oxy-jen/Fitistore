@@ -11,26 +11,20 @@
         <h1 id="contact-title">Let’s get it<br><span>sorted.</span></h1>
         <p>Questions about an order, a product, or delivery? Reach us your way.</p>
         <div class="contact-location">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <svg class="contact-icon contact-icon-phosphor" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,64a40,40,0,1,0,40,40A40,40,0,0,0,128,64Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,128Zm0-112a88.1,88.1,0,0,0-88,88c0,31.4,14.51,64.68,42,96.25a254.19,254.19,0,0,0,41.45,38.3,8,8,0,0,0,9.18,0A254.19,254.19,0,0,0,174,200.25c27.45-31.57,42-64.85,42-96.25A88.1,88.1,0,0,0,128,16Zm0,206c-16.53-13-72-60.75-72-118a72,72,0,0,1,144,0C200,161.23,144.53,209,128,222Z"/></svg>
           <span>{{ contact_location }}</span>
         </div>
       </div>
 
-      <aside class="contact-feature">
+      <aside class="contact-feature contact-feature-chat">
         <span class="contact-feature-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><use href="#icon-whatsapp"></use></svg>
+          <svg class="contact-icon contact-icon-phosphor" viewBox="0 0 256 256"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128ZM84,116a12,12,0,1,0,12,12A12,12,0,0,0,84,116Zm88,0a12,12,0,1,0,12,12A12,12,0,0,0,172,116Zm60,12A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z"/></svg>
         </span>
-        <p>Need a quick answer?</p>
-        <h2>We’re one message away.</h2>
-        {% if settings.whatsapp_number %}
-        <a class="contact-primary-action" href="{{ whatsapp_text_link(settings, build_general_message(settings)) }}" target="_blank" rel="noopener noreferrer">
-          Chat on WhatsApp <span aria-hidden="true">→</span>
-        </a>
-        {% else %}
+        <p>FityStores support</p>
+        <h2>Talk with our team, right here.</h2>
         <button class="contact-primary-action" type="button" data-contact-open-chat>
-          Chat with support <span aria-hidden="true">→</span>
+          Start a live chat <span aria-hidden="true">→</span>
         </button>
-        {% endif %}
       </aside>
     </div>
   </section>
@@ -42,33 +36,33 @@
     </header>
 
     <div class="contact-method-grid" aria-label="Contact FityStores">
+      <button class="contact-method contact-method-chat" type="button" data-contact-open-chat>
+        <span class="contact-method-icon" aria-hidden="true"><svg class="contact-icon contact-icon-phosphor" viewBox="0 0 256 256"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128ZM84,116a12,12,0,1,0,12,12A12,12,0,0,0,84,116Zm88,0a12,12,0,1,0,12,12A12,12,0,0,0,172,116Zm60,12A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z"/></svg></span>
+        <span class="contact-method-copy"><strong>Live chat</strong><small>Chat directly with our support team</small></span>
+        <span class="contact-method-priority">Start here</span>
+      </button>
+
       {% if settings.whatsapp_number %}
       <a class="contact-method contact-method-whatsapp" href="{{ whatsapp_text_link(settings, build_general_message(settings)) }}" target="_blank" rel="noopener noreferrer">
-        <span class="contact-method-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-whatsapp"></use></svg></span>
+        <span class="contact-method-icon" aria-hidden="true"><svg class="contact-icon contact-icon-simpleicons" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.223-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg></span>
         <span class="contact-method-copy"><strong>WhatsApp</strong><small>Message us directly</small></span>
         <span class="contact-method-arrow" aria-hidden="true">↗</span>
       </a>
       {% endif %}
 
       <a class="contact-method contact-method-phone" href="tel:{{ local_contact_number }}">
-        <span class="contact-method-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-phone"></use></svg></span>
+        <span class="contact-method-icon" aria-hidden="true"><svg class="contact-icon contact-icon-phosphor" viewBox="0 0 256 256"><path d="M222.37,158.46l-47.11-21.11-.13-.06a16,16,0,0,0-15.17,1.4,8.12,8.12,0,0,0-.75.56L134.87,160c-15.42-7.49-31.34-23.29-38.83-38.51l20.78-24.71c.2-.25.39-.5.57-.77a16,16,0,0,0,1.32-15.06l0-.12L97.54,33.64a16,16,0,0,0-16.62-9.52A56.26,56.26,0,0,0,32,80c0,79.4,64.6,144,144,144a56.26,56.26,0,0,0,55.88-48.92A16,16,0,0,0,222.37,158.46ZM176,208A128.14,128.14,0,0,1,48,80,40.2,40.2,0,0,1,82.87,40a.61.61,0,0,0,0,.12l21,47L83.2,111.86a6.13,6.13,0,0,0-.57.77,16,16,0,0,0-1,15.7c9.06,18.53,27.73,37.06,46.46,46.11a16,16,0,0,0,15.75-1.14,8.44,8.44,0,0,0,.74-.56L168.89,152l47,21.05h0s.08,0,.11,0A40.21,40.21,0,0,1,176,208Z"/></svg></span>
         <span class="contact-method-copy"><strong>Call us</strong><small>{{ local_contact_number[:4] }} {{ local_contact_number[4:7] }} {{ local_contact_number[7:] }}</small></span>
         <span class="contact-method-arrow" aria-hidden="true">↗</span>
       </a>
 
       {% if settings.contact_email %}
       <a class="contact-method contact-method-email" href="mailto:{{ settings.contact_email|e }}">
-        <span class="contact-method-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>
+        <span class="contact-method-icon" aria-hidden="true"><svg class="contact-icon contact-icon-phosphor" viewBox="0 0 256 256"><path d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z"/></svg></span>
         <span class="contact-method-copy"><strong>Email FityStores</strong><small>{{ settings.contact_email }}</small></span>
         <span class="contact-method-arrow" aria-hidden="true">↗</span>
       </a>
       {% endif %}
-
-      <button class="contact-method contact-method-chat" type="button" data-contact-open-chat>
-        <span class="contact-method-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-message"></use></svg></span>
-        <span class="contact-method-copy"><strong>Live chat</strong><small>Chat with our support team</small></span>
-        <span class="contact-method-arrow" aria-hidden="true">↗</span>
-      </button>
     </div>
 
     <section class="contact-social" aria-label="FityStores social media">
@@ -78,15 +72,15 @@
       </div>
       <nav class="contact-social-links" aria-label="Social media links">
         <a href="https://www.instagram.com/fitystore.top/" target="_blank" rel="me noopener noreferrer">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle class="contact-social-dot" cx="18" cy="6" r="1"/></svg>
+          <svg class="contact-icon contact-icon-simpleicons" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg>
           Instagram <span aria-hidden="true">↗</span>
         </a>
         <a href="https://www.tiktok.com/@official_fitystore" target="_blank" rel="me noopener noreferrer">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 4v10.2a4 4 0 1 1-3-3.9"/><path d="M14 4c.6 3.1 2.6 5 5.5 5.3"/></svg>
+          <svg class="contact-icon contact-icon-simpleicons" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg>
           TikTok <span aria-hidden="true">↗</span>
         </a>
         <a href="https://www.facebook.com/oxy.jen.975729" target="_blank" rel="me noopener noreferrer">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 21v-8h3l.5-4H14V7c0-1.2.4-2 2-2h1.7V1.4C17 1.2 15.8 1 14.4 1 11 1 9 3 9 6.7V9H6v4h3v8z"/></svg>
+          <svg class="contact-icon contact-icon-simpleicons" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg>
           Facebook <span aria-hidden="true">↗</span>
         </a>
       </nav>
