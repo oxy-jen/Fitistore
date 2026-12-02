@@ -1592,6 +1592,10 @@ def test_homepage_category_picks_mix_categories_and_fill_a_two_row_grid(client, 
 
     section = response.data[picks_start:categories_start]
     assert b'href="/shop"' in section
+    assert b'<h2 id="category-picks-title">Related items</h2>' in section
+    assert b"More to explore" not in section
+    assert b"Find your next favourite" not in section
+    assert b"Browse available picks from across our categories." not in section
     assert b'data-category-pick-grid' in section
     assert b'data-category-pick-more' in section
     assert section.count(b'class="category-pick-tile"') == 5
