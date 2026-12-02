@@ -325,13 +325,12 @@ DARAJA_CONSUMER_SECRET=your_sandbox_consumer_secret
 DARAJA_BUSINESS_SHORT_CODE=your_sandbox_shortcode
 DARAJA_PASSKEY=your_sandbox_passkey
 DARAJA_CALLBACK_URL=https://fitystore.top/api/payments/daraja/callback
-DARAJA_ACCOUNT_REFERENCE=FITYSTORES
 DARAJA_TRANSACTION_TYPE=CustomerPayBillOnline
 ```
 
 The public callback URL must be reachable from Safaricom. `PUBLIC_BASE_URL=https://fitystore.top` is used automatically to build the callback URL if `DARAJA_CALLBACK_URL` is omitted. Keep `DARAJA_CALLBACK_URL` explicit on Render if the public domain or route is changed.
 
-Daraja responses are stored on `PaymentAttempt`; successful receipts are stored on `PaymentTransaction`. Duplicate callbacks are idempotent, and unmatched callback requests are acknowledged without creating a payment. The tracking page and checkout receipt poll the private payment-status endpoint. A prompt with no callback for 150 seconds is marked cancelled locally. Sandbox timeout/failure testing should use Daraja test phone numbers and invalid PINs or cancellation; real PINs must not be stored or logged.
+Daraja responses are stored on `PaymentAttempt`; successful receipts are stored on `PaymentTransaction`. Each checkout carries a unique idempotency key persisted before the STK request, so resubmitting the same checkout does not issue another push. Successful callbacks must match both Daraja request IDs and the recorded order total, phone, receipt, and transaction time before an order is marked paid. Unmatched or invalid callbacks never create a verified transaction. The per-order reference is sent as the STK account reference. The tracking page and checkout receipt display the stored payment state; a prompt with no callback for 150 seconds is marked cancelled locally. Sandbox timeout/failure testing should use Daraja test phone numbers and cancellation; real PINs must not be stored or logged.
 
 ## Map-based delivery tracking
 
@@ -359,12 +358,12 @@ The CLI app (`manage:app`) does not create or alter database tables automaticall
 For Render PostgreSQL, use the existing migration command as the web service's **Build Command** so the schema is ready before the new app version starts. Set **Settings > Build & Deploy > Build Command** to:
 
 ```text
-pip install -r requirements.txt && python -m flask --app manage:app migrate-customer-email-schema && python -m flask --app manage:app migrate-order-tracking-schema && python -m flask --app manage:app migrate-customer-address-book-schema
+pip install -r requirements.txt && python -m flask --app manage:app migrate-customer-email-schema && python -m flask --app manage:app migrate-order-tracking-schema && python -m flask --app manage:app migrate-customer-address-book-schema && python -m flask --app manage:app migrate-payment-security-schema
 ```
 
 This uses the same existing `DATABASE_URL` as the app; no external URL, additional CA variable, GitHub secret, shell session, or per-worker startup migration is required. The commands are schema-only: they do not send email, seed products, or reset data. The customer/email, order-tracking, and customer-address migrations take PostgreSQL advisory locks and validate their tables; the order migrations only add delivery-location fields and tables. If the database URL is missing or points to SQLite on Render, a migration fails the build instead of silently initializing an ephemeral database. A failed migration prevents that deploy; if a later deploy step fails after an additive transaction committed, the prior app version can continue using the preserved existing data and the next build safely rechecks the schema.
 
-The `20261017_customer_accounts_email.sql` and `20261027_email_studio.sql` migrations add customer identity, consent, cart, email history, templates and drafts. They do not delete or recreate existing orders, products, inventory, payments, images, or admin records. Both configured commands are repeatable, so ordinary redeploys need no extra manual migration command once the Render Build Command is updated. Referral/review/cart-counter changes remain separate (`migrate-postgresql-feature-schema`); Cloudinary columns use `migrate-cloudinary-schema`.
+The `20261017_customer_accounts_email.sql` and `20261027_email_studio.sql` migrations add customer identity, consent, cart, email history, templates and drafts. They do not delete or recreate existing orders, products, inventory, payments, images, or admin records. All configured commands are repeatable, so ordinary redeploys need no extra manual migration command once the Render Build Command is updated. The payment security migration only adds a nullable unique STK idempotency key; existing payment records are preserved. Referral/review/cart-counter changes remain separate (`migrate-postgresql-feature-schema`); Cloudinary columns use `migrate-cloudinary-schema`.
 
 The guarded GitHub Actions workflow remains an optional manual fallback. It is not needed when the Render Build Command above is configured. No production migration is run by this repository change.
 

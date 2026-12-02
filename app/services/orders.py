@@ -64,7 +64,7 @@ def allowed_order_statuses(order):
 def make_reference():
     return "FITYSTORES-" + datetime.utcnow().strftime("%y%m%d") + "-" + token_hex(3).upper()
 
-def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_method, instructions, payment_reference="", payment_proof_filename="", referral_code="", customer_account_id=None, delivery_details=None):
+def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_method, instructions, payment_reference="", payment_proof_filename="", referral_code="", customer_account_id=None, delivery_details=None, payment_method="Manual M-Pesa", payment_idempotency_key=""):
     validation = validate_cart(raw_items)
     if not validation.lines:
         return None, validation
@@ -119,7 +119,20 @@ def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_m
         from app.models import CustomerOrderLink
         db.session.add(CustomerOrderLink(account_id=customer_account_id, order_id=order.id))
     db.session.add(OrderStatusHistory(order=order, field="status", old_value="", new_value=order.status, note="Order created from checkout."))
-    db.session.add(PaymentAttempt(order=order, expected_amount_cents=order.total_cents, customer_phone=order.customer_phone, status="pending" if order.payment_status == "Awaiting payment" else "reconciliation_required", payment_method="Manual M-Pesa", initiated_at=datetime.utcnow(), result_description="Manual customer payment reference/proof captured." if order.payment_status == "Payment reported" else "Awaiting customer payment."))
+    stk_push = payment_method == "Daraja STK Push"
+    if stk_push:
+        order.payment_status = "Processing"
+    db.session.add(PaymentAttempt(
+        order=order,
+        idempotency_key=payment_idempotency_key or None,
+        provider="Daraja STK Push" if stk_push else "Manual M-Pesa",
+        expected_amount_cents=order.total_cents,
+        customer_phone=order.customer_phone,
+        status="initiating" if stk_push else ("pending" if order.payment_status == "Awaiting payment" else "reconciliation_required"),
+        payment_method="Daraja STK Push" if stk_push else "Manual M-Pesa",
+        initiated_at=datetime.utcnow(),
+        result_description="Starting M-Pesa STK Push." if stk_push else ("Manual customer payment reference/proof captured." if order.payment_status == "Payment reported" else "Awaiting customer payment."),
+    ))
     db.session.commit()
     return order, validation
 

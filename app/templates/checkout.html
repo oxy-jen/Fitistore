@@ -34,7 +34,7 @@
 <section class="checkout-layout">
   <aside class="cart-panel checkout-summary"><div class="checkout-summary-heading"><span class="eyebrow">ORDER SUMMARY</span><h2>Selected items</h2><p>Your cart and current item totals appear here.</p></div><div id="checkout-summary"><div class="empty">Loading selected items...</div></div><div class="checkout-summary-note"><svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg><span>Submitting creates an order request and records an inventory hold while the seller reviews it. Stock and the final total are confirmed before payment.</span></div></aside>
   <form class="form-card checkout-form" method="post" id="checkout-form" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cart_json" id="cart-json">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cart_json" id="cart-json"><input type="hidden" name="payment_idempotency_key" value="{{ payment_idempotency_key }}">
     <div class="checkout-form-heading"><span class="eyebrow">YOUR ORDER</span><h2>Contact and fulfilment</h2><p>Tell us how to reach you and how you would like to receive your items.</p></div>
     <div class="checkout-contact-grid"><label>Your name<input name="customer_name" maxlength="120" autocomplete="name" required placeholder="Name for this order"></label>
     <label>Contact number<input name="customer_phone" maxlength="40" autocomplete="tel" required placeholder="Phone number we can reach you on"></label></div>
@@ -112,7 +112,7 @@
     <button class="btn primary" type="submit" {% if not whatsapp_ready %}disabled{% endif %}><span>Continue to review</span></button>
   </form>
 </section>
-<section class="receipt-review" id="checkout-review" hidden aria-labelledby="review-title"><div class="receipt-review-card"><div class="receipt-motion" id="receipt-motion" aria-hidden="true"></div><p class="eyebrow">Final check</p><h2 id="review-title">Is this information correct?</h2><div id="receipt-review-content"></div><p class="review-note">This is an order request. Payment is verified manually by FityStores.</p><div class="actions"><button class="btn" type="button" id="edit-checkout">Edit information</button><button class="btn primary" type="button" id="confirm-checkout">Yes, prepare WhatsApp message</button></div></div></section>
+<section class="receipt-review" id="checkout-review" hidden aria-labelledby="review-title"><div class="receipt-review-card"><div class="receipt-motion" id="receipt-motion" aria-hidden="true"></div><p class="eyebrow">Final check</p><h2 id="review-title">Is this information correct?</h2><div id="receipt-review-content"></div><p class="review-note">STK payments are confirmed only after Safaricom verifies the transaction. Send Money payments are reviewed by FityStores.</p><div class="actions"><button class="btn" type="button" id="edit-checkout">Edit information</button><button class="btn primary" type="button" id="confirm-checkout">Yes, prepare WhatsApp message</button></div></div></section>
 <script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-address-map-v1"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-nominatim-v2"></script>

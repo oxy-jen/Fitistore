@@ -1058,7 +1058,8 @@
 
                     <article class="tr-metric">
                         <span>Payment Status</span>
-                        <strong>{{ order.payment_status }}</strong>
+                        <strong {% if payment_attempt %}data-daraja-tracking-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" data-status-url="{{ url_for('public.daraja_stk_status') }}" aria-live="polite"{% endif %}>{{ order.payment_status }}</strong>
+                        {% if payment_attempt %}<small data-daraja-tracking-detail>{{ payment_attempt.result_description or 'Waiting for Safaricom confirmation.' }}</small>{% endif %}
                     </article>
 
                     <article class="tr-metric">
@@ -1319,6 +1320,45 @@
 
     if (result) {
         result.setAttribute('tabindex', '-1');
+    }
+
+    const paymentStatus = document.querySelector('[data-daraja-tracking-status]');
+    if (paymentStatus) {
+        const detail = document.querySelector('[data-daraja-tracking-detail]');
+        const terminal = new Set(['Paid', 'Failed', 'Cancelled', 'Reconciliation required']);
+        let stopped = false;
+        const pollPaymentStatus = async function () {
+            if (stopped) return;
+            const params = new URLSearchParams({
+                reference: paymentStatus.dataset.reference,
+                tracking_token: paymentStatus.dataset.trackingToken
+            });
+            try {
+                const response = await fetch(paymentStatus.dataset.statusUrl + '?' + params, {
+                    credentials: 'same-origin',
+                    headers: {'Accept': 'application/json'}
+                });
+                if (!response.ok) return;
+                const data = await response.json();
+                paymentStatus.textContent = data.payment_status;
+                if (detail) {
+                    detail.textContent = data.result_description || (
+                        data.payment_status === 'Paid'
+                            ? 'Your M-Pesa payment was received and verified.'
+                            : 'Waiting for the payment provider to confirm the transaction.'
+                    );
+                }
+                if (terminal.has(data.payment_status)) stopped = true;
+            } catch (_) {}
+        };
+        pollPaymentStatus();
+        const paymentPollTimer = window.setInterval(pollPaymentStatus, 5000);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) pollPaymentStatus();
+        });
+        window.addEventListener('beforeunload', function () {
+            window.clearInterval(paymentPollTimer);
+        });
     }
 })();
 </script>

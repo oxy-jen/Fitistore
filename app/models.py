@@ -757,6 +757,7 @@ class Expense(TimestampMixin, db.Model):
 class PaymentAttempt(TimestampMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False, index=True)
+    idempotency_key = db.Column(db.String(96), unique=True, index=True)
     provider = db.Column(db.String(40), default="Manual M-Pesa", nullable=False)
     status = db.Column(db.String(30), default="pending", nullable=False, index=True)
     expected_amount_cents = db.Column(db.Integer)

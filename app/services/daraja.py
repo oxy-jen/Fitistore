@@ -1,12 +1,14 @@
 import base64
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 import json
+import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
-_access_token_cache = {"value": "", "expires_at": 0.0}
+_access_token_cache = {"value": "", "expires_at": 0.0, "scope": None}
 
 
 def daraja_configured(app):
@@ -31,6 +33,36 @@ def normalize_phone(value):
     return ""
 
 
+def expected_stk_amount(total_cents):
+    if not isinstance(total_cents, int) or total_cents <= 0 or total_cents % 100:
+        raise DarajaRequestError(
+            "The order total must be a positive whole-KSh amount for M-Pesa STK Push."
+        )
+    return total_cents // 100
+
+
+def parse_callback_amount(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    if not amount.is_finite() or amount <= 0 or amount != amount.to_integral_value():
+        return None
+    return int(amount)
+
+
+def parse_transaction_time(value):
+    value = str(value or "").strip()
+    if not re.fullmatch(r"\d{14}", value):
+        return None
+    try:
+        return datetime.strptime(value, "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
+
+
 def _base_urls(app):
     environment = (app.config.get("DARAJA_ENVIRONMENT") or "sandbox").strip().lower()
     if environment == "sandbox":
@@ -41,11 +73,16 @@ def _base_urls(app):
 def get_access_token(app, timeout=20):
     if not daraja_configured(app):
         raise DarajaConfigurationError("Daraja credentials are not configured.")
+    base_url, _ = _base_urls(app)
+    scope = (base_url, app.config["DARAJA_CONSUMER_KEY"])
     now = time.monotonic()
-    if _access_token_cache["value"] and _access_token_cache["expires_at"] > now + 30:
+    if (
+        _access_token_cache["value"]
+        and _access_token_cache["scope"] == scope
+        and _access_token_cache["expires_at"] > now + 30
+    ):
         return _access_token_cache["value"]
 
-    base_url, _ = _base_urls(app)
     credentials = (
         f"{app.config['DARAJA_CONSUMER_KEY']}:{app.config['DARAJA_CONSUMER_SECRET']}"
     ).encode("utf-8")
@@ -70,6 +107,7 @@ def get_access_token(app, timeout=20):
         raise DarajaRequestError("Daraja did not return an access token.")
     _access_token_cache["value"] = token
     _access_token_cache["expires_at"] = now + max(60, expires_in)
+    _access_token_cache["scope"] = scope
     return token
 
 
@@ -94,9 +132,7 @@ def initiate_stk_push(app, order, phone, timeout=20):
     if order.total_cents is None or order.total_cents <= 0:
         raise DarajaRequestError("The order total is not confirmed yet.")
 
-    amount = (order.total_cents + 99) // 100
-    if amount <= 0:
-        raise DarajaRequestError("The order amount is too small.")
+    amount = expected_stk_amount(order.total_cents)
 
     timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
     base_url, _ = _base_urls(app)
@@ -119,7 +155,7 @@ def initiate_stk_push(app, order, phone, timeout=20):
         "PartyB": shortcode,
         "PhoneNumber": phone,
         "CallBackURL": callback_url,
-        "AccountReference": app.config.get("DARAJA_ACCOUNT_REFERENCE") or "FITYSTORES",
+        "AccountReference": str(order.reference or "")[-12:],
         "TransactionDesc": f"FityStores order {order.reference}",
     }
     body = json.dumps(payload).encode("utf-8")
@@ -142,17 +178,23 @@ def initiate_stk_push(app, order, phone, timeout=20):
 
 
 def parse_stk_callback(payload):
-    callback = (payload or {}).get("Body", {}).get("stkCallback", {})
+    body = (payload or {}).get("Body", {})
+    callback = body.get("stkCallback", {}) if isinstance(body, dict) else {}
+    if not isinstance(callback, dict):
+        callback = {}
     result_code = callback.get("ResultCode")
     result_description = str(callback.get("ResultDesc") or "").strip()
     try:
-        result_code = int(result_code)
+        result_code = None if isinstance(result_code, bool) else int(result_code)
     except (TypeError, ValueError):
         result_code = None
 
     metadata = {}
-    items = callback.get("CallbackMetadata", {}).get("Item", []) or []
+    callback_metadata = callback.get("CallbackMetadata", {})
+    items = callback_metadata.get("Item", []) if isinstance(callback_metadata, dict) else []
     for item in items:
+        if not isinstance(item, dict):
+            continue
         name = str(item.get("Name") or "").strip()
         if name:
             metadata[name] = item.get("Value")

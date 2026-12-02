@@ -2802,6 +2802,35 @@ def test_customer_address_migration_is_repeatable(client, app):
         assert "delivery_country" in order_columns
 
 
+def test_payment_security_schema_migration_is_repeatable(app):
+    from sqlalchemy import text
+
+    with app.app_context():
+        db.session.execute(text(
+            "DROP INDEX IF EXISTS ix_payment_attempt_idempotency_key"
+        ))
+        db.session.execute(text(
+            "ALTER TABLE payment_attempt DROP COLUMN idempotency_key"
+        ))
+        db.session.commit()
+    runner = app.test_cli_runner()
+    first = runner.invoke(args=["migrate-payment-security-schema"])
+    second = runner.invoke(args=["migrate-payment-security-schema"])
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    with app.app_context():
+        inspector = inspect(db.engine)
+        attempt_columns = {
+            column["name"] for column in inspector.get_columns("payment_attempt")
+        }
+        assert "idempotency_key" in attempt_columns
+        assert any(
+            index.get("name") == "ix_payment_attempt_idempotency_key"
+            and index.get("unique")
+            for index in inspector.get_indexes("payment_attempt")
+        )
+
+
 def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
     with app.app_context():
         order = Order(
@@ -2839,6 +2868,7 @@ def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
                         {"Name": "Amount", "Value": 100},
                         {"Name": "MpesaReceiptNumber", "Value": "TESTRECEIPT001"},
                         {"Name": "PhoneNumber", "Value": 254700000000},
+                        {"Name": "TransactionDate", "Value": 20261206112233},
                     ]
                 },
             }
@@ -2853,6 +2883,152 @@ def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
         assert order.payment_status == "Paid"
         assert PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_SUCCESS").one().status == "verified"
         assert PaymentTransaction.query.filter_by(mpesa_receipt="TESTRECEIPT001").count() == 1
+
+
+def test_daraja_oauth_tokens_are_not_reused_across_consumer_keys(app, monkeypatch):
+    from app.services import daraja
+
+    class Response:
+        def __init__(self, token):
+            self.payload = json.dumps({
+                "access_token": token,
+                "expires_in": 3600,
+            }).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return self.payload
+
+    requests = []
+
+    def fake_urlopen(request, timeout=20):
+        requests.append(request)
+        return Response(f"token-{len(requests)}")
+
+    monkeypatch.setattr(daraja, "urlopen", fake_urlopen)
+    app.config.update(
+        DARAJA_CONSUMER_KEY="first-sandbox-consumer",
+        DARAJA_CONSUMER_SECRET="secret",
+        DARAJA_BUSINESS_SHORT_CODE="174379",
+        DARAJA_PASSKEY="passkey",
+        DARAJA_ENVIRONMENT="sandbox",
+    )
+    first_token = daraja.get_access_token(app)
+    app.config["DARAJA_CONSUMER_KEY"] = "second-sandbox-consumer"
+    second_token = daraja.get_access_token(app)
+
+    assert first_token == "token-1"
+    assert second_token == "token-2"
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("MpesaReceiptNumber", ""),
+        ("Amount", None),
+        ("Amount", 99),
+        ("Amount", 100.5),
+        ("PhoneNumber", 254700000001),
+        ("TransactionDate", "invalid"),
+    ],
+)
+def test_daraja_success_callback_with_invalid_transaction_details_never_marks_paid(
+    client, app, name, value,
+):
+    with app.app_context():
+        order = Order(
+            reference="DARAJA-INVALID-CALLBACK",
+            fulfilment_method="Collection",
+            tracking_token="daraja-invalid-callback-token",
+            total_cents=10000,
+            payment_status="Processing",
+        )
+        db.session.add(order)
+        db.session.flush()
+        db.session.add(PaymentAttempt(
+            order=order,
+            provider="Daraja STK Push",
+            payment_method="Daraja STK Push",
+            status="pending",
+            expected_amount_cents=10000,
+            checkout_request_id="ws_CO_TEST_INVALID",
+            merchant_request_id="MerchantRequestTestInvalid",
+            customer_phone="254700000000",
+            initiated_at=datetime.utcnow(),
+        ))
+        db.session.commit()
+
+    items = {
+        "Amount": 100,
+        "MpesaReceiptNumber": "TESTRECEIPTINVALID",
+        "PhoneNumber": 254700000000,
+        "TransactionDate": 20261206112233,
+    }
+    items[name] = value
+    response = client.post("/api/payments/daraja/callback", json={
+        "Body": {"stkCallback": {
+            "MerchantRequestID": "MerchantRequestTestInvalid",
+            "CheckoutRequestID": "ws_CO_TEST_INVALID",
+            "ResultCode": 0,
+            "ResultDesc": "The service request is processed successfully.",
+            "CallbackMetadata": {
+                "Item": [{"Name": key, "Value": item} for key, item in items.items()],
+            },
+        }}
+    })
+    assert response.status_code == 200
+    with app.app_context():
+        order = Order.query.filter_by(reference="DARAJA-INVALID-CALLBACK").one()
+        attempt = PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_INVALID").one()
+        assert order.payment_status == "Reconciliation required"
+        assert attempt.status == "reconciliation_required"
+        assert PaymentTransaction.query.filter_by(order_id=order.id).count() == 0
+
+
+def test_daraja_callback_with_mismatched_request_ids_is_ignored(client, app):
+    with app.app_context():
+        order = Order(
+            reference="DARAJA-MISMATCHED-IDS",
+            fulfilment_method="Collection",
+            tracking_token="daraja-mismatched-ids-token",
+            total_cents=10000,
+            payment_status="Processing",
+        )
+        db.session.add(order)
+        db.session.flush()
+        db.session.add(PaymentAttempt(
+            order=order,
+            provider="Daraja STK Push",
+            payment_method="Daraja STK Push",
+            status="pending",
+            expected_amount_cents=10000,
+            checkout_request_id="ws_CO_TEST_ID_MISMATCH",
+            merchant_request_id="MerchantRequestTestExpected",
+            customer_phone="254700000000",
+            initiated_at=datetime.utcnow(),
+        ))
+        db.session.commit()
+
+    response = client.post("/api/payments/daraja/callback", json={
+        "Body": {"stkCallback": {
+            "MerchantRequestID": "MerchantRequestTestOther",
+            "CheckoutRequestID": "ws_CO_TEST_ID_MISMATCH",
+            "ResultCode": 0,
+        }}
+    })
+    assert response.status_code == 200
+    with app.app_context():
+        order = Order.query.filter_by(reference="DARAJA-MISMATCHED-IDS").one()
+        attempt = PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_ID_MISMATCH").one()
+        assert order.payment_status == "Processing"
+        assert attempt.status == "pending"
+        assert PaymentTransaction.query.filter_by(order_id=order.id).count() == 0
 
 
 def test_daraja_failure_and_timeout_update_payment_status(client, app):
@@ -2924,6 +3100,7 @@ def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
         "customer_phone": "0700",
         "fulfilment_method": "Collection",
         "payment_method": "stk_push",
+        "payment_idempotency_key": "test-stk-idempotency-key-0000000000",
         "stk_phone": "0712345678",
     })
     assert response.status_code == 200
@@ -2936,10 +3113,59 @@ def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
         assert order.payment_status == "Failed"
 
 
+def test_checkout_repeating_same_stk_request_does_not_send_another_push(client, app, monkeypatch):
+    from app.services import daraja
+
+    sign_in_verified_customer(client)
+    app.config.update(
+        DARAJA_CONSUMER_KEY="sandbox-key",
+        DARAJA_CONSUMER_SECRET="sandbox-secret",
+        DARAJA_BUSINESS_SHORT_CODE="174379",
+        DARAJA_PASSKEY="sandbox-passkey",
+    )
+    initiated = []
+    monkeypatch.setattr(daraja, "initiate_stk_push", lambda *args, **kwargs: (
+        initiated.append(True)
+        or {
+            "ResponseCode": "0",
+            "ResponseDescription": "Success. Request accepted for processing",
+            "MerchantRequestID": "MerchantRequestIdempotent",
+            "CheckoutRequestID": "ws_CO_IDEMPOTENT",
+        }
+    ))
+    checkout_data = {
+        "cart_json": '[{"product_id":1,"quantity":1}]',
+        "customer_name": "A",
+        "customer_phone": "0700000000",
+        "fulfilment_method": "Collection",
+        "payment_method": "stk_push",
+        "payment_idempotency_key": "test-stk-idempotency-key-repeat-00001",
+        "stk_phone": "0712345678",
+    }
+
+    first = client.post("/checkout", data=checkout_data)
+    repeated = client.post("/checkout", data=checkout_data)
+    assert first.status_code == 200
+    assert repeated.status_code == 200
+    assert len(initiated) == 1
+    with app.app_context():
+        assert Order.query.count() == 1
+        assert PaymentAttempt.query.filter_by(payment_method="Daraja STK Push").count() == 1
+        order = Order.query.one()
+        assert order.payment_status == "Processing"
+        reference, tracking_token = order.reference, order.tracking_token
+    tracking_page = client.get("/track", query_string={
+        "reference": reference,
+        "tracking_token": tracking_token,
+    })
+    assert b"data-daraja-tracking-status" in tracking_page.data
+
+
 def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_updates(client, app):
     sign_in_verified_customer(client)
     checkout_page = client.get("/checkout")
     assert checkout_page.status_code == 200
+    assert b'name="payment_idempotency_key"' in checkout_page.data
     assert b'id="delivery-map"' in checkout_page.data
     assert b'name="delivery_latitude"' in checkout_page.data
     assert b'name="delivery_longitude"' in checkout_page.data

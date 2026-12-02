@@ -1617,6 +1617,71 @@ def register_cli(app: Flask):
             ) from None
         click.echo("Order tracking schema is ready. Existing orders were preserved.")
 
+    @app.cli.command("migrate-payment-security-schema")
+    def migrate_payment_security_schema():
+        """Add durable STK request idempotency without changing existing payments."""
+        from sqlalchemy import inspect, text
+
+        dialect = db.engine.dialect.name
+        if dialect not in {"sqlite", "postgresql"}:
+            raise click.ClickException("Payment security migration supports SQLite and PostgreSQL only.")
+        try:
+            with db.engine.begin() as connection:
+                inspector = inspect(connection)
+                if "payment_attempt" not in inspector.get_table_names():
+                    raise click.ClickException(
+                        "Payment security migration requires the payment_attempt table. "
+                        "Initialize the store database first."
+                    )
+                if dialect == "postgresql":
+                    connection.execute(text("SELECT pg_advisory_xact_lock(724930137)"))
+                    migration_path = Path(__file__).resolve().parent.parent / "migrations" / "20261206_daraja_payment_idempotency.sql"
+                    for statement in migration_path.read_text(encoding="utf-8").split(";"):
+                        if statement.strip():
+                            connection.execute(text(statement.strip()))
+                else:
+                    columns = {
+                        column["name"]
+                        for column in inspect(connection).get_columns("payment_attempt")
+                    }
+                    if "idempotency_key" not in columns:
+                        connection.execute(text(
+                            "ALTER TABLE payment_attempt ADD COLUMN idempotency_key VARCHAR(96)"
+                        ))
+                    connection.execute(text(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS ix_payment_attempt_idempotency_key "
+                        "ON payment_attempt (idempotency_key)"
+                    ))
+
+                inspector = inspect(connection)
+                attempt_columns = {
+                    column["name"]
+                    for column in inspector.get_columns("payment_attempt")
+                }
+                if "idempotency_key" not in attempt_columns:
+                    raise click.ClickException(
+                        "Payment security schema is incomplete: "
+                        "payment_attempt.idempotency_key is missing."
+                    )
+                if not any(
+                    index.get("name") == "ix_payment_attempt_idempotency_key"
+                    and index.get("unique")
+                    for index in inspector.get_indexes("payment_attempt")
+                ):
+                    raise click.ClickException(
+                        "Payment security schema is incomplete: "
+                        "idempotency key uniqueness is missing."
+                    )
+        except click.ClickException:
+            raise
+        except Exception as exc:
+            app.logger.exception("Payment security schema migration failed.")
+            raise click.ClickException(
+                f"Payment security migration failed ({type(exc).__name__}); "
+                "existing payment records were preserved."
+            ) from None
+        click.echo("Payment security schema is ready. Existing payments were preserved.")
+
     @app.cli.command("migrate-customer-address-book-schema")
     def migrate_customer_address_book_schema():
         """Create customer-owned delivery and pickup addresses."""
@@ -2153,6 +2218,12 @@ def ensure_columns():
 
     if "payment_attempt" in table_names:
         attempt_columns = {column["name"] for column in inspector.get_columns("payment_attempt")}
+        if "idempotency_key" not in attempt_columns:
+            db.session.execute(text('ALTER TABLE payment_attempt ADD COLUMN idempotency_key VARCHAR(96)'))
+        db.session.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_payment_attempt_idempotency_key "
+            "ON payment_attempt (idempotency_key)"
+        ))
         if "provider" not in attempt_columns:
             db.session.execute(text('ALTER TABLE payment_attempt ADD COLUMN provider VARCHAR(40) DEFAULT "Manual M-Pesa" NOT NULL'))
         if "status" not in attempt_columns:

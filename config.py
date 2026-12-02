@@ -82,7 +82,6 @@ class Config:
     DARAJA_BUSINESS_SHORT_CODE = os.environ.get("DARAJA_BUSINESS_SHORT_CODE", "").strip()
     DARAJA_PASSKEY = os.environ.get("DARAJA_PASSKEY", "").strip()
     DARAJA_CALLBACK_URL = os.environ.get("DARAJA_CALLBACK_URL", "").strip()
-    DARAJA_ACCOUNT_REFERENCE = os.environ.get("DARAJA_ACCOUNT_REFERENCE", "FITYSTORES").strip()[:12] or "FITYSTORES"
     DARAJA_TRANSACTION_TYPE = os.environ.get(
         "DARAJA_TRANSACTION_TYPE",
         "CustomerPayBillOnline",
