@@ -16,10 +16,12 @@
       </div>
     </div>
     <div class="account-profile-actions">
-      <details class="account-menu"><summary><svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span>Account menu</span><span class="account-menu-caret" aria-hidden="true">⌄</span></summary><nav class="account-profile-nav" aria-label="Account sections"><a href="#account-orders">Orders & tracking</a><a href="#account-activity">Recent activity</a><a href="#account-details">Profile & security</a><a href="#account-settings">Personal settings</a></nav></details>
-      <div class="account-welcome-actions"><a class="btn primary" href="{{ url_for('public.shop') }}">Browse the shop</a><form method="post" action="{{ url_for('customer.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Sign out</button></form></div>
+      <div class="account-welcome-actions"><a class="btn primary" href="{{ url_for('public.shop') }}">Browse the shop</a><a class="btn" href="{{ url_for('customer.address_book') }}">Address book</a></div>
     </div>
   </header>
+  <div class="customer-account-shell">
+    {% include "customer/_account_sidebar.html" %}
+    <main class="customer-account-main">
   <section class="account-panel account-recent-products" data-recent-products data-endpoint="{{ url_for('customer.recent_products') }}" aria-labelledby="recent-products-title">
     <p class="account-kicker">Picked up where you left off</p><h2 id="recent-products-title">Recently viewed</h2>
     <div class="account-recent-product-grid" data-recent-products-list><p class="account-muted">Products you view on this device will appear here.</p></div>
@@ -72,6 +74,8 @@
     {% if discounted_products %}<section class="product-section"><div class="section-title"><div><p class="eyebrow">Price drops</p><h3>Discounted goods</h3></div><a href="{{ url_for('public.shop', sort='price-low') }}">Browse the shop</a></div><div class="product-row">{% for product in discounted_products %}<div class="product-tile">{% with image_crop_profile='customer_dashboard' %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</div></section>{% endif %}
     {% if not fresh_arrivals and not discounted_products %}<div class="account-empty"><p>New products and offers will appear here when available.</p><a href="{{ url_for('public.shop') }}">Browse all products</a></div>{% endif %}
   </section>
+    </main>
+  </div>
 </section>
 <script>
 (() => {

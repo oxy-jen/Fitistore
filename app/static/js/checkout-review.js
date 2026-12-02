@@ -2,10 +2,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("checkout-form");
   if (!form) return;
 
-  const fulfilmentInputs = [...form.querySelectorAll('[name="fulfilment_method"]')];
   const addressField = document.getElementById("delivery-address-field");
-  const deliveryInputs = [...addressField.querySelectorAll("[data-delivery-required]")];
-  const motion = document.getElementById("fulfilment-motion");
   const review = document.getElementById("checkout-review");
   const content = document.getElementById("receipt-review-content");
   const radioValue = () => form.querySelector('[name="fulfilment_method"]:checked')?.value || "Collection";
@@ -19,22 +16,6 @@ document.addEventListener("DOMContentLoaded", () => {
     "'": "&#39;",
   })[character]);
   const get = (name) => form.elements[name]?.value || "";
-  const syncFulfilment = () => {
-    const delivery = radioValue() === "Nearby delivery";
-    addressField.hidden = !delivery;
-    deliveryInputs.forEach((input) => {
-      input.required = delivery;
-    });
-    motion.classList.toggle("is-delivery", delivery);
-    motion.classList.toggle("is-collection", !delivery);
-    motion.innerHTML = delivery
-      ? `<div class="checkout-delivery-track" aria-hidden="true">${carSvg}</div><div class="checkout-motion-copy"><strong>Nearby delivery selected</strong><small>We will confirm the address and fee with you.</small></div>`
-      : `<span class="motion-icon walking" aria-hidden="true">${walkSvg}</span><div class="checkout-motion-copy"><strong>Collection selected</strong><small>Call the seller before setting off.</small></div>`;
-  };
-
-  fulfilmentInputs.forEach((input) => input.addEventListener("change", syncFulfilment));
-  syncFulfilment();
-
   let confirmed = false;
   form.addEventListener("submit", (event) => {
     document.getElementById("cart-json").value = JSON.stringify(activeCartItems());
@@ -43,19 +24,42 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!form.reportValidity()) return;
 
     const delivery = radioValue() === "Nearby delivery";
+    const pickup = radioValue() === "Pickup point";
+    if (delivery || pickup) {
+      const latitude = Number(get("delivery_latitude"));
+      const longitude = Number(get("delivery_longitude"));
+      const locationLabel = get("delivery_location_label");
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+          || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        const status = addressField.querySelector("[data-place-status]");
+        status.textContent = "Choose a place or click the map to set your location before continuing.";
+        status.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (pickup && !locationLabel) {
+        const status = addressField.querySelector("[data-place-status]");
+        status.textContent = "Choose a search result or map point for your pickup location.";
+        status.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+    }
     const address = [
+      ["Country", get("delivery_country")],
       ["County", get("delivery_county")],
       ["Town/area", get("delivery_town")],
       ["Estate/building", get("delivery_estate")],
       ["Street/road", get("delivery_street")],
       ["Landmark", get("delivery_landmark")],
-    ].map(([label, value]) => `${label}: ${value}`).join(", ");
-    const pin = `${get("delivery_latitude")}, ${get("delivery_longitude")}`;
+    ].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join(", ");
     const rows = [
       ["Name", get("customer_name")],
       ["Contact", get("customer_phone")],
       ["Fulfilment", radioValue()],
-      ...(delivery ? [["Delivery address", address], ["Map pin", pin]] : [["Collection note", "Call the seller before leaving"]]),
+      ...(delivery
+        ? [["Delivery address", address], ["Selected place", get("delivery_location_label") || "Pinned location"]]
+        : pickup
+          ? [["Pickup point", get("delivery_location_label")], ["Area", address]]
+          : [["Collection note", "Call the seller before leaving"]]),
       ["M-Pesa payer", get("mpesa_payer_name")],
       ["Payment phone", get("mpesa_payer_phone")],
       ["M-Pesa reference", get("payment_reference") || "Not provided"],
@@ -66,9 +70,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (summary) document.getElementById("review-items-loading").textContent = summary.innerText;
 
     const icon = document.getElementById("receipt-motion");
-    icon.innerHTML = delivery ? carSvg : walkSvg;
-    icon.classList.toggle("walking", !delivery);
-    icon.classList.toggle("delivery", delivery);
+    icon.innerHTML = delivery || pickup ? carSvg : walkSvg;
+    icon.classList.toggle("walking", !delivery && !pickup);
+    icon.classList.toggle("delivery", delivery || pickup);
     form.hidden = true;
     review.hidden = false;
     review.scrollIntoView({

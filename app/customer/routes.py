@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import math
 import re
 from threading import Lock
 from time import monotonic
@@ -19,7 +20,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy import inspect, select
 
 from app.extensions import db, csrf
-from app.models import AuthRateLimit, CustomerAccount, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailMessage, MarketingSuppressionCase, Order, Product, Review
+from app.models import AuthRateLimit, CustomerAccount, CustomerAddress, CustomerConsentEvent, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailMessage, MarketingSuppressionCase, Order, Product, Review, SupportConversation
 from app.services.customer_mail import (
     cleanup_expired_authentication_payloads, dispatch_authentication_email_now,
     dispatch_transactional_email_now, mail_configuration_status, queue_branded_email,
@@ -172,7 +173,14 @@ def customer_required(view):
 
 def _safe_customer_next(value):
     parsed = urlsplit((value or "").strip())
-    allowed_path = parsed.path in {"/account", "/account/", "/referrals", "/checkout"}
+    allowed_path = parsed.path in {
+        "/account",
+        "/account/",
+        "/account/addresses",
+        "/account/wishlist",
+        "/referrals",
+        "/checkout",
+    } or parsed.path.startswith("/product/")
     allowed_support_return = parsed.path == "/" and parsed.query == "support_chat=1"
     allowed_path = allowed_path or allowed_support_return
     if parsed.scheme or parsed.netloc or not allowed_path or parsed.path.startswith("//") or "\\" in parsed.path:
@@ -841,7 +849,309 @@ def dashboard():
         Product.previous_price_cents > Product.price_cents,
         Product.id.notin_(fresh_ids),
     ).order_by(Product.updated_at.desc(), Product.id.desc()).limit(6).all()
-    return render_template("customer/dashboard.html", title="Your FityStores account", account=current_user, order_links=links, activity=activity, fresh_arrivals=fresh_arrivals, discounted_products=discounted_products, mail_configured=mail_configuration_status()[0], google_client_id=current_app.config.get("GOOGLE_CLIENT_ID", ""))
+    return render_template("customer/dashboard.html", title="Your FityStores account", account=current_user, order_links=links, activity=activity, fresh_arrivals=fresh_arrivals, discounted_products=discounted_products, mail_configured=mail_configuration_status()[0], google_client_id=current_app.config.get("GOOGLE_CLIENT_ID", ""), active_section="account")
+
+
+def _address_book_context(editing_address=None, form_values=None):
+    addresses = CustomerAddress.query.filter_by(account_id=current_user.id).order_by(
+        CustomerAddress.address_type,
+        CustomerAddress.is_default.desc(),
+        CustomerAddress.updated_at.desc(),
+        CustomerAddress.id.desc(),
+    ).all()
+    address_values = {
+        "address_type": editing_address.address_type if editing_address else "door",
+        "label": editing_address.label if editing_address else "",
+        "recipient_name": editing_address.recipient_name if editing_address else current_user.display_name,
+        "phone": editing_address.phone if editing_address else "",
+        "country": editing_address.country if editing_address else "Kenya",
+        "county": editing_address.county if editing_address else "",
+        "town": editing_address.town if editing_address else "",
+        "estate": editing_address.estate if editing_address else "",
+        "street": editing_address.street if editing_address else "",
+        "landmark": editing_address.landmark if editing_address else "",
+        "location_label": editing_address.location_label if editing_address else "",
+        "latitude": editing_address.latitude if editing_address else "",
+        "longitude": editing_address.longitude if editing_address else "",
+        "is_default": editing_address.is_default if editing_address else False,
+    }
+    if form_values is not None:
+        for field in address_values:
+            if field == "is_default":
+                address_values[field] = form_values.get(field) == "yes"
+            else:
+                address_values[field] = form_values.get(field, address_values[field])
+    return render_template(
+        "customer/addresses.html",
+        title="Address book",
+        account=current_user,
+        addresses=addresses,
+        editing_address=editing_address,
+        address_values=address_values,
+        form_values=form_values,
+        active_section="addresses",
+    )
+
+
+def _address_form_values():
+    address_type = (request.form.get("address_type") or "").strip()
+    if address_type not in {"door", "pickup"}:
+        raise ValueError("Choose door delivery or a pickup point.")
+
+    fields = {
+        "address_type": address_type,
+        "label": " ".join((request.form.get("label") or "").split())[:80],
+        "recipient_name": " ".join((request.form.get("recipient_name") or "").split())[:120],
+        "phone": " ".join((request.form.get("phone") or "").split())[:40],
+        "country": " ".join((request.form.get("country") or "").split())[:80],
+        "county": " ".join((request.form.get("county") or "").split())[:80],
+        "town": " ".join((request.form.get("town") or "").split())[:100],
+        "estate": " ".join((request.form.get("estate") or "").split())[:120],
+        "street": " ".join((request.form.get("street") or "").split())[:120],
+        "landmark": " ".join((request.form.get("landmark") or "").split())[:180],
+        "location_label": " ".join((request.form.get("location_label") or "").split())[:240],
+        "is_default": request.form.get("is_default") == "yes",
+    }
+    required = ("label", "recipient_name", "phone", "country", "county", "town")
+    if fields["address_type"] == "door":
+        required += ("estate", "street", "landmark")
+    else:
+        required += ("location_label",)
+    if any(not fields[field] for field in required):
+        raise ValueError("Complete the required contact, country, area, and address fields.")
+
+    try:
+        latitude = float(request.form.get("latitude", ""))
+        longitude = float(request.form.get("longitude", ""))
+    except (TypeError, ValueError):
+        raise ValueError("Choose a location on the map or search for a nearby place.") from None
+    if (
+        not math.isfinite(latitude)
+        or not math.isfinite(longitude)
+        or not -90 <= latitude <= 90
+        or not -180 <= longitude <= 180
+    ):
+        raise ValueError("The selected map location is invalid. Choose a place again.")
+    fields["latitude"] = latitude
+    fields["longitude"] = longitude
+    return fields
+
+
+def _clear_address_defaults(account_id, address_type, except_id=None):
+    query = CustomerAddress.query.filter_by(
+        account_id=account_id,
+        address_type=address_type,
+        is_default=True,
+    )
+    if except_id is not None:
+        query = query.filter(CustomerAddress.id != except_id)
+    for address in query.all():
+        address.is_default = False
+
+
+@customer_bp.route("/addresses", methods=["GET", "POST"])
+@customer_required
+def address_book():
+    editing_address = None
+    if request.method == "POST":
+        address_id = (request.form.get("address_id") or "").strip()
+        if address_id:
+            try:
+                address_id = int(address_id)
+            except ValueError:
+                abort(404)
+            editing_address = CustomerAddress.query.filter_by(
+                id=address_id,
+                account_id=current_user.id,
+            ).first_or_404()
+        try:
+            values = _address_form_values()
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return _address_book_context(
+                editing_address=editing_address,
+                form_values=request.form,
+            ), 400
+
+        old_type = editing_address.address_type if editing_address else None
+        old_was_default = editing_address.is_default if editing_address else False
+        should_default = values.pop("is_default")
+        try:
+            if should_default or not CustomerAddress.query.filter_by(
+                account_id=current_user.id,
+                address_type=values["address_type"],
+                is_default=True,
+            ).filter(
+                CustomerAddress.id != (editing_address.id if editing_address else -1)
+            ).first():
+                _clear_address_defaults(
+                    current_user.id,
+                    values["address_type"],
+                    except_id=editing_address.id if editing_address else None,
+                )
+                should_default = True
+            if editing_address:
+                for field, value in values.items():
+                    setattr(editing_address, field, value)
+                editing_address.is_default = should_default
+                if old_type != editing_address.address_type and old_was_default:
+                    replacement = CustomerAddress.query.filter_by(
+                        account_id=current_user.id,
+                        address_type=old_type,
+                    ).filter(CustomerAddress.id != editing_address.id).order_by(
+                        CustomerAddress.updated_at.desc()
+                    ).first()
+                    if replacement:
+                        replacement.is_default = True
+            else:
+                address = CustomerAddress(
+                    account_id=current_user.id,
+                    **values,
+                    is_default=should_default,
+                )
+                db.session.add(address)
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("We could not save this address because another default address was selected. Please try again.", "error")
+            return redirect(url_for("customer.address_book"))
+        flash("Address saved.", "success")
+        return redirect(url_for("customer.address_book"))
+
+    raw_edit_id = request.args.get("edit", "").strip()
+    if raw_edit_id:
+        try:
+            editing_address = CustomerAddress.query.filter_by(
+                id=int(raw_edit_id),
+                account_id=current_user.id,
+            ).first_or_404()
+        except ValueError:
+            abort(404)
+    return _address_book_context(editing_address=editing_address)
+
+
+@customer_bp.get("/wishlist")
+@customer_required
+def wishlist():
+    items = CustomerWishlistItem.query.join(Product).filter(
+        CustomerWishlistItem.account_id == current_user.id,
+        Product.active.is_(True),
+    ).order_by(CustomerWishlistItem.created_at.desc(), CustomerWishlistItem.id.desc()).all()
+    return render_template(
+        "customer/wishlist.html",
+        title="Wishlist",
+        account=current_user,
+        wishlist_items=items,
+        active_section="wishlist",
+    )
+
+
+@customer_bp.get("/inbox")
+@customer_required
+def inbox():
+    conversations = SupportConversation.query.filter_by(
+        account_id=current_user.id,
+    ).order_by(
+        SupportConversation.last_message_at.desc(),
+        SupportConversation.id.desc(),
+    ).limit(30).all()
+    return render_template(
+        "customer/inbox.html",
+        title="Support inbox",
+        account=current_user,
+        conversations=conversations,
+        active_section="inbox",
+    )
+
+
+@customer_bp.get("/reviews")
+@customer_required
+def customer_reviews():
+    reviews = Review.query.filter_by(
+        customer_account_id=current_user.id,
+    ).order_by(Review.created_at.desc(), Review.id.desc()).limit(50).all()
+    return render_template(
+        "customer/reviews.html",
+        title="Your reviews",
+        account=current_user,
+        customer_reviews=reviews,
+        active_section="reviews",
+    )
+
+
+@customer_bp.post("/wishlist/<int:product_id>")
+@customer_required
+def add_to_wishlist(product_id):
+    product = Product.query.filter_by(id=product_id, active=True).first_or_404()
+    existing = CustomerWishlistItem.query.filter_by(
+        account_id=current_user.id,
+        product_id=product.id,
+    ).first()
+    if not existing:
+        db.session.add(CustomerWishlistItem(account_id=current_user.id, product_id=product.id))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+    flash(f"{product.name} is in your wishlist.", "success")
+    next_value = (request.form.get("next") or "").strip()
+    return redirect(_safe_customer_next(next_value) if next_value else url_for("customer.wishlist"))
+
+
+@customer_bp.post("/wishlist/<int:product_id>/remove")
+@customer_required
+def remove_from_wishlist(product_id):
+    item = CustomerWishlistItem.query.filter_by(
+        account_id=current_user.id,
+        product_id=product_id,
+    ).first_or_404()
+    db.session.delete(item)
+    db.session.commit()
+    flash("Product removed from your wishlist.", "success")
+    return redirect(url_for("customer.wishlist"))
+
+
+@customer_bp.post("/addresses/<int:address_id>/default")
+@customer_required
+def set_default_address(address_id):
+    address = CustomerAddress.query.filter_by(
+        id=address_id,
+        account_id=current_user.id,
+    ).first_or_404()
+    _clear_address_defaults(current_user.id, address.address_type, except_id=address.id)
+    address.is_default = True
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("We could not update your default address. Please try again.", "error")
+    else:
+        flash("Default address updated.", "success")
+    return redirect(url_for("customer.address_book"))
+
+
+@customer_bp.post("/addresses/<int:address_id>/delete")
+@customer_required
+def delete_address(address_id):
+    address = CustomerAddress.query.filter_by(
+        id=address_id,
+        account_id=current_user.id,
+    ).first_or_404()
+    address_type = address.address_type
+    was_default = address.is_default
+    db.session.delete(address)
+    if was_default:
+        replacement = CustomerAddress.query.filter_by(
+            account_id=current_user.id,
+            address_type=address_type,
+        ).filter(CustomerAddress.id != address.id).order_by(
+            CustomerAddress.updated_at.desc()
+        ).first()
+        if replacement:
+            replacement.is_default = True
+    db.session.commit()
+    flash("Address removed.", "success")
+    return redirect(url_for("customer.address_book"))
 
 
 @customer_bp.post("/orders/link")

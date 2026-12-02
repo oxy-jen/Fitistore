@@ -1,0 +1,19 @@
+<aside class="customer-account-sidebar">
+  <div class="customer-account-sidebar-profile">
+    <span class="account-avatar" aria-hidden="true">{{ (account.display_name or account.email).strip()[0]|upper }}</span>
+    <div><strong>{{ account.display_name or account.email.split('@', 1)[0] }}</strong><small>{{ account.email }}</small></div>
+  </div>
+  <nav aria-label="Your account">
+    <a class="{{ 'is-active' if active_section == 'account' else '' }}" {% if active_section == 'account' %}aria-current="page"{% endif %} href="{{ url_for('customer.dashboard') }}"><svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span>My Account</span></a>
+    <a href="{{ url_for('customer.dashboard') }}#account-orders"><svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg><span>Orders</span></a>
+    <a class="{{ 'is-active' if active_section == 'inbox' else '' }}" {% if active_section == 'inbox' %}aria-current="page"{% endif %} href="{{ url_for('customer.inbox') }}"><svg class="icon" aria-hidden="true"><use href="#icon-message"></use></svg><span>Inbox</span></a>
+    <a class="{{ 'is-active' if active_section == 'reviews' else '' }}" {% if active_section == 'reviews' %}aria-current="page"{% endif %} href="{{ url_for('customer.customer_reviews') }}"><svg class="icon" aria-hidden="true"><use href="#icon-star"></use></svg><span>Pending Reviews</span></a>
+    <a href="{{ url_for('public.referrals') }}"><svg class="icon" aria-hidden="true"><use href="#icon-gift"></use></svg><span>Rewards &amp; vouchers</span></a>
+    <a class="{{ 'is-active' if active_section == 'wishlist' else '' }}" {% if active_section == 'wishlist' %}aria-current="page"{% endif %} href="{{ url_for('customer.wishlist') }}"><svg class="icon" aria-hidden="true"><use href="#icon-heart"></use></svg><span>Wishlist</span></a>
+    <a href="{{ url_for('customer.dashboard') }}#recent-products-title"><svg class="icon" aria-hidden="true"><use href="#icon-clock"></use></svg><span>Recently Viewed</span></a>
+    <a href="{{ url_for('customer.dashboard') }}#account-details"><svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span>Account Management</span></a>
+    <a class="{{ 'is-active' if active_section == 'addresses' else '' }}" {% if active_section == 'addresses' %}aria-current="page"{% endif %} href="{{ url_for('customer.address_book') }}"><svg class="icon" aria-hidden="true"><use href="#icon-location"></use></svg><span>Address Book</span></a>
+    <a href="{{ url_for('customer.dashboard') }}#account-settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg><span>Newsletter Preferences</span></a>
+  </nav>
+  <form method="post" action="{{ url_for('customer.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+</aside>

@@ -609,6 +609,7 @@ class Order(TimestampMixin, db.Model):
     customer_phone = db.Column(db.String(40))
     fulfilment_method = db.Column(db.String(30), nullable=False)
     instructions = db.Column(db.Text, default="")
+    delivery_country = db.Column(db.String(80), nullable=False, default="Kenya")
     delivery_county = db.Column(db.String(80), nullable=False, default="")
     delivery_town = db.Column(db.String(100), nullable=False, default="")
     delivery_estate = db.Column(db.String(120), nullable=False, default="")
@@ -899,6 +900,73 @@ class CustomerAccount(UserMixin, TimestampMixin, db.Model):
     @property
     def is_admin(self):
         return False
+
+
+class CustomerAddress(TimestampMixin, db.Model):
+    __tablename__ = "customer_address"
+    id = db.Column(db.Integer, primary_key=True)
+    account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("customer_account.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    address_type = db.Column(db.String(20), nullable=False)
+    label = db.Column(db.String(80), nullable=False)
+    recipient_name = db.Column(db.String(120), nullable=False)
+    phone = db.Column(db.String(40), nullable=False)
+    country = db.Column(db.String(80), nullable=False, default="Kenya")
+    county = db.Column(db.String(80), nullable=False, default="")
+    town = db.Column(db.String(100), nullable=False, default="")
+    estate = db.Column(db.String(120), nullable=False, default="")
+    street = db.Column(db.String(120), nullable=False, default="")
+    landmark = db.Column(db.String(180), nullable=False, default="")
+    location_label = db.Column(db.String(240), nullable=False, default="")
+    latitude = db.Column(db.Float)
+    longitude = db.Column(db.Float)
+    is_default = db.Column(db.Boolean, nullable=False, default=False)
+    __table_args__ = (
+        CheckConstraint(
+            "address_type IN ('door', 'pickup')",
+            name="ck_customer_address_type",
+        ),
+        CheckConstraint(
+            "(latitude IS NULL AND longitude IS NULL) OR "
+            "(latitude >= -90 AND latitude <= 90 AND "
+            "longitude >= -180 AND longitude <= 180)",
+            name="ck_customer_address_coordinates",
+        ),
+        Index(
+            "uq_customer_address_default_type",
+            "account_id",
+            "address_type",
+            unique=True,
+            postgresql_where=text("is_default = true"),
+            sqlite_where=text("is_default = true"),
+        ),
+    )
+
+
+class CustomerWishlistItem(TimestampMixin, db.Model):
+    __tablename__ = "customer_wishlist_item"
+    id = db.Column(db.Integer, primary_key=True)
+    account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("customer_account.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    product_id = db.Column(
+        db.Integer,
+        db.ForeignKey("product.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    account = db.relationship("CustomerAccount")
+    product = db.relationship("Product")
+    __table_args__ = (
+        UniqueConstraint("account_id", "product_id", name="uq_customer_wishlist_account_product"),
+    )
 
 
 class CustomerToken(TimestampMixin, db.Model):

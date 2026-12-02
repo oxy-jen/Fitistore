@@ -13,7 +13,7 @@ import app as app_module
 from werkzeug.security import check_password_hash, generate_password_hash
 from app import create_app
 from app.extensions import db
-from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, HomeCategoryCustomCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, SponsorLogo, UpcomingProduct, UpcomingProductVote
+from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, HomeCategoryCustomCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, SponsorLogo, UpcomingProduct, UpcomingProductVote
 from config import TestConfig
 
 @pytest.fixture()
@@ -2640,6 +2640,118 @@ def test_whatsapp_checkout_creates_pending_order(client):
     assert b"payment-policy" in rv.data
 
 
+def test_customer_address_book_crud_defaults_and_owner_isolation(client, app):
+    sign_in_verified_customer(client)
+    page = client.get("/account/addresses")
+    assert page.status_code == 200
+    assert b"Address book" in page.data
+    assert b"Search places" in page.data
+
+    saved = client.post("/account/addresses", data={
+        "address_type": "door",
+        "label": "Home",
+        "recipient_name": "A Customer",
+        "phone": "0700123456",
+        "country": "Kenya",
+        "county": "Nyeri",
+        "town": "Othaya",
+        "estate": "Market View",
+        "street": "Station Road",
+        "landmark": "Near the market",
+        "location_label": "Othaya Market",
+        "latitude": "-0.548100",
+        "longitude": "36.953200",
+        "is_default": "yes",
+    })
+    assert saved.status_code == 302
+    with app.app_context():
+        address = CustomerAddress.query.one()
+        assert address.account_id == CustomerAccount.query.one().id
+        assert address.address_type == "door"
+        assert address.is_default is True
+        address_id = address.id
+
+    second = client.post("/account/addresses", data={
+        "address_type": "pickup",
+        "label": "Town pickup",
+        "recipient_name": "A Customer",
+        "phone": "0700123456",
+        "country": "Kenya",
+        "county": "Nyeri",
+        "town": "Othaya",
+        "location_label": "Othaya town bus stage",
+        "latitude": "-0.550000",
+        "longitude": "36.952000",
+    })
+    assert second.status_code == 302
+    with app.app_context():
+        pickup = CustomerAddress.query.filter_by(address_type="pickup").one()
+        assert pickup.is_default is True
+
+    with app.app_context():
+        other = CustomerAccount(email="other-address-owner@example.com", display_name="Other", email_verified_at=datetime.utcnow())
+        db.session.add(other)
+        db.session.flush()
+        other_address = CustomerAddress(
+            account_id=other.id,
+            address_type="door",
+            label="Other home",
+            recipient_name="Other",
+            phone="0700000000",
+            country="Kenya",
+            county="Nyeri",
+            town="Othaya",
+            estate="Other estate",
+            street="Other road",
+            landmark="Other landmark",
+            location_label="Other location",
+            latitude=-0.55,
+            longitude=36.95,
+            is_default=True,
+        )
+        db.session.add(other_address)
+        db.session.commit()
+        other_address_id = other_address.id
+
+    denied = client.post(f"/account/addresses/{other_address_id}/delete", data={}, follow_redirects=False)
+    assert denied.status_code == 404
+    deleted = client.post(f"/account/addresses/{address_id}/delete", data={}, follow_redirects=False)
+    assert deleted.status_code == 302
+    with app.app_context():
+        assert CustomerAddress.query.filter_by(id=address_id).first() is None
+
+
+def test_wishlist_is_authenticated_and_duplicate_safe(client, app):
+    sign_in_verified_customer(client)
+    with app.app_context():
+        product = Product.query.filter_by(slug="plain-socks").one()
+        product_id = product.id
+
+    first = client.post(f"/account/wishlist/{product_id}", data={"next": "/shop"}, follow_redirects=True)
+    assert first.status_code == 200
+    second = client.post(f"/account/wishlist/{product_id}", data={"next": "/shop"}, follow_redirects=True)
+    assert second.status_code == 200
+    with app.app_context():
+        assert CustomerWishlistItem.query.filter_by(product_id=product_id).count() == 1
+    wishlist = client.get("/account/wishlist")
+    assert wishlist.status_code == 200
+    assert b"Plain Socks" in wishlist.data
+
+
+def test_customer_address_migration_is_repeatable(client, app):
+    runner = app.test_cli_runner()
+    first = runner.invoke(args=["migrate-customer-address-book-schema"])
+    second = runner.invoke(args=["migrate-customer-address-book-schema"])
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    with app.app_context():
+        inspector = inspect(db.engine)
+        assert inspector.has_table("customer_address")
+        assert inspector.has_table("customer_wishlist_item")
+        order_columns = {column["name"] for column in inspector.get_columns("order")}
+        assert "delivery_country" in order_columns
+
+
 def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_updates(client, app):
     sign_in_verified_customer(client)
     checkout_page = client.get("/checkout")
@@ -2655,7 +2767,7 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     }
 
     incomplete = client.post("/checkout", data=checkout_data, follow_redirects=True)
-    assert b"complete the county, town, estate/building, street, and landmark" in incomplete.data
+    assert b"country, county, town, estate/building, street, and landmark" in incomplete.data
     with app.app_context():
         assert Order.query.count() == 0
 
@@ -2670,7 +2782,7 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     })
     checkout_data["delivery_latitude"] = "not-a-coordinate"
     invalid_pin = client.post("/checkout", data=checkout_data, follow_redirects=True)
-    assert b"valid latitude and longitude coordinates" in invalid_pin.data
+    assert b"Choose a place or click the map" in invalid_pin.data
     with app.app_context():
         assert Order.query.count() == 0
     checkout_data["delivery_latitude"] = "-0.548100"
@@ -2690,7 +2802,7 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
         assert order.delivery_landmark == "Near the market"
         assert order.delivery_latitude == pytest.approx(-0.5481)
         assert order.delivery_longitude == pytest.approx(36.9532)
-        assert "Delivery address: County: Nyeri" in order.instructions
+        assert "Delivery address: Country: Kenya, County: Nyeri" in order.instructions
 
     client.post("/admin/login", data={"username": "owner", "password": "secret123"})
     invalid_update = client.post(f"/admin/orders/{order_id}", data={

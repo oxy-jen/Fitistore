@@ -1144,21 +1144,21 @@
                         </ul>
 
                         <h3>
-                            {{ 'Collection Point' if order.fulfilment_method == 'Collection' else 'Delivery Information' }}
+                            {{ 'Collection Point' if order.fulfilment_method == 'Collection' else 'Pickup Point' if order.fulfilment_method == 'Pickup point' else 'Delivery Information' }}
                         </h3>
 
                         {% if order.fulfilment_method == 'Collection' %}
                         <p>{{ settings.collection_instructions }}</p>
                         {% else %}
-                        <p><strong>Delivery coverage:</strong> {{ settings.delivery_area or 'The seller will confirm delivery availability.' }}</p>
-                        {% set saved_delivery_address = [order.delivery_county, order.delivery_town, order.delivery_estate, order.delivery_street, order.delivery_landmark]|reject('equalto', '')|join(', ') %}
+                        {% if order.fulfilment_method == 'Pickup point' %}<p><strong>Pickup location:</strong> {{ order.delivery_landmark }}, {{ order.delivery_town }}, {{ order.delivery_county }}, {{ order.delivery_country }}</p>{% else %}<p><strong>Delivery coverage:</strong> {{ settings.delivery_area or 'The seller will confirm delivery availability.' }}</p>{% endif %}
+                        {% set saved_delivery_address = [order.delivery_country, order.delivery_county, order.delivery_town, order.delivery_estate, order.delivery_street, order.delivery_landmark]|reject('equalto', '')|join(', ') %}
                         {% if saved_delivery_address %}
                         <p><strong>Delivery destination:</strong> {{ saved_delivery_address }}</p>
                         {% endif %}
                         {% if tracking_map %}
                         <section class="tr-map-card" aria-labelledby="tr-map-title">
-                            <h4 id="tr-map-title">Delivery map</h4>
-                            <p>The destination pin is from the address provided at checkout. Updates appear when recorded by the FityStores team.</p>
+                            <h4 id="tr-map-title">{{ 'Pickup point map' if order.fulfilment_method == 'Pickup point' else 'Delivery map' }}</h4>
+                            <p>The selected location is from the address provided at checkout. Updates appear when recorded by the FityStores team.</p>
                             <div id="order-tracking-map" class="tr-map-canvas" role="application" aria-label="Map showing delivery destination and recorded team location updates"></div>
                             <p id="order-tracking-map-status" class="tr-map-status" role="status" aria-live="polite">Loading delivery map…</p>
                             <p class="tr-map-disclaimer">The dashed line is illustrative, not a road route. Positions are manually recorded by FityStores; this map does not provide live GPS tracking. Map data © OpenStreetMap contributors.</p>

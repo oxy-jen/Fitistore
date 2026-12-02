@@ -316,10 +316,13 @@ For a production PostgreSQL database, first confirm the target and verify a rece
 
 Nearby-delivery checkout collects a structured address and a customer-selected map pin. Customers can view the destination and FityStores-recorded position updates on their private tracking page. Staff add a labeled map position from `/admin/orders`; updates are manual and do not represent live rider GPS or a road-routing service. OpenStreetMap provides the map tiles.
 
+The customer account includes an address book for saved door-delivery addresses and customer-selected pickup points. The location picker searches OpenStreetMap place data and displays the results on the map; it does not require a Google Maps API key. Coordinates are stored as hidden form values and are never requested as manual input.
+
 The additive `migrate-order-tracking-schema` command adds delivery address fields and the order-location update table without rewriting existing orders. Run it before deploying code that uses map tracking:
 
 ```powershell
 python -m flask --app manage:app migrate-order-tracking-schema
+python -m flask --app manage:app migrate-customer-address-book-schema
 ```
 
 The command is repeatable for local SQLite and PostgreSQL. On Render, run it against the configured PostgreSQL database before the new application version starts; schema changes are not applied automatically at web-server startup. For a fresh local database, `init-db` also creates the new schema.
@@ -335,10 +338,10 @@ The CLI app (`manage:app`) does not create or alter database tables automaticall
 For Render PostgreSQL, use the existing migration command as the web service's **Build Command** so the schema is ready before the new app version starts. Set **Settings > Build & Deploy > Build Command** to:
 
 ```text
-pip install -r requirements.txt && python -m flask --app manage:app migrate-customer-email-schema && python -m flask --app manage:app migrate-order-tracking-schema
+pip install -r requirements.txt && python -m flask --app manage:app migrate-customer-email-schema && python -m flask --app manage:app migrate-order-tracking-schema && python -m flask --app manage:app migrate-customer-address-book-schema
 ```
 
-This uses the same existing `DATABASE_URL` as the app; no external URL, additional CA variable, GitHub secret, shell session, or per-worker startup migration is required. Both commands are schema-only: they do not send email, seed products, or reset data. The customer/email migration takes a PostgreSQL advisory lock and validates its tables; the order-tracking migration uses its own PostgreSQL advisory lock and only adds delivery-location fields and the update table. If the database URL is missing or points to SQLite on Render, a migration fails the build instead of silently initializing an ephemeral database. A failed migration prevents that deploy; if a later deploy step fails after an additive transaction committed, the prior app version can continue using the preserved existing data and the next build safely rechecks the schema.
+This uses the same existing `DATABASE_URL` as the app; no external URL, additional CA variable, GitHub secret, shell session, or per-worker startup migration is required. The commands are schema-only: they do not send email, seed products, or reset data. The customer/email, order-tracking, and customer-address migrations take PostgreSQL advisory locks and validate their tables; the order migrations only add delivery-location fields and tables. If the database URL is missing or points to SQLite on Render, a migration fails the build instead of silently initializing an ephemeral database. A failed migration prevents that deploy; if a later deploy step fails after an additive transaction committed, the prior app version can continue using the preserved existing data and the next build safely rechecks the schema.
 
 The `20261017_customer_accounts_email.sql` and `20261027_email_studio.sql` migrations add customer identity, consent, cart, email history, templates and drafts. They do not delete or recreate existing orders, products, inventory, payments, images, or admin records. Both configured commands are repeatable, so ordinary redeploys need no extra manual migration command once the Render Build Command is updated. Referral/review/cart-counter changes remain separate (`migrate-postgresql-feature-schema`); Cloudinary columns use `migrate-cloudinary-schema`.
 

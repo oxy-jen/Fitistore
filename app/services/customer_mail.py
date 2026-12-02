@@ -1835,6 +1835,14 @@ def _render_order_received_email(order, account):
     if fulfillment.lower() == "collection":
         delivery_details = settings.collection_instructions or "The store will contact you with collection instructions."
     else:
+        if fulfillment.lower() == "pickup point":
+            location_parts = [
+                order.delivery_landmark,
+                order.delivery_town,
+                order.delivery_county,
+                order.delivery_country,
+            ]
+            delivery_details = ", ".join(part for part in location_parts if part)
         for instruction_line in (order.instructions or "").splitlines():
             label, separator, value = instruction_line.partition(":")
             if separator and label.strip().lower() == "delivery address" and value.strip():

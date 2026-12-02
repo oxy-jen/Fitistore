@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import math
 from secrets import token_urlsafe
 import re
 from urllib.parse import quote
@@ -13,7 +14,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 from xml.sax.saxutils import escape
 from app.extensions import db, csrf
-from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, LoyaltyTransaction, Order, OrderItem, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
+from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, LoyaltyTransaction, Order, OrderItem, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
 from app.services.cart import validate_cart
 from app.services.orders import create_checkout_order
 from app.services.settings import current_settings
@@ -133,7 +134,7 @@ def tracking_steps_for(order):
     if not order:
         return []
     base_steps = ["Order received", "Awaiting payment", "Payment confirmed", "Preparing order"]
-    if order.fulfilment_method == "Collection":
+    if order.fulfilment_method in {"Collection", "Pickup point"}:
         base_steps.append("Ready for collection")
     else:
         base_steps.append("Out for delivery")
@@ -1571,51 +1572,144 @@ def checkout():
     settings = current_settings()
     if request.method == "POST":
         fulfilment_method = (request.form.get("fulfilment_method", "Collection") or "").strip()
+        if fulfilment_method not in {"Collection", "Nearby delivery", "Pickup point"}:
+            flash("Choose collection, door delivery, or a pickup point.", "error")
+            return redirect(url_for("public.checkout"))
         delivery_details = None
         delivery_address = ""
-        if fulfilment_method == "Nearby delivery":
-            delivery_details = {
-                "county": (request.form.get("delivery_county") or "").strip(),
-                "town": (request.form.get("delivery_town") or "").strip(),
-                "estate": (request.form.get("delivery_estate") or "").strip(),
-                "street": (request.form.get("delivery_street") or "").strip(),
-                "landmark": (request.form.get("delivery_landmark") or "").strip(),
-            }
-            field_limits = {
-                "county": 80,
-                "town": 100,
-                "estate": 120,
-                "street": 120,
-                "landmark": 180,
-            }
-            if any(
-                not delivery_details[field] or len(delivery_details[field]) > limit
-                for field, limit in field_limits.items()
-            ):
-                flash("For delivery, complete the county, town, estate/building, street, and landmark fields within their limits.", "error")
-                return redirect(url_for("public.checkout"))
+        address_type = "door" if fulfilment_method == "Nearby delivery" else "pickup"
+        selected_address = None
+        raw_address_id = (request.form.get("saved_address_id") or "").strip()
+        if fulfilment_method != "Collection" and raw_address_id:
             try:
-                delivery_details["latitude"] = float(request.form.get("delivery_latitude", ""))
-                delivery_details["longitude"] = float(request.form.get("delivery_longitude", ""))
+                address_id = int(raw_address_id)
             except (TypeError, ValueError):
-                flash("Pin your delivery location on the map or enter valid latitude and longitude coordinates.", "error")
+                flash("Choose a valid saved address or enter a new location.", "error")
                 return redirect(url_for("public.checkout"))
-            if not (
-                -90 <= delivery_details["latitude"] <= 90
-                and -180 <= delivery_details["longitude"] <= 180
-            ):
-                flash("The delivery map coordinates are outside the valid range.", "error")
+            selected_address = CustomerAddress.query.filter_by(
+                id=address_id,
+                account_id=account.id,
+                address_type=address_type,
+            ).first()
+            if not selected_address:
+                flash("That saved location is unavailable. Choose another address or enter a new one.", "error")
                 return redirect(url_for("public.checkout"))
-            delivery_address = "Delivery address: " + ", ".join(
-                f"{label}: {delivery_details[field]}"
-                for field, label in (
-                    ("county", "County"),
-                    ("town", "Town/area"),
-                    ("estate", "Estate/building"),
-                    ("street", "Street/road"),
-                    ("landmark", "Landmark"),
+        if fulfilment_method != "Collection":
+            if selected_address:
+                delivery_details = {
+                    "country": selected_address.country,
+                    "county": selected_address.county,
+                    "town": selected_address.town,
+                    "estate": selected_address.estate,
+                    "street": selected_address.street,
+                    "landmark": selected_address.landmark,
+                    "location_label": selected_address.location_label,
+                    "latitude": selected_address.latitude,
+                    "longitude": selected_address.longitude,
+                }
+            else:
+                delivery_details = {
+                    "country": " ".join((request.form.get("delivery_country") or "Kenya").split()),
+                    "county": " ".join((request.form.get("delivery_county") or "").split()),
+                    "town": " ".join((request.form.get("delivery_town") or "").split()),
+                    "estate": " ".join((request.form.get("delivery_estate") or "").split()),
+                    "street": " ".join((request.form.get("delivery_street") or "").split()),
+                    "landmark": " ".join((request.form.get("delivery_landmark") or "").split()),
+                    "location_label": " ".join((request.form.get("delivery_location_label") or "").split()),
+                }
+                field_limits = {
+                    "country": 80,
+                    "county": 80,
+                    "town": 100,
+                    "estate": 120,
+                    "street": 120,
+                    "landmark": 180,
+                    "location_label": 240,
+                }
+                required_fields = (
+                    ("country", "county", "town", "estate", "street", "landmark")
+                    if address_type == "door"
+                    else ("country", "county", "town", "location_label")
                 )
-            )
+                if any(
+                    not delivery_details[field] or len(delivery_details[field]) > field_limits[field]
+                    for field in required_fields
+                ) or any(
+                    len(delivery_details[field]) > limit
+                    for field, limit in field_limits.items()
+                ):
+                    if address_type == "door":
+                        flash("For door delivery, complete the country, county, town, estate/building, street, and landmark fields within their limits.", "error")
+                    else:
+                        flash("For a pickup point, choose a place and complete its country, county, and town.", "error")
+                    return redirect(url_for("public.checkout"))
+                try:
+                    delivery_details["latitude"] = float(request.form.get("delivery_latitude", ""))
+                    delivery_details["longitude"] = float(request.form.get("delivery_longitude", ""))
+                except (TypeError, ValueError):
+                    flash("Choose a place or click the map to set the location pin.", "error")
+                    return redirect(url_for("public.checkout"))
+            latitude = delivery_details["latitude"]
+            longitude = delivery_details["longitude"]
+            if (
+                latitude is None
+                or longitude is None
+                or not math.isfinite(float(latitude))
+                or not math.isfinite(float(longitude))
+                or not -90 <= float(latitude) <= 90
+                or not -180 <= float(longitude) <= 180
+            ):
+                flash("Choose a valid location on the map before continuing.", "error")
+                return redirect(url_for("public.checkout"))
+            if address_type == "door":
+                delivery_address = "Delivery address: " + ", ".join(
+                    f"{label}: {delivery_details[field]}"
+                    for field, label in (
+                        ("country", "Country"),
+                        ("county", "County"),
+                        ("town", "Town/area"),
+                        ("estate", "Estate/building"),
+                        ("street", "Street/road"),
+                        ("landmark", "Landmark"),
+                    )
+                )
+            else:
+                delivery_details["landmark"] = delivery_details["location_label"]
+                delivery_address = "Pickup point: " + ", ".join(
+                    filter(None, [
+                        delivery_details["location_label"],
+                        delivery_details["town"],
+                        delivery_details["county"],
+                        delivery_details["country"],
+                    ])
+                )
+            if (
+                not selected_address
+                and request.form.get("save_delivery_address") == "yes"
+            ):
+                has_default = CustomerAddress.query.filter_by(
+                    account_id=account.id,
+                    address_type=address_type,
+                    is_default=True,
+                ).first()
+                db.session.add(CustomerAddress(
+                    account_id=account.id,
+                    address_type=address_type,
+                    label=(" ".join((request.form.get("address_label") or "").split())[:80]
+                           or ("Pickup point" if address_type == "pickup" else "Home")),
+                    recipient_name=(request.form.get("customer_name") or "").strip()[:120],
+                    phone=(request.form.get("customer_phone") or "").strip()[:40],
+                    country=delivery_details["country"],
+                    county=delivery_details["county"],
+                    town=delivery_details["town"],
+                    estate=delivery_details["estate"],
+                    street=delivery_details["street"],
+                    landmark=delivery_details["landmark"],
+                    location_label=delivery_details["location_label"],
+                    latitude=float(delivery_details["latitude"]),
+                    longitude=float(delivery_details["longitude"]),
+                    is_default=not bool(has_default),
+                ))
         try:
             raw_items = request.get_json(silent=True) if request.is_json else {"items": json.loads(request.form.get("cart_json", "[]") or "[]")}
         except json.JSONDecodeError:
@@ -1639,6 +1733,7 @@ def checkout():
             delivery_details=delivery_details,
         )
         if not order:
+            db.session.rollback()
             flash("Your cart could not be checked out. Please review the items and stock levels.", "error")
             return redirect(url_for("public.cart"))
         if isinstance(current_user._get_current_object(), CustomerAccount):
@@ -1693,7 +1788,19 @@ def checkout():
                 )
         link = whatsapp_link(order, settings)
         return render_template("checkout_ready.html", title="Open WhatsApp", order=order, validation=validation, whatsapp_url=link)
-    return render_template("checkout.html", title="Checkout", whatsapp_ready=bool(settings.whatsapp_number))
+    customer_addresses = CustomerAddress.query.filter_by(
+        account_id=account.id,
+    ).order_by(
+        CustomerAddress.address_type,
+        CustomerAddress.is_default.desc(),
+        CustomerAddress.updated_at.desc(),
+    ).all()
+    return render_template(
+        "checkout.html",
+        title="Checkout",
+        whatsapp_ready=bool(settings.whatsapp_number),
+        customer_addresses=customer_addresses,
+    )
 
 @csrf.exempt
 @public_bp.post("/webhooks/brevo/email-events")

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="account-dashboard customer-account-page">
+  <header class="customer-account-page-heading">
+    <div><p class="eyebrow">YOUR ACCOUNT</p><h1>Address book</h1><p>Save a home delivery address or a nearby pickup point for faster checkout.</p></div>
+    <a class="btn" href="{{ url_for('customer.dashboard') }}">Back to account</a>
+  </header>
+  <div class="customer-account-shell">
+    {% include "customer/_account_sidebar.html" %}
+    <main class="customer-account-main">
+      <section class="account-panel address-book-panel" aria-labelledby="saved-addresses-heading">
+        <div class="address-book-heading"><div><p class="account-kicker">Your saved locations</p><h2 id="saved-addresses-heading">Delivery and pickup</h2></div><span class="address-count">{{ addresses|length }} saved</span></div>
+        <p class="account-muted">Search for a town, landmark, street or building, then choose a result on the map. You never need to enter coordinates.</p>
+        <details class="address-editor" {% if editing_address %}open{% endif %}>
+          <summary>{{ 'Edit address' if editing_address else 'Add an address or pickup point' }}</summary>
+          <form method="post" action="{{ url_for('customer.address_book') }}" class="address-form" data-address-form>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if editing_address %}<input type="hidden" name="address_id" value="{{ editing_address.id }}">{% endif %}
+            <div class="address-form-grid">
+              <label>Save as<input name="label" maxlength="80" required placeholder="Home, work, or pickup point" value="{{ address_values.label }}"></label>
+              <label>Address type<select name="address_type" data-address-type><option value="door" {% if address_values.address_type == 'door' %}selected{% endif %}>Door delivery</option><option value="pickup" {% if address_values.address_type == 'pickup' %}selected{% endif %}>Pickup point</option></select></label>
+              <label>Recipient name<input name="recipient_name" maxlength="120" autocomplete="name" required value="{{ address_values.recipient_name }}"></label>
+              <label>Phone number<input name="phone" maxlength="40" type="tel" autocomplete="tel" required value="{{ address_values.phone }}"></label>
+              <label>Country<select name="country" data-place-country required>
+                {% for country in ['Kenya', 'Uganda', 'Tanzania', 'Rwanda', 'Ethiopia', 'South Sudan'] %}<option value="{{ country }}" {% if address_values.country == country %}selected{% endif %}>{{ country }}</option>{% endfor %}
+              </select></label>
+              <label>County or region<input name="county" maxlength="80" required autocomplete="address-level1" value="{{ address_values.county }}"></label>
+              <label>Town or area<input name="town" maxlength="100" required autocomplete="address-level2" value="{{ address_values.town }}"></label>
+              <label class="address-door-field">Estate or building<input name="estate" maxlength="120" autocomplete="address-line1" value="{{ address_values.estate }}"></label>
+              <label class="address-door-field">Street or road<input name="street" maxlength="120" autocomplete="street-address" value="{{ address_values.street }}"></label>
+              <label class="address-door-field">Nearby landmark<input name="landmark" maxlength="180" value="{{ address_values.landmark }}"></label>
+              <label class="address-location-label">Selected place<input name="location_label" maxlength="240" required readonly value="{{ address_values.location_label }}" placeholder="Choose a search result or map point"></label>
+            </div>
+            <fieldset class="address-map-picker" data-place-picker>
+              <legend>Choose the location</legend>
+              <div class="address-place-search-row">
+                <label>Search places<input type="search" data-place-search autocomplete="off" placeholder="Search a town, landmark, street or building"></label>
+                <button class="btn" type="button" data-place-geolocate>Use my location</button>
+              </div>
+              <div class="address-place-results" data-place-results role="listbox" aria-label="Place search results" hidden></div>
+              <div class="address-map" data-place-map role="application" aria-label="Map location picker"></div>
+              <p class="address-map-status" data-place-status role="status" aria-live="polite">Search for a nearby place, or click the map to pin your location.</p>
+              <input type="hidden" name="latitude" data-place-latitude value="{{ address_values.latitude }}">
+              <input type="hidden" name="longitude" data-place-longitude value="{{ address_values.longitude }}">
+            </fieldset>
+            <label class="address-default-option"><input type="checkbox" name="is_default" value="yes" {% if address_values.is_default %}checked{% endif %}> Make this my default for this address type</label>
+            <div class="address-form-actions"><button class="btn primary" type="submit">{{ 'Save changes' if editing_address else 'Save address' }}</button>{% if editing_address %}<a class="btn" href="{{ url_for('customer.address_book') }}">Cancel</a>{% endif %}</div>
+          </form>
+        </details>
+      </section>
+
+      {% for type, heading in [('door', 'Door delivery addresses'), ('pickup', 'Pickup points')] %}
+      <section class="account-panel address-list-panel" aria-labelledby="address-list-{{ type }}">
+        <div class="address-book-heading"><div><p class="account-kicker">{{ 'Door delivery' if type == 'door' else 'Pickup point' }}</p><h2 id="address-list-{{ type }}">{{ heading }}</h2></div></div>
+        <div class="saved-address-grid">
+          {% for address in addresses if address.address_type == type %}
+          <article class="saved-address-card">
+            <div class="saved-address-topline"><h3>{{ address.label }}</h3>{% if address.is_default %}<span class="address-default-badge">Default</span>{% endif %}</div>
+            <p class="saved-address-recipient">{{ address.recipient_name }} <span>·</span> {{ address.phone }}</p>
+            <p class="saved-address-location">{{ address.location_label or address.landmark }}{% if address.estate %}, {{ address.estate }}{% endif %}{% if address.street %}, {{ address.street }}{% endif %}, {{ address.town }}, {{ address.county }}, {{ address.country }}</p>
+            {% if address.is_default %}<p class="saved-address-note">Used as your default {{ 'delivery address' if type == 'door' else 'pickup point' }}.</p>{% endif %}
+            <div class="saved-address-actions">
+              {% if not address.is_default %}<form method="post" action="{{ url_for('customer.set_default_address', address_id=address.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Set as default</button></form>{% endif %}
+              <a href="{{ url_for('customer.address_book', edit=address.id) }}">Edit</a>
+              <form method="post" action="{{ url_for('customer.delete_address', address_id=address.id) }}" onsubmit="return confirm('Remove this saved location?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="is-danger" type="submit">Remove</button></form>
+            </div>
+          </article>
+          {% else %}
+          <div class="account-empty address-empty"><p>No {{ 'door-delivery addresses' if type == 'door' else 'pickup points' }} saved yet.</p><p class="account-muted">Add a location above to use it at checkout.</p></div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
+    </main>
+  </div>
+</section>
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-v1"></script>
+<script defer src="{{ url_for('static', filename='js/customer-address-book.js') }}?v=customer-address-book-v1"></script>
+{% endblock %}

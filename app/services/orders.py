@@ -24,7 +24,7 @@ ORDER_STATUS_TRANSITIONS = {
 
 def fulfilment_type(fulfilment_method):
     normalized = " ".join((fulfilment_method or "").strip().lower().split())
-    if normalized == "collection":
+    if normalized in {"collection", "pickup point"}:
         return "collection"
     if normalized in {"delivery", "nearby delivery"}:
         return "delivery"
@@ -77,6 +77,7 @@ def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_m
         customer_phone=(customer_phone or "").strip(),
         fulfilment_method=fulfilment_method,
         instructions=(instructions or "").strip(),
+        delivery_country=delivery_details.get("country", "Kenya"),
         delivery_county=delivery_details.get("county", ""),
         delivery_town=delivery_details.get("town", ""),
         delivery_estate=delivery_details.get("estate", ""),

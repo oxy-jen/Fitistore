@@ -22,34 +22,50 @@
     <div class="checkout-contact-grid"><label>Your name<input name="customer_name" maxlength="120" autocomplete="name" required placeholder="Name for this order"></label>
     <label>Contact number<input name="customer_phone" maxlength="40" autocomplete="tel" required placeholder="Phone number we can reach you on"></label></div>
     <details class="checkout-guidance"><summary>Collection, delivery and fees</summary><p><strong>Collection:</strong> {{ settings.collection_instructions or "Call the seller before travelling to confirm collection." }}</p><p><strong>Nearby delivery:</strong> {{ settings.delivery_area or "Discuss nearby delivery by WhatsApp or phone before payment." }}</p>{% if settings.delivery_fee_cents is not none %}<p>Listed delivery fee: {{ money(settings.delivery_fee_cents, settings.currency) }}. Confirm with the seller that it applies to your order.</p>{% else %}<p>Any delivery fee will be confirmed before payment.</p>{% endif %}</details>
-    <fieldset class="checkout-fulfilment"><legend>How would you like to receive it?</legend><label><input type="radio" name="fulfilment_method" value="Collection" checked><span><strong>Collection</strong><small>Call the seller on {{ local_contact_number }} before leaving to agree on collection.</small></span></label><label><input type="radio" name="fulfilment_method" value="Nearby delivery"><span><strong>Nearby delivery</strong><small>Share your location and delivery address.</small></span></label></fieldset>
+    <fieldset class="checkout-fulfilment"><legend>How would you like to receive it?</legend><label><input type="radio" name="fulfilment_method" value="Collection" checked><span><strong>Collection</strong><small>Call the seller on {{ local_contact_number }} before leaving to agree on collection.</small></span></label><label><input type="radio" name="fulfilment_method" value="Nearby delivery"><span><strong>Door delivery</strong><small>Share the full address and pin the drop-off location.</small></span></label><label><input type="radio" name="fulfilment_method" value="Pickup point"><span><strong>Pickup point</strong><small>Choose a nearby public place where you can collect your order.</small></span></label></fieldset>
     <div class="fulfilment-motion is-collection" id="fulfilment-motion" role="status" aria-live="polite"><span class="motion-icon walking" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="33" cy="9" r="6"/><path class="walker-body" d="m31 18 9 17-8 6-11-13 4-9Z"/><path class="walker-arm" d="m27 21-11 8-5 11"/><path class="walker-leg-a" d="m32 39-9 12-7 8"/><path class="walker-leg-b" d="m33 40 9 10 10 3"/></svg></span><div class="checkout-motion-copy"><strong>Collection selected</strong><small>Call the seller on {{ local_contact_number }} before setting off.</small></div></div>
-    <section id="delivery-address-field" class="checkout-delivery-location" hidden aria-labelledby="delivery-location-title">
+    <section id="delivery-address-field" class="checkout-delivery-location" data-checkout-address-field hidden aria-labelledby="delivery-location-title">
       <div>
         <h3 id="delivery-location-title">Delivery address</h3>
-        <p>Enter the address details and pin the drop-off point on the map. The pin helps the FityStores team locate your destination.</p>
+        <p data-address-help>Choose a saved address or search for a place and select its map marker. Coordinates are saved automatically.</p>
       </div>
+      <label class="checkout-saved-address">Use a saved address
+        <select name="saved_address_id" data-saved-address-select>
+          <option value="">Enter a new location</option>
+          {% for address in customer_addresses %}
+          <option value="{{ address.id }}" data-address-type="{{ address.address_type }}" data-country="{{ address.country }}" data-county="{{ address.county }}" data-town="{{ address.town }}" data-estate="{{ address.estate }}" data-street="{{ address.street }}" data-landmark="{{ address.landmark }}" data-location-label="{{ address.location_label }}" data-latitude="{{ address.latitude }}" data-longitude="{{ address.longitude }}">{{ address.label }} — {{ address.location_label or address.town }}, {{ address.county }}</option>
+          {% endfor %}
+        </select>
+      </label>
       <div class="checkout-contact-grid">
-        <label>County<input name="delivery_county" maxlength="80" autocomplete="address-level1" data-delivery-required placeholder="e.g. Nyeri"></label>
-        <label>Town or area<input name="delivery_town" maxlength="100" autocomplete="address-level2" data-delivery-required placeholder="e.g. Othaya"></label>
-        <label>Estate or building<input name="delivery_estate" maxlength="120" autocomplete="address-line1" data-delivery-required placeholder="Estate, apartment, or building"></label>
-        <label>Street or road<input name="delivery_street" maxlength="120" autocomplete="street-address" data-delivery-required placeholder="Street or road name"></label>
-        <label>Nearby landmark<input name="delivery_landmark" maxlength="180" data-delivery-required placeholder="A shop, school, junction, or other landmark"></label>
+        <label>Country<select name="delivery_country" data-place-country data-door-required data-pickup-required>
+          {% for country in ['Kenya', 'Uganda', 'Tanzania', 'Rwanda', 'Ethiopia', 'South Sudan'] %}<option value="{{ country }}" {% if country == 'Kenya' %}selected{% endif %}>{{ country }}</option>{% endfor %}
+        </select></label>
+        <label>County or region<input name="delivery_county" maxlength="80" autocomplete="address-level1" data-door-required data-pickup-required placeholder="e.g. Nyeri"></label>
+        <label>Town or area<input name="delivery_town" maxlength="100" autocomplete="address-level2" data-door-required data-pickup-required placeholder="e.g. Othaya"></label>
+        <label class="checkout-door-field">Estate or building<input name="delivery_estate" maxlength="120" autocomplete="address-line1" data-door-required placeholder="Estate, apartment, or building"></label>
+        <label class="checkout-door-field">Street or road<input name="delivery_street" maxlength="120" autocomplete="street-address" data-door-required placeholder="Street or road name"></label>
+        <label class="checkout-door-field">Nearby landmark<input name="delivery_landmark" maxlength="180" data-door-required placeholder="A shop, school, junction, or other landmark"></label>
+        <label class="checkout-selected-location">Selected place<input name="delivery_location_label" maxlength="240" readonly placeholder="Choose a search result or map point"></label>
       </div>
-      <div class="checkout-delivery-map-heading">
-        <div><h3>Pin your delivery location</h3><p>Click the map to place the pin, or enter coordinates below.</p></div>
-        <button type="button" id="delivery-use-location">Use my location</button>
-      </div>
-      <div id="delivery-map" role="application" aria-label="OpenStreetMap delivery location picker"></div>
-      <p class="checkout-delivery-map-status" id="delivery-map-status" role="status" aria-live="polite">Choose a point on the map to set your delivery pin.</p>
-      <div class="checkout-contact-grid">
-        <label>Latitude<input id="delivery-latitude" name="delivery_latitude" type="number" step="any" min="-90" max="90" inputmode="decimal" data-delivery-required></label>
-        <label>Longitude<input id="delivery-longitude" name="delivery_longitude" type="number" step="any" min="-180" max="180" inputmode="decimal" data-delivery-required></label>
-      </div>
-      <div class="checkout-delivery-map-actions">
-        <button type="button" id="delivery-clear-location">Clear map pin</button>
-        <small>Map data © OpenStreetMap contributors. Your pin and address are shared with FityStores to arrange delivery.</small>
-      </div>
+      <fieldset class="address-map-picker" data-place-picker>
+        <legend>Find and pin your location</legend>
+        <div class="address-place-search-row">
+          <label>Search places<input type="search" data-place-search autocomplete="off" placeholder="Search a town, landmark, street or building"></label>
+          <button class="btn" type="button" data-place-geolocate>Use my location</button>
+        </div>
+        <div class="address-place-results" data-place-results role="listbox" aria-label="Place search results" hidden></div>
+        <div id="delivery-map" class="address-map" data-place-map role="application" aria-label="Map location picker"></div>
+        <p class="checkout-delivery-map-status address-map-status" id="delivery-map-status" data-place-status role="status" aria-live="polite">Search for a nearby place, or click the map to pin your location.</p>
+        <input type="hidden" name="delivery_latitude" data-place-latitude>
+        <input type="hidden" name="delivery_longitude" data-place-longitude>
+        <div class="checkout-delivery-map-actions">
+          <button type="button" id="delivery-clear-location" data-place-clear>Clear map pin</button>
+          <small>Place search and map data © OpenStreetMap contributors. Your selected location is shared with FityStores to arrange fulfilment.</small>
+        </div>
+      </fieldset>
+      <label class="address-default-option"><input type="checkbox" name="save_delivery_address" value="yes" data-save-address> Save this location to my address book</label>
+      <label class="checkout-address-label" data-save-address-label hidden>Save as<input name="address_label" maxlength="80" placeholder="Home, work, or pickup point"></label>
     </section>
     <label>Instructions for the seller<textarea name="instructions" maxlength="1000" placeholder="Timing, size, colour, or anything else important"></textarea></label>
     <section class="payment-box checkout-payment"><div><span class="eyebrow">M-Pesa payment</span><h2>Payment instructions</h2><p>{{ settings.payment_instructions or "Confirm the payment method and amount with the seller before paying." }}</p></div>{% if settings.payment_number %}<div class="mpesa-number" aria-label="M-Pesa number {{ settings.payment_number }}" tabindex="0"><span class="mpesa-typing" aria-hidden="true">{{ settings.payment_number }}</span></div>{% else %}<p class="note">Contact the seller to confirm the payment number before paying.</p>{% endif %}<p class="payment-safety">A reference or screenshot is not payment confirmation. Never share your M-Pesa PIN. We check payment manually. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p><p class="nearby-contact"><strong>Nearby delivery:</strong> discuss availability on WhatsApp or call <a href="tel:{{ local_contact_number }}">{{ local_contact_number }}</a> before payment.</p></section>
@@ -61,9 +77,10 @@
   </form>
 </section>
 <section class="receipt-review" id="checkout-review" hidden aria-labelledby="review-title"><div class="receipt-review-card"><div class="receipt-motion" id="receipt-motion" aria-hidden="true"></div><p class="eyebrow">Final check</p><h2 id="review-title">Is this information correct?</h2><div id="receipt-review-content"></div><p class="review-note">This is an order request. Payment is verified manually by FityStores.</p><div class="actions"><button class="btn" type="button" id="edit-checkout">Edit information</button><button class="btn primary" type="button" id="confirm-checkout">Yes, prepare WhatsApp message</button></div></div></section>
-<script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-motion-refresh-20261022"></script>
+<script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-address-map-v1"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script defer src="{{ url_for('static', filename='js/delivery-map.js') }}?v=delivery-map-1"></script>
+<script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-v1"></script>
+<script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-book-v1"></script>
 </div>
 {% endblock %}
 

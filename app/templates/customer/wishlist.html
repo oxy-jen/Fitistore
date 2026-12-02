@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="account-dashboard customer-account-page">
+  <header class="customer-account-page-heading">
+    <div><p class="eyebrow">YOUR ACCOUNT</p><h1>Wishlist</h1><p>Keep products you are interested in together in one place.</p></div>
+    <a class="btn" href="{{ url_for('public.shop') }}">Browse the shop</a>
+  </header>
+  <div class="customer-account-shell">
+    {% include "customer/_account_sidebar.html" %}
+    <main class="customer-account-main">
+      <section class="account-panel wishlist-panel" aria-labelledby="wishlist-heading">
+        <p class="account-kicker">Saved products</p><h2 id="wishlist-heading">Your wishlist</h2>
+        {% if wishlist_items %}
+        <div class="wishlist-grid">
+          {% for item in wishlist_items %}
+          <div class="wishlist-item">
+            {% with product=item.product, shop_listing_card=true, wishlist_item=true %}{% include "partials/product_card.html" %}{% endwith %}
+            <form method="post" action="{{ url_for('customer.remove_from_wishlist', product_id=item.product_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Remove from wishlist</button></form>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="account-empty"><p>Your wishlist is empty.</p><p class="account-muted">Save a product from its card or product page and it will appear here.</p><a href="{{ url_for('public.shop') }}">Explore products</a></div>
+        {% endif %}
+      </section>
+    </main>
+  </div>
+</section>
+{% endblock %}

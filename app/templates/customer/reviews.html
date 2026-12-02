@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="account-dashboard customer-account-page">
+  <header class="customer-account-page-heading">
+    <div><p class="eyebrow">YOUR ACCOUNT</p><h1>Reviews</h1><p>Track the reviews you have submitted for FityStores products.</p></div>
+    <a class="btn primary" href="{{ url_for('public.reviews') }}">Write a review</a>
+  </header>
+  <div class="customer-account-shell">
+    {% include "customer/_account_sidebar.html" %}
+    <main class="customer-account-main">
+      <section class="account-panel" aria-labelledby="reviews-heading">
+        <p class="account-kicker">Review status</p><h2 id="reviews-heading">Your reviews</h2>
+        {% if customer_reviews %}
+        <div class="account-review-list">
+          {% for review in customer_reviews %}
+          <article class="account-review">
+            <div class="account-conversation-heading"><h3>{{ review.product.name if review.product else 'FityStores' }}</h3><span class="conversation-status is-{{ review.status }}">{{ review.status|title }}</span></div>
+            <p class="account-review-rating" aria-label="{{ review.rating }} out of 5 stars">{{ '★' * review.rating }}{{ '☆' * (5 - review.rating) }}</p>
+            <strong>{{ review.title }}</strong><p>{{ review.text }}</p>
+            <time datetime="{{ review.created_at.isoformat() }}">Submitted {{ review.created_at.strftime('%d %b %Y') }}</time>
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="account-empty"><p>You have not submitted a review yet.</p><p class="account-muted">Your submitted reviews and their approval status will appear here.</p><a href="{{ url_for('public.reviews') }}">Write your first review</a></div>
+        {% endif %}
+      </section>
+    </main>
+  </div>
+</section>
+{% endblock %}

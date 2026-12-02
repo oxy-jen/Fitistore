@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="account-dashboard customer-account-page">
+  <header class="customer-account-page-heading">
+    <div><p class="eyebrow">YOUR ACCOUNT</p><h1>Inbox</h1><p>Your conversations with the FityStores support team.</p></div>
+    <a class="btn primary" href="{{ url_for('public.contact', support_chat=1) }}">Start or continue a chat</a>
+  </header>
+  <div class="customer-account-shell">
+    {% include "customer/_account_sidebar.html" %}
+    <main class="customer-account-main">
+      <section class="account-panel" aria-labelledby="inbox-heading">
+        <p class="account-kicker">Support conversations</p><h2 id="inbox-heading">Your messages</h2>
+        {% if conversations %}
+        <div class="account-conversation-list">
+          {% for conversation in conversations %}
+          {% set latest_message = conversation.messages[-1] if conversation.messages else none %}
+          <article class="account-conversation">
+            <div class="account-conversation-heading"><h3>{{ conversation.topic|title }} support</h3><span class="conversation-status is-{{ conversation.status }}">{{ conversation.status|title }}</span></div>
+            <p class="account-conversation-meta">Updated {{ conversation.last_message_at.strftime('%d %b %Y, %H:%M') }}</p>
+            {% if latest_message %}<p class="account-conversation-preview"><strong>{{ 'You' if latest_message.sender_type == 'customer' else 'FityStores support' }}:</strong> {{ latest_message.body|striptags|truncate(220, true) }}</p>{% else %}<p class="account-muted">No messages in this conversation yet.</p>{% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="account-empty"><p>You have not started a support conversation yet.</p><p class="account-muted">Start a live chat for help with orders, payment, delivery, returns, or products.</p><a href="{{ url_for('public.contact', support_chat=1) }}">Open live chat</a></div>
+        {% endif %}
+      </section>
+    </main>
+  </div>
+</section>
+{% endblock %}

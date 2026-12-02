@@ -1542,6 +1542,7 @@ def register_cli(app: Flask):
         if dialect not in {"sqlite", "postgresql"}:
             raise click.ClickException("Order tracking migration supports SQLite and PostgreSQL only.")
         order_migrations = {
+            "delivery_country": "VARCHAR(80) NOT NULL DEFAULT 'Kenya'",
             "delivery_county": "VARCHAR(80) NOT NULL DEFAULT ''",
             "delivery_town": "VARCHAR(100) NOT NULL DEFAULT ''",
             "delivery_estate": "VARCHAR(120) NOT NULL DEFAULT ''",
@@ -1615,6 +1616,91 @@ def register_cli(app: Flask):
                 "existing order records were preserved."
             ) from None
         click.echo("Order tracking schema is ready. Existing orders were preserved.")
+
+    @app.cli.command("migrate-customer-address-book-schema")
+    def migrate_customer_address_book_schema():
+        """Create customer-owned delivery and pickup addresses."""
+        from sqlalchemy import inspect, text
+        from .models import CustomerAddress, CustomerWishlistItem
+
+        dialect = db.engine.dialect.name
+        if dialect not in {"sqlite", "postgresql"}:
+            raise click.ClickException("Customer address migration supports SQLite and PostgreSQL only.")
+        try:
+            with db.engine.begin() as connection:
+                inspector = inspect(connection)
+                required = {"customer_account", "order", "product"}
+                missing = required - set(inspector.get_table_names())
+                if missing:
+                    raise click.ClickException(
+                        "Customer address migration requires existing table(s): "
+                        + ", ".join(sorted(missing))
+                        + ". Initialize the store database first."
+                    )
+                if dialect == "postgresql":
+                    connection.execute(text("SELECT pg_advisory_xact_lock(724930136)"))
+                    migration_path = Path(__file__).resolve().parent.parent / "migrations" / "20261205_customer_address_book.sql"
+                    for statement in migration_path.read_text(encoding="utf-8").split(";"):
+                        if statement.strip():
+                            connection.execute(text(statement.strip()))
+                else:
+                    order_columns = {
+                        column["name"] for column in inspect(connection).get_columns("order")
+                    }
+                    if "delivery_country" not in order_columns:
+                        connection.execute(text(
+                            'ALTER TABLE "order" ADD COLUMN delivery_country '
+                            "VARCHAR(80) NOT NULL DEFAULT 'Kenya'"
+                        ))
+                    CustomerAddress.__table__.create(bind=connection, checkfirst=True)
+                    CustomerWishlistItem.__table__.create(bind=connection, checkfirst=True)
+
+                inspector = inspect(connection)
+                order_columns = {
+                    column["name"] for column in inspector.get_columns("order")
+                }
+                address_columns = {
+                    column["name"]
+                    for column in inspector.get_columns(CustomerAddress.__tablename__)
+                }
+                missing_address_columns = {
+                    column.name for column in CustomerAddress.__table__.columns
+                } - address_columns
+                if "delivery_country" not in order_columns or missing_address_columns:
+                    missing_details = []
+                    if "delivery_country" not in order_columns:
+                        missing_details.append("order.delivery_country")
+                    if missing_address_columns:
+                        missing_details.append(
+                            CustomerAddress.__tablename__ + "."
+                            + ", ".join(sorted(missing_address_columns))
+                        )
+                    raise click.ClickException(
+                        "Customer address schema is incomplete: "
+                        + "; ".join(missing_details)
+                    )
+                wishlist_columns = {
+                    column["name"]
+                    for column in inspector.get_columns(CustomerWishlistItem.__tablename__)
+                }
+                missing_wishlist_columns = {
+                    column.name for column in CustomerWishlistItem.__table__.columns
+                } - wishlist_columns
+                if missing_wishlist_columns:
+                    raise click.ClickException(
+                        "Customer wishlist schema is incomplete: "
+                        + CustomerWishlistItem.__tablename__ + "."
+                        + ", ".join(sorted(missing_wishlist_columns))
+                    )
+        except click.ClickException:
+            raise
+        except Exception as exc:
+            app.logger.exception("Customer address schema migration failed.")
+            raise click.ClickException(
+                f"Customer address migration failed ({type(exc).__name__}); "
+                "existing customer and order records were preserved."
+            ) from None
+        click.echo("Customer address and wishlist schemas are ready. Existing customer and order records were preserved.")
 
     @app.cli.command("migrate-product-image-crops")
     def migrate_product_image_crops():
@@ -1932,6 +2018,7 @@ def ensure_columns():
     if "order" in table_names:
         order_columns = {column["name"] for column in inspector.get_columns("order")}
         order_migrations = {
+            "delivery_country": "VARCHAR(80) NOT NULL DEFAULT 'Kenya'",
             "delivery_county": "VARCHAR(80) NOT NULL DEFAULT ''",
             "delivery_town": "VARCHAR(100) NOT NULL DEFAULT ''",
             "delivery_estate": "VARCHAR(120) NOT NULL DEFAULT ''",

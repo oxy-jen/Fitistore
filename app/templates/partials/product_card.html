@@ -88,4 +88,11 @@
     {% if not (compact_product_card|default(false)) and not (fresh_arrival_card|default(false)) and not (shop_listing_card|default(false)) and not (home_product_card|default(false)) %}<div class="card-share shop-card-share" data-product-share data-share-title="{{ product.name }} | FityStores" data-share-text="{{ share_message }}" data-share-url="{{ share_url }}" data-share-image="{{ url_for('public.product_social_card', slug=product.slug) }}"><button class="btn" type="button" data-share-native aria-label="Share {{ product.name }}">Share product</button><button class="btn" type="button" data-share-facebook aria-label="Share {{ product.name }} on Facebook">Facebook</button><span class="share-status" data-share-status role="status" aria-live="polite"></span></div>{% endif %}
     {% endif %}
   </div>
+  {% if current_user.is_authenticated and not current_user.is_admin and not (crop_preview_image is defined) and not (wishlist_item|default(false)) %}
+  <form class="wishlist-save-form product-card-wishlist" method="post" action="{{ url_for('customer.add_to_wishlist', product_id=product.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ url_for('public.product_detail', slug=product.slug) }}">
+    <button type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-heart"></use></svg><span>Save to wishlist</span></button>
+  </form>
+  {% endif %}
 </article>

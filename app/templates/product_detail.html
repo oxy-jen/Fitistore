@@ -131,6 +131,7 @@
       {% endif %}
 
       <div class="actions product-detail-actions">
+        {% if current_user.is_authenticated and not current_user.is_admin %}<form class="wishlist-save-form" method="post" action="{{ url_for('customer.add_to_wishlist', product_id=product.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.path }}"><button type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-heart"></use></svg><span>Save to wishlist</span></button></form>{% endif %}
         {% if product.price_cents is none and not active_variants %}
           <a class="btn primary" href="{{ product_whatsapp_link(product, settings, request.url, 'confirm_price') }}" target="_blank" rel="noopener"><svg class="icon"><use href="#icon-message"></use></svg><span>Confirm on WhatsApp</span></a><a class="btn product-secondary-action" href="tel:{{ local_contact_number }}"><svg class="icon"><use href="#icon-phone"></use></svg><span>Call FityStores</span></a>
         {% else %}

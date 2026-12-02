@@ -1,0 +1,246 @@
+document.addEventListener("DOMContentLoaded", () => {
+  const countryCenters = {
+    Kenya: [-0.0236, 37.9062, 6],
+    Uganda: [1.3733, 32.2903, 6],
+    Tanzania: [-6.369, 34.8888, 6],
+    Rwanda: [-1.9403, 29.8739, 7],
+    Ethiopia: [9.145, 40.4897, 5],
+    "South Sudan": [6.877, 31.307, 6],
+  };
+  const setField = (root, names, value) => {
+    for (const name of names) {
+      const field = root.querySelector(`[name="${name}"]`);
+      if (field && value) field.value = value;
+    }
+  };
+  const labelFor = (properties) => {
+    const parts = [
+      properties.name,
+      properties.street,
+      properties.district,
+      properties.city,
+      properties.state,
+      properties.country,
+    ].map((part) => String(part || "").trim()).filter(Boolean);
+    return [...new Set(parts)].join(", ");
+  };
+
+  document.querySelectorAll("[data-place-picker]").forEach((picker) => {
+    const mapElement = picker.querySelector("[data-place-map]");
+    const search = picker.querySelector("[data-place-search]");
+    const results = picker.querySelector("[data-place-results]");
+    const status = picker.querySelector("[data-place-status]");
+    const country = picker.closest("form")?.querySelector("[data-place-country]");
+    const latitudeInput = picker.querySelector("[data-place-latitude]");
+    const longitudeInput = picker.querySelector("[data-place-longitude]");
+    const locationLabel = picker.closest("form")?.querySelector('[name="location_label"], [name="delivery_location_label"]');
+    const geolocate = picker.querySelector("[data-place-geolocate]");
+    const clearButton = picker.querySelector("[data-place-clear]");
+    let map = null;
+    let selectedMarker = null;
+    let resultMarkers = [];
+    let searchTimer = 0;
+    let searchController = null;
+
+    if (window.L && mapElement) {
+      const initialPoint = latitudeInput?.value && longitudeInput?.value
+        ? [Number(latitudeInput.value), Number(longitudeInput.value)]
+        : null;
+      const start = initialPoint && initialPoint.every(Number.isFinite)
+        ? initialPoint
+        : (countryCenters[country?.value] || countryCenters.Kenya).slice(0, 2);
+      map = L.map(mapElement, { scrollWheelZoom: false }).setView(start, initialPoint ? 15 : (countryCenters[country?.value] || countryCenters.Kenya)[2]);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors",
+      }).addTo(map);
+      map.attributionControl.setPrefix(false);
+    }
+
+    const validPoint = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon)
+      && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+
+    const setPoint = (lat, lon, label, zoom = true) => {
+      if (!validPoint(lat, lon)) return false;
+      latitudeInput.value = lat.toFixed(6);
+      longitudeInput.value = lon.toFixed(6);
+      if (locationLabel) locationLabel.value = label || "Pinned map point";
+      if (map) {
+        const point = [lat, lon];
+        if (!selectedMarker) {
+          selectedMarker = L.circleMarker(point, {
+            radius: 9,
+            color: "#b42331",
+            weight: 3,
+            fillColor: "#e32636",
+            fillOpacity: 0.9,
+          }).addTo(map);
+        } else {
+          selectedMarker.setLatLng(point);
+        }
+        if (zoom) map.setView(point, Math.max(map.getZoom(), 15));
+      }
+      if (status) status.textContent = label ? `${label} selected on the map.` : "Location pin set. Add any remaining address details.";
+      return true;
+    };
+
+    const updateAddressFields = (properties) => {
+      const county = properties.state || properties.county || properties.region || "";
+      const town = properties.city || properties.town || properties.district || properties.locality || "";
+      setField(picker.closest("form"), ["county", "delivery_county"], county);
+      setField(picker.closest("form"), ["town", "delivery_town"], town);
+      setField(picker.closest("form"), ["street", "delivery_street"], properties.street || "");
+      setField(picker.closest("form"), ["landmark", "delivery_landmark"], properties.name || "");
+    };
+
+    const clearResultMarkers = () => {
+      if (!map) return;
+      resultMarkers.forEach((marker) => map.removeLayer(marker));
+      resultMarkers = [];
+    };
+
+    const selectPlace = (place) => {
+      if (!setPoint(place.latitude, place.longitude, place.label)) return;
+      updateAddressFields(place.properties || {});
+      results.hidden = true;
+    };
+
+    picker.addEventListener("place-select", (event) => {
+      const place = event.detail || {};
+      if (setPoint(Number(place.latitude), Number(place.longitude), place.label)) {
+        updateAddressFields(place.properties || {});
+      }
+    });
+
+    const renderResults = (places) => {
+      results.replaceChildren();
+      clearResultMarkers();
+      if (!places.length) {
+        results.hidden = false;
+        const empty = document.createElement("p");
+        empty.className = "account-muted";
+        empty.textContent = "No matching places found. Try a nearby town, landmark, or street.";
+        results.append(empty);
+        return;
+      }
+      results.hidden = false;
+      const bounds = [];
+      places.forEach((place) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("role", "option");
+        const title = document.createElement("strong");
+        title.textContent = place.properties.name || place.properties.city || place.properties.country || place.label;
+        const subtitle = document.createElement("span");
+        subtitle.textContent = place.label;
+        button.append(title, subtitle);
+        button.addEventListener("click", () => selectPlace(place));
+        results.append(button);
+        if (map) {
+          const point = [place.latitude, place.longitude];
+          bounds.push(point);
+          const marker = L.circleMarker(point, {
+            radius: 6,
+            color: "#155e75",
+            weight: 2,
+            fillColor: "#38bdf8",
+            fillOpacity: 0.9,
+          }).addTo(map);
+          marker.bindTooltip(place.label, { direction: "top" });
+          marker.on("click", () => selectPlace(place));
+          resultMarkers.push(marker);
+        }
+      });
+      if (map && bounds.length) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 14 });
+    };
+
+    const searchPlaces = async () => {
+      const query = search.value.trim();
+      if (query.length < 3) {
+        results.replaceChildren();
+        results.hidden = true;
+        clearResultMarkers();
+        status.textContent = "Enter at least 3 characters to search for a place.";
+        return;
+      }
+      if (searchController) searchController.abort();
+      searchController = new AbortController();
+      status.textContent = "Searching nearby places…";
+      const countryName = country?.value || "Kenya";
+      const params = new URLSearchParams({ q: `${query}, ${countryName}`, limit: "8", lang: "en" });
+      try {
+        const response = await fetch(`https://photon.komoot.io/api/?${params}`, {
+          signal: searchController.signal,
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error("Place search returned an error.");
+        const data = await response.json();
+        const places = (data.features || []).map((feature) => {
+          const coordinates = feature.geometry?.coordinates || [];
+          const properties = feature.properties || {};
+          return {
+            latitude: Number(coordinates[1]),
+            longitude: Number(coordinates[0]),
+            label: labelFor(properties),
+            properties,
+          };
+        }).filter((place) => place.label && validPoint(place.latitude, place.longitude));
+        renderResults(places);
+        if (status) status.textContent = places.length
+          ? "Choose a search result or its map marker to set the location."
+          : "No matching places found. Try another search.";
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        results.replaceChildren();
+        results.hidden = true;
+        clearResultMarkers();
+        status.textContent = "Place search is unavailable right now. You can still click the map to pin a location.";
+      }
+    };
+
+    if (search) {
+      search.addEventListener("input", () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(searchPlaces, 350);
+      });
+    }
+    country?.addEventListener("change", () => {
+      const center = countryCenters[country.value];
+      if (map && center) map.setView(center.slice(0, 2), center[2]);
+      if (search?.value.trim().length >= 3) searchPlaces();
+    });
+    map?.on("click", (event) => setPoint(event.latlng.lat, event.latlng.lng, "Pinned map point"));
+    if (map && latitudeInput?.value && longitudeInput?.value) {
+      setPoint(Number(latitudeInput.value), Number(longitudeInput.value), locationLabel?.value || "Saved location", false);
+    }
+    if (geolocate) {
+      geolocate.addEventListener("click", () => {
+        if (!navigator.geolocation) {
+          status.textContent = "Location sharing is not available in this browser. Search for a nearby place instead.";
+          return;
+        }
+        status.textContent = "Requesting your location…";
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) => setPoint(coords.latitude, coords.longitude, "Current location"),
+          () => { status.textContent = "We could not access your location. Search for a nearby place instead."; },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+        );
+      });
+    }
+    clearButton?.addEventListener("click", () => {
+      latitudeInput.value = "";
+      longitudeInput.value = "";
+      if (locationLabel) locationLabel.value = "";
+      if (selectedMarker && map) map.removeLayer(selectedMarker);
+      selectedMarker = null;
+      status.textContent = "Search for a nearby place, or click the map to pin your location.";
+    });
+    mapElement?.addEventListener("map-visible", () => window.setTimeout(() => map?.invalidateSize(), 100));
+    map?.on("tileerror", () => {
+      status.textContent = "Map tiles could not be loaded. Place search may still be available.";
+    });
+    if (!window.L && status) {
+      status.textContent = "The map is unavailable. Search results can still set a location pin.";
+    }
+  });
+});
