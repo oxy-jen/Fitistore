@@ -135,8 +135,11 @@
 
   {% if sponsor_logos %}
   <section class="home-sponsor-showcase" aria-labelledby="home-sponsor-title">
-    <h2 id="home-sponsor-title">Trusted by...</h2>
-    <div class="home-sponsor-rail" role="region" aria-label="Sponsor logos" tabindex="0" style="--sponsor-vertical-overflow:{{ sponsor_logo_vertical_padding }}px">
+    <div class="home-sponsor-heading">
+      <span class="home-sponsor-heading__eyebrow">Our partners</span>
+      <h2 id="home-sponsor-title">Sponsored <span>by</span></h2>
+    </div>
+    <div class="home-sponsor-rail" role="region" aria-label="Sponsored companies" tabindex="0" style="--sponsor-vertical-overflow:{{ sponsor_logo_vertical_padding }}px">
       <ul class="home-sponsor-row">
         {% for sponsor in sponsor_logos %}
         <li class="home-sponsor-item">
