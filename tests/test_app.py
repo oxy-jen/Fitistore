@@ -2630,14 +2630,47 @@ def test_invalid_product_id(client):
     assert data["errors"]
     assert data["lines"] == []
 
-def test_whatsapp_checkout_creates_pending_order(client):
+def test_send_money_checkout_submits_order_for_admin_without_whatsapp(client, app):
     sign_in_verified_customer(client)
-    rv = client.post("/checkout", data={"cart_json":"[{\"product_id\":1,\"quantity\":1}]","customer_name":"A","fulfilment_method":"Collection","instructions":"Gate"})
+    with app.app_context():
+        settings = ShopSettings.query.first()
+        settings.whatsapp_number = ""
+        db.session.commit()
+    checkout_page = client.get("/checkout")
+    assert checkout_page.status_code == 200
+    assert b"WhatsApp order requests are unavailable" not in checkout_page.data
+    assert b"Review order and continue" in checkout_page.data
+    rv = client.post("/checkout", data={
+        "cart_json": '[{"product_id":1,"quantity":1}]',
+        "customer_name": "A",
+        "customer_phone": "0700000000",
+        "fulfilment_method": "Collection",
+        "instructions": "Gate",
+        "payment_method": "manual",
+        "mpesa_payer_name": "A",
+        "mpesa_payer_phone": "0700000000",
+        "payment_reference": "ABCD123456",
+    })
     assert rv.status_code == 200
-    assert b"Open WhatsApp" in rv.data
-    assert b"awaiting seller confirmation" in rv.data.lower()
-    assert b"A submitted M-Pesa reference or screenshot is not confirmation of payment." in rv.data
+    assert b"Order sent to FityStores" in rv.data
+    assert b"no WhatsApp message is needed" in rv.data
+    assert b"staff must verify the receipt and amount" in rv.data
+    assert b"Open tracking" in rv.data
+    assert b"Open WhatsApp" not in rv.data
+    assert b"A payment reference or screenshot alone does not confirm payment." in rv.data
     assert b"payment-policy" in rv.data
+    with app.app_context():
+        order = Order.query.one()
+        assert order.payment_status == "Payment reported"
+        assert order.payment_status != "Paid"
+        assert order.payment_attempts[0].payment_method == "Manual M-Pesa"
+        assert order.payment_reference == "ABCD123456"
+        reference = order.reference
+    client.post("/account/logout")
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    admin_orders = client.get("/admin/orders")
+    assert admin_orders.status_code == 200
+    assert reference.encode() in admin_orders.data
 
 
 def test_customer_address_book_crud_defaults_and_owner_isolation(client, app):
@@ -2779,7 +2812,7 @@ def test_checkout_reuses_saved_pickup_address(client, app):
         "mpesa_payer_phone": "0700",
     })
     assert created.status_code == 200
-    assert b"Open WhatsApp" in created.data
+    assert b"Order sent to FityStores" in created.data
     with app.app_context():
         order = Order.query.one()
         assert order.fulfilment_method == "Pickup point"
@@ -3180,7 +3213,7 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     assert b"Enter your PIN only in Safaricom" in checkout_page.data
     assert b"Review order and continue" in checkout_page.data
     assert b"After reviewing your order, click" in checkout_page.data
-    assert b"checkout-payment-cta-v2" in checkout_page.data
+    assert b"checkout-payment-cta-v3" in checkout_page.data
     assert b'name="payment_idempotency_key"' in checkout_page.data
     assert b'id="delivery-map"' in checkout_page.data
     assert b'name="delivery_latitude"' in checkout_page.data
@@ -3214,7 +3247,8 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     checkout_data["delivery_latitude"] = "-0.548100"
     created = client.post("/checkout", data=checkout_data)
     assert created.status_code == 200
-    assert b"Open WhatsApp" in created.data
+    assert b"Order sent to FityStores" in created.data
+    assert b"Track order and map" in created.data
 
     with app.app_context():
         order = Order.query.one()
@@ -3492,6 +3526,10 @@ def test_payment_verification_awards_loyalty_once(client, app):
         assert PaymentTransaction.query.count() == 1
         assert LoyaltyTransaction.query.count() == 1
         assert LoyaltyTransaction.query.first().points == 10
+        assert EmailMessage.query.filter_by(
+            order_id=order_id,
+            kind="payment_confirmed",
+        ).count() == 1
 
 def test_admin_product_edit_save_updates_product(client, app):
     with app.app_context():

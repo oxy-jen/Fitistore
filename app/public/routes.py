@@ -1604,6 +1604,7 @@ def checkout():
                     validation=None,
                     whatsapp_url=whatsapp_link(existing_attempt.order, settings),
                     payment_attempt=existing_attempt,
+                    payment_method="stk_push",
                 )
 
         fulfilment_method = (request.form.get("fulfilment_method", "Collection") or "").strip()
@@ -1790,6 +1791,7 @@ def checkout():
                             validation=None,
                             whatsapp_url=whatsapp_link(existing_attempt.order, settings),
                             payment_attempt=existing_attempt,
+                            payment_method="stk_push",
                         )
             raise
         if not order:
@@ -1939,18 +1941,19 @@ def checkout():
                     "order_confirmation_enqueue_failed order_id=%s",
                     order.id,
                 )
-        link = whatsapp_link(order, settings)
+        link = whatsapp_link(order, settings) if payment_method == "stk_push" else None
         payment_attempt = next(
             (attempt for attempt in order.payment_attempts if attempt.payment_method == "Daraja STK Push"),
             None,
         )
         return render_template(
             "checkout_ready.html",
-            title="M-Pesa payment" if payment_attempt else "Open WhatsApp",
+            title="M-Pesa payment" if payment_attempt else "Order submitted",
             order=order,
             validation=validation,
             whatsapp_url=link,
             payment_attempt=payment_attempt,
+            payment_method=payment_method,
         )
     customer_addresses = CustomerAddress.query.filter_by(
         account_id=account.id,
@@ -1963,7 +1966,6 @@ def checkout():
     return render_template(
         "checkout.html",
         title="Checkout",
-        whatsapp_ready=bool(settings.whatsapp_number),
         customer_addresses=customer_addresses,
         daraja_enabled=daraja_configured(current_app),
         payment_idempotency_key=token_urlsafe(32),

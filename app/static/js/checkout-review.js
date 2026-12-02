@@ -57,12 +57,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (confirmLabel) {
       confirmLabel.textContent = selectedPaymentMethod === "stk_push"
         ? "Pay with M-Pesa Express"
-        : "Yes, prepare WhatsApp message";
+        : "Submit order to FityStores";
     }
     if (paymentAction) {
       paymentAction.textContent = selectedPaymentMethod === "stk_push"
         ? `Confirm to send a Safaricom payment prompt to ${get("stk_phone")}. Enter your PIN on your phone, not on this website.`
-        : "Confirm to save your order request, then open WhatsApp to contact FityStores.";
+        : "Confirm to send your order and Send Money details directly to FityStores. No WhatsApp message is required. Staff must verify the payment before it is marked paid.";
       paymentAction.hidden = false;
     }
     const paymentRows = selectedPaymentMethod === "stk_push"

@@ -29,8 +29,7 @@
 @media(max-width:600px){.checkout-delivery-location{padding:11px}.checkout-saved-location-actions{align-items:flex-start;flex-direction:column}.checkout-location-editor #delivery-map{height:260px}.checkout-location-editor .address-place-search-row{align-items:stretch;flex-direction:column}.checkout-location-editor .address-place-search-row .btn{width:100%}}
 </style>
 <div class="checkout-page">
-<section class="checkout-intro"><p class="eyebrow">ORDER REQUEST</p><h1>Checkout</h1><p>Review your order, choose collection or nearby delivery, and confirm payment details with the seller.</p><ol class="checkout-progress" aria-label="Checkout steps"><li class="current"><span>1</span><strong>Your details</strong></li><li><span>2</span><strong>Review order</strong></li><li><span>3</span><strong>WhatsApp confirmation</strong></li></ol></section>
-{% if not whatsapp_ready %}<div class="empty">WhatsApp order requests are unavailable right now. Please call FityStores before placing an order.</div>{% endif %}
+<section class="checkout-intro"><p class="eyebrow">ORDER REQUEST</p><h1>Checkout</h1><p>Review your order, choose collection, delivery, or a pickup point, and submit it directly to FityStores.</p><ol class="checkout-progress" aria-label="Checkout steps"><li class="current"><span>1</span><strong>Your details</strong></li><li><span>2</span><strong>Review order</strong></li><li><span>3</span><strong>Submit order</strong></li></ol></section>
 <section class="checkout-layout">
   <aside class="cart-panel checkout-summary"><div class="checkout-summary-heading"><span class="eyebrow">ORDER SUMMARY</span><h2>Selected items</h2><p>Your cart and current item totals appear here.</p></div><div id="checkout-summary"><div class="empty">Loading selected items...</div></div><div class="checkout-summary-note"><svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg><span>Submitting creates an order request and records an inventory hold while the seller reviews it. Stock and the final total are confirmed before payment.</span></div></aside>
   <form class="form-card checkout-form" method="post" id="checkout-form" enctype="multipart/form-data">
@@ -136,11 +135,11 @@
       <p class="mpesa-payment-safety">A Send Money reference or screenshot is not payment confirmation. FityStores verifies manual payments. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p>
     </fieldset>
     <p class="checkout-policy-links">Review <a href="{{ url_for('public.delivery_policy') }}">delivery and collection</a>, <a href="{{ url_for('public.returns_policy') }}">returns</a>, and <a href="{{ url_for('public.terms') }}">terms</a>.</p>
-    <button class="btn primary" type="submit" {% if not whatsapp_ready %}disabled{% endif %}><span>Review order and continue</span></button>
+    <button class="btn primary" type="submit"><span>Review order and continue</span></button>
   </form>
 </section>
 <section class="receipt-review" id="checkout-review" hidden aria-labelledby="review-title"><div class="receipt-review-card"><div class="receipt-motion" id="receipt-motion" aria-hidden="true"></div><p class="eyebrow">Final check</p><h2 id="review-title">Is this information correct?</h2><div id="receipt-review-content"></div><p class="review-note">STK payments are confirmed only after Safaricom verifies the transaction. Send Money payments are reviewed by FityStores.</p><p class="review-note" id="review-payment-action" aria-live="polite" hidden></p><div class="actions"><button class="btn" type="button" id="edit-checkout">Edit information</button><button class="btn primary" type="button" id="confirm-checkout"><span id="confirm-checkout-label">Continue</span></button></div></div></section>
-<script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-payment-cta-v2"></script>
+<script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-payment-cta-v3"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-nominatim-v2"></script>
 <script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-confirmation-v2"></script>
