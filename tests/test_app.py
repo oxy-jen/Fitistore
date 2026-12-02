@@ -7819,6 +7819,127 @@ def test_admin_order_form_only_offers_permitted_statuses(client, app_context):
         assert options == expected
 
 
+def test_paid_order_progress_is_complete_in_customer_and_admin_views(client, app_context):
+    order = Order(
+        reference="FITY-PAID-PROGRESS",
+        fulfilment_method="Collection",
+        status="Order received",
+        payment_status="Awaiting payment",
+    )
+    db.session.add(order)
+    db.session.commit()
+
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    update_response = client.post(
+        f"/admin/orders/{order.id}",
+        data={"status": "Order received", "payment_status": "Paid", "notes": ""},
+    )
+
+    assert update_response.status_code == 302
+    assert order.status == "Order received"
+    assert order.payment_status == "Paid"
+
+    customer_response = client.get(
+        "/track",
+        query_string={"reference": order.reference, "tracking_token": order.tracking_token},
+    )
+    assert customer_response.status_code == 200
+    customer_html = customer_response.data.decode()
+    progress_match = re.search(
+        r'<ol class="tracking-steps"\s+aria-label="Order progress">(.*?)</ol>',
+        customer_html,
+        re.S,
+    )
+    assert progress_match
+    customer_progress = progress_match.group(1)
+    assert re.search(
+        r"<span>\s*Completed\s*</span>\s*<strong>\s*Awaiting payment\s*</strong>",
+        customer_progress,
+    )
+    assert re.search(
+        r"<span>\s*(?!Pending\s*</span>)[^<]+\s*</span>\s*"
+        r"<strong>\s*Payment confirmed\s*</strong>",
+        customer_progress,
+    )
+
+    admin_response = client.get("/admin/orders")
+    assert admin_response.status_code == 200
+    admin_html = admin_response.data.decode()
+    order_position = admin_html.index(f"<h2>{order.reference}</h2>")
+    card_start = admin_html.rfind('<article class="order-card">', 0, order_position)
+    card = admin_html[card_start:admin_html.index("</article>", order_position)]
+    assert "Full order progress" in card
+    assert "Ready for collection" in card
+    assert "Completed" in card
+    status_select = card.split('<select name="status">', 1)[1].split("</select>", 1)[0]
+    assert "Ready for collection" not in re.findall(r"<option[^>]*>(.*?)</option>", status_select)
+
+
+@pytest.mark.parametrize(
+    ("fulfilment_method", "included_stage", "excluded_stage"),
+    [
+        ("Collection", "Ready for collection", "Out for delivery"),
+        ("Nearby delivery", "Out for delivery", "Ready for collection"),
+    ],
+)
+def test_order_progress_matches_fulfilment_method(
+    app_context, fulfilment_method, included_stage, excluded_stage,
+):
+    from app.services.orders import order_progress_steps
+
+    order = Order(
+        reference=f"FITY-BRANCH-{fulfilment_method[:4].upper()}",
+        fulfilment_method=fulfilment_method,
+        status="Payment confirmed",
+        payment_status="Paid",
+    )
+    db.session.add(order)
+    db.session.flush()
+
+    labels = [step["label"] for step in order_progress_steps(order)]
+
+    assert included_stage in labels
+    assert excluded_stage not in labels
+    assert labels[-1] == "Completed"
+
+
+def test_cancelled_order_keeps_full_progress_timeline(app_context):
+    from app.services.orders import order_progress_steps
+
+    order = Order(
+        reference="FITY-CANCELLED-PROGRESS",
+        fulfilment_method="Collection",
+        status="Cancelled",
+        payment_status="Cancelled",
+    )
+    db.session.add(order)
+    db.session.flush()
+    db.session.add(OrderStatusHistory(
+        order_id=order.id,
+        field="status",
+        old_value="Preparing order",
+        new_value="Cancelled",
+    ))
+    db.session.flush()
+
+    steps = order_progress_steps(order)
+    labels = [step["label"] for step in steps]
+    by_label = {step["label"]: step for step in steps}
+
+    assert labels == [
+        "Order received",
+        "Awaiting payment",
+        "Payment confirmed",
+        "Preparing order",
+        "Ready for collection",
+        "Completed",
+        "Cancelled",
+    ]
+    assert by_label["Preparing order"]["state"] == "done"
+    assert by_label["Ready for collection"]["state"] == "upcoming"
+    assert by_label["Cancelled"]["state_label"] == "Cancelled"
+
+
 def test_distinct_status_history_events_queue_distinct_notifications(client, app_context):
     account = CustomerAccount(
         email="distinct-status-events@example.com",

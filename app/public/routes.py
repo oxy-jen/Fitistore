@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 from app.extensions import db, csrf
 from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, FinancialAuditEvent, LoyaltyTransaction, Order, OrderItem, OrderLocationUpdate, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
 from app.services.cart import validate_cart
-from app.services.orders import create_checkout_order
+from app.services.orders import create_checkout_order, order_progress_steps as tracking_steps_for
 from app.services.settings import current_settings
 from app.services.mamba_collection import mamba_products_query
 from app.services.media_showcases import showcases_by_placement
@@ -117,46 +117,6 @@ def _product_like_voter_hash(create=False):
         return None
     secret = str(current_app.secret_key or "").encode("utf-8")
     return hmac.new(secret, identity.encode("utf-8"), hashlib.sha256).hexdigest()
-
-TRACKING_STEP_COPY = {
-    "Order received": "Your order has been received and is waiting for seller review.",
-    "Awaiting payment": "The seller is checking payment or waiting for payment details.",
-    "Payment confirmed": "Payment has been confirmed for this order.",
-    "Preparing order": "Your items are being prepared.",
-    "Ready for collection": "Your order is ready. Use the collection instructions below.",
-    "Out for delivery": "Your order is on the way. Keep your phone nearby for delivery updates.",
-    "Completed": "Your order has been completed.",
-    "Cancelled": "This order has been cancelled. Contact the seller if you need help.",
-}
-
-
-def tracking_steps_for(order):
-    if not order:
-        return []
-    base_steps = ["Order received", "Awaiting payment", "Payment confirmed", "Preparing order"]
-    if order.fulfilment_method in {"Collection", "Pickup point"}:
-        base_steps.append("Ready for collection")
-    else:
-        base_steps.append("Out for delivery")
-    base_steps.append("Completed")
-    if order.status == "Cancelled":
-        base_steps.append("Cancelled")
-    history_by_status = {}
-    status_events = [event for event in order.history if event.field == "status"]
-    for event in sorted(status_events, key=lambda item: item.created_at):
-        history_by_status[event.new_value] = event
-    current_index = base_steps.index(order.status) if order.status in base_steps else 0
-    steps = []
-    for index, status in enumerate(base_steps):
-        event = history_by_status.get(status)
-        reached = bool(event) or index <= current_index
-        steps.append({
-            "label": status,
-            "description": TRACKING_STEP_COPY[status],
-            "time": event.created_at if event else (order.created_at if status == "Order received" else None),
-            "state": "current" if status == order.status else "done" if reached else "upcoming",
-        })
-    return steps
 
 def allowed_upload(filename):
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""

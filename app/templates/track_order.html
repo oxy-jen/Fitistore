@@ -1023,7 +1023,7 @@
                                 <li class="{{ step.state }}">
                                     <div class="tracking-dot" aria-hidden="true"></div>
                                     <div class="tracking-step-copy">
-                                        <span>{{ step.time.strftime('%d %b %Y, %H:%M') if step.time else 'Pending' }}</span>
+                                        <span>{{ step.time.strftime('%d %b %Y, %H:%M') if step.time else step.state_label }}</span>
                                         <strong>{{ step.label }}</strong>
                                         <p>{{ step.description }}</p>
                                     </div>
@@ -1222,7 +1222,7 @@
                                 <div class="tracking-step-copy">
 
                                     <span>
-                                        {{ step.time.strftime('%d %b %Y, %H:%M') if step.time else 'Pending' }}
+                                        {{ step.time.strftime('%d %b %Y, %H:%M') if step.time else step.state_label }}
                                     </span>
 
                                     <strong>{{ step.label }}</strong>

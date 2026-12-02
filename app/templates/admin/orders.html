@@ -15,6 +15,7 @@
 <section class="page-head">
   <h1>Orders</h1>
   <p>Payment and fulfilment status are tracked separately. Completion requires confirmed payment.</p>
+  <p>The status menu offers valid next steps; open Full order progress to view every milestone for this order.</p>
 </section>
 
 <form class="filters" method="get">
@@ -109,6 +110,15 @@
     {% endif %}
     <button class="btn primary">Update order</button>
   </form>
+
+  <details class="order-progress-details">
+    <summary>Full order progress</summary>
+    <ol class="timeline">
+      {% for step in order_progress[order.id] %}
+      <li><strong>{{ step.label }}</strong> — {{ step.state_label }}{% if step.time %} ({{ step.time.strftime('%Y-%m-%d %H:%M') }}){% endif %}</li>
+      {% endfor %}
+    </ol>
+  </details>
 
   {% if order.history %}
   <details>

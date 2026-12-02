@@ -17,6 +17,7 @@ from flask import Blueprint, Response, current_app, flash, jsonify, redirect, re
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import selectinload
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 from app.extensions import db
@@ -34,7 +35,7 @@ from app.services.home_category_cards import (
 )
 from app.services.formatting import parse_money
 from app.services.inventory import InventoryError, adjust_stock, adjust_variant_stock, low_stock_products
-from app.services.orders import FULFILMENT_STATUSES, PAYMENT_STATUSES, allowed_order_statuses, award_loyalty_for_order, refundable_cents, sales_summary, update_order_status
+from app.services.orders import FULFILMENT_STATUSES, PAYMENT_STATUSES, allowed_order_statuses, award_loyalty_for_order, order_progress_steps, refundable_cents, sales_summary, update_order_status
 from app.services.product_images import ImageStorageError, cloudinary_configured, cloudinary_public_id, delete_cloudinary_asset, image_content_hash, legacy_local_image_path, product_image_content_hash, upload_image_bytes
 from app.services.product_content import product_details_schema_ready, sanitize_product_html
 
@@ -2935,9 +2936,14 @@ def orders():
         query = query.filter(Order.payment_status == payment_status)
     if status:
         query = query.filter(Order.status == status)
-    orders = query.order_by(Order.created_at.desc()).all()
+    orders = (
+        query.order_by(Order.created_at.desc())
+        .options(selectinload(Order.history), selectinload(Order.payment_attempts))
+        .all()
+    )
     status_options = {order.id: allowed_order_statuses(order) for order in orders}
-    return render_template("admin/orders.html", title="Orders", orders=orders, fulfilment_statuses=FULFILMENT_STATUSES, status_options=status_options, payment_statuses=PAYMENT_STATUSES, q=q, status=status, payment_status=payment_status)
+    order_progress = {order.id: order_progress_steps(order) for order in orders}
+    return render_template("admin/orders.html", title="Orders", orders=orders, fulfilment_statuses=FULFILMENT_STATUSES, status_options=status_options, order_progress=order_progress, payment_statuses=PAYMENT_STATUSES, q=q, status=status, payment_status=payment_status)
 
 @admin_bp.post("/orders/<int:order_id>/location")
 @login_required

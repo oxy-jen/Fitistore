@@ -10,6 +10,16 @@ FULFILMENT_STATUSES = ["Order received", "Awaiting payment", "Payment confirmed"
 PAYMENT_STATUSES = ["Awaiting payment", "Payment reported", "Processing", "Paid", "Failed", "Cancelled", "Unknown", "Reconciliation required", "Refund requested", "Refund processing", "Partially refunded", "Refunded", "Refund failed"]
 COMPLETED_STATUSES = ["Completed"]
 ACTIVE_SALE_STATUSES = ["Payment confirmed", "Preparing order", "Ready for collection", "Out for delivery", "Completed"]
+TRACKING_STEP_COPY = {
+    "Order received": "Your order has been received and is waiting for seller review.",
+    "Awaiting payment": "The seller is checking payment or waiting for payment details.",
+    "Payment confirmed": "Payment has been confirmed for this order.",
+    "Preparing order": "Your items are being prepared.",
+    "Ready for collection": "Your order is ready. Use the collection instructions below.",
+    "Out for delivery": "Your order is on the way. Keep your phone nearby for delivery updates.",
+    "Completed": "Your order has been completed.",
+    "Cancelled": "This order has been cancelled. Contact the seller if you need help.",
+}
 ORDER_STATUS_TRANSITIONS = {
     "Order received": {"Awaiting payment", "Payment confirmed", "Preparing order", "Cancelled"},
     "Awaiting payment": {"Payment confirmed", "Preparing order", "Cancelled"},
@@ -20,6 +30,101 @@ ORDER_STATUS_TRANSITIONS = {
     "Completed": set(),
     "Cancelled": set(),
 }
+
+
+def order_progress_steps(order):
+    if not order:
+        return []
+
+    base_steps = ["Order received", "Awaiting payment", "Payment confirmed", "Preparing order"]
+    if order.fulfilment_method in {"Collection", "Pickup point"}:
+        base_steps.append("Ready for collection")
+    else:
+        base_steps.append("Out for delivery")
+    base_steps.append("Completed")
+
+    status_events = [event for event in order.history if event.field == "status"]
+    history_by_status = {}
+    for event in sorted(status_events, key=lambda item: item.created_at):
+        history_by_status[event.new_value] = event
+
+    paid_times = [
+        event.created_at
+        for event in order.history
+        if event.field == "payment_status"
+        and event.new_value == "Paid"
+        and event.created_at
+    ]
+    paid_times.extend(
+        attempt.confirmed_at
+        for attempt in order.payment_attempts
+        if attempt.status == "verified" and attempt.confirmed_at
+    )
+    payment_confirmed_at = max(paid_times, default=None)
+    if not payment_confirmed_at and order.payment_status == "Paid":
+        payment_confirmed_at = order.updated_at or order.created_at
+    payment_confirmed = order.payment_status == "Paid" or bool(paid_times)
+
+    cancelled = order.status == "Cancelled"
+    cancelled_events = [event for event in status_events if event.new_value == "Cancelled"]
+    cancelled_event = max(cancelled_events, key=lambda event: event.created_at, default=None)
+    progress_status = order.status
+    if cancelled:
+        progress_status = (
+            cancelled_event.old_value
+            if cancelled_event and cancelled_event.old_value in base_steps
+            else "Order received"
+        )
+    current_index = base_steps.index(progress_status) if progress_status in base_steps else 0
+    if payment_confirmed:
+        current_index = max(current_index, base_steps.index("Payment confirmed"))
+
+    steps = []
+    for index, status in enumerate(base_steps):
+        event = history_by_status.get(status)
+        if cancelled:
+            state = "done" if index <= current_index else "upcoming"
+        else:
+            state = (
+                "current"
+                if index == current_index
+                else "done"
+                if index < current_index
+                else "upcoming"
+            )
+        state_label = {"done": "Completed", "current": "In progress", "upcoming": "Pending"}[state]
+        step_time = event.created_at if event else None
+        if status == "Order received" and step_time is None:
+            step_time = order.created_at
+        elif status == "Payment confirmed":
+            step_time = step_time or payment_confirmed_at
+        elif state in {"done", "current"} and status == order.status:
+            step_time = step_time or order.updated_at or order.created_at
+        steps.append(
+            {
+                "label": status,
+                "description": TRACKING_STEP_COPY[status],
+                "time": step_time,
+                "state": state,
+                "state_label": state_label,
+            }
+        )
+
+    if cancelled:
+        steps.append(
+            {
+                "label": "Cancelled",
+                "description": TRACKING_STEP_COPY["Cancelled"],
+                "time": (
+                    cancelled_event.created_at
+                    if cancelled_event
+                    else order.updated_at or order.created_at
+                ),
+                "state": "current",
+                "state_label": "Cancelled",
+            }
+        )
+    return steps
 
 
 def fulfilment_type(fulfilment_method):
@@ -44,8 +149,8 @@ def validate_order_status_transition(order, new_status, payment_status=None):
     if new_status == "Out for delivery" and order_fulfilment != "delivery":
         raise ValueError("Only delivery orders can be marked out for delivery.")
     effective_payment_status = payment_status or order.payment_status
-    if new_status in {"Ready for collection", "Out for delivery", "Completed"} and effective_payment_status != "Paid":
-        raise ValueError("Confirm payment before moving this order to fulfilment or completion.")
+    if new_status in {"Payment confirmed", "Ready for collection", "Out for delivery", "Completed"} and effective_payment_status != "Paid":
+        raise ValueError("Confirm payment before marking payment confirmed or moving this order to fulfilment or completion.")
 
 
 def allowed_order_statuses(order):
@@ -57,6 +162,11 @@ def allowed_order_statuses(order):
         try:
             validate_order_status_transition(order, candidate)
         except ValueError:
+            if candidate == "Payment confirmed" and order.status in {
+                "Order received",
+                "Awaiting payment",
+            }:
+                options.append(candidate)
             continue
         options.append(candidate)
     return options
