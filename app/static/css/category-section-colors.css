@@ -654,6 +654,15 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.home-market > .promo-showcase .offers-scroll-viewport {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.home-market > .promo-showcase .offers-scroll-viewport::-webkit-scrollbar {
+  display: none;
+}
+
 .offers-scroll-viewport:focus-visible {
   outline: 2px solid #ff7a36;
   outline-offset: 3px;
