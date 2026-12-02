@@ -7,6 +7,14 @@ document.addEventListener("DOMContentLoaded", () => {
     Ethiopia: [9.145, 40.4897, 5],
     "South Sudan": [6.877, 31.307, 6],
   };
+  const countryCodes = {
+    Kenya: "ke",
+    Uganda: "ug",
+    Tanzania: "tz",
+    Rwanda: "rw",
+    Ethiopia: "et",
+    "South Sudan": "ss",
+  };
   const setField = (root, names, value) => {
     for (const name of names) {
       const field = root.querySelector(`[name="${name}"]`);
@@ -167,24 +175,83 @@ document.addEventListener("DOMContentLoaded", () => {
       searchController = new AbortController();
       status.textContent = "Searching nearby places…";
       const countryName = country?.value || "Kenya";
-      const params = new URLSearchParams({ q: `${query}, ${countryName}`, limit: "8", lang: "en" });
+      const form = picker.closest("form");
+      const county = form?.querySelector('[name="county"], [name="delivery_county"]')?.value.trim();
+      const town = form?.querySelector('[name="town"], [name="delivery_town"]')?.value.trim();
+      const contextParts = [query];
+      [town, county].forEach((part) => {
+        if (part && !contextParts.join(" ").toLowerCase().includes(part.toLowerCase())) contextParts.push(part);
+      });
+      if (!contextParts.join(" ").toLowerCase().includes(countryName.toLowerCase())) contextParts.push(countryName);
+      const contextQuery = contextParts.join(", ");
+      const countryCode = countryCodes[countryName] || "";
+      const nominatimParams = new URLSearchParams({
+        q: contextQuery,
+        format: "jsonv2",
+        addressdetails: "1",
+        limit: "12",
+        "accept-language": "en",
+        ...(countryCode ? { countrycodes: countryCode } : {}),
+      });
       try {
-        const response = await fetch(`https://photon.komoot.io/api/?${params}`, {
+        let places = [];
+        const nominatimResponse = await fetch(`https://nominatim.openstreetmap.org/search?${nominatimParams}`, {
           signal: searchController.signal,
           headers: { Accept: "application/json" },
         });
-        if (!response.ok) throw new Error("Place search returned an error.");
-        const data = await response.json();
-        const places = (data.features || []).map((feature) => {
-          const coordinates = feature.geometry?.coordinates || [];
-          const properties = feature.properties || {};
-          return {
-            latitude: Number(coordinates[1]),
-            longitude: Number(coordinates[0]),
-            label: labelFor(properties),
-            properties,
-          };
-        }).filter((place) => place.label && validPoint(place.latitude, place.longitude));
+        if (nominatimResponse.ok) {
+          const data = await nominatimResponse.json();
+          places = (Array.isArray(data) ? data : []).map((item) => {
+            const address = item.address || {};
+            const name = item.name || address.road || address.neighbourhood || address.suburb
+              || address.village || address.town || address.city || address.county || address.country || item.display_name;
+            const properties = {
+              name,
+              street: address.road || "",
+              district: address.neighbourhood || address.suburb || "",
+              city: address.city || address.town || address.village || address.municipality || "",
+              state: address.state || address.county || "",
+              county: address.county || address.state || "",
+              region: address.state || "",
+              country: address.country || countryName,
+            };
+            return {
+              latitude: Number(item.lat),
+              longitude: Number(item.lon),
+              label: item.display_name || labelFor(properties),
+              properties,
+            };
+          }).filter((place) => place.label && validPoint(place.latitude, place.longitude));
+        }
+
+        if (!places.length) {
+          const photonParams = new URLSearchParams({ q: contextQuery, limit: "12", lang: "en" });
+          const photonResponse = await fetch(`https://photon.komoot.io/api/?${photonParams}`, {
+            signal: searchController.signal,
+            headers: { Accept: "application/json" },
+          });
+          if (photonResponse.ok) {
+            const data = await photonResponse.json();
+            places = (data.features || []).map((feature) => {
+              const coordinates = feature.geometry?.coordinates || [];
+              const properties = feature.properties || {};
+              return {
+                latitude: Number(coordinates[1]),
+                longitude: Number(coordinates[0]),
+                label: labelFor(properties),
+                properties,
+              };
+            }).filter((place) => place.label && validPoint(place.latitude, place.longitude));
+          }
+        }
+
+        const seenLabels = new Set();
+        places = places.filter((place) => {
+          const key = place.label.toLowerCase();
+          if (seenLabels.has(key)) return false;
+          seenLabels.add(key);
+          return true;
+        });
         renderResults(places);
         if (status) status.textContent = places.length
           ? "Choose a search result or its map marker to set the location."

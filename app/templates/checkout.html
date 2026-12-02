@@ -79,7 +79,7 @@
 <section class="receipt-review" id="checkout-review" hidden aria-labelledby="review-title"><div class="receipt-review-card"><div class="receipt-motion" id="receipt-motion" aria-hidden="true"></div><p class="eyebrow">Final check</p><h2 id="review-title">Is this information correct?</h2><div id="receipt-review-content"></div><p class="review-note">This is an order request. Payment is verified manually by FityStores.</p><div class="actions"><button class="btn" type="button" id="edit-checkout">Edit information</button><button class="btn primary" type="button" id="confirm-checkout">Yes, prepare WhatsApp message</button></div></div></section>
 <script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-address-map-v1"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-v1"></script>
+<script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-nominatim-v2"></script>
 <script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-book-v1"></script>
 </div>
 {% endblock %}
