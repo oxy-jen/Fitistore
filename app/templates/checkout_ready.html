@@ -14,6 +14,14 @@
       <article><span>Fulfilment</span><strong>{{ order.fulfilment_method }}</strong></article>
     </div>
 
+    {% if payment_attempt %}
+    <section class="receipt-stk-status" data-daraja-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
+      <span class="receipt-stk-label">M-Pesa STK Push</span>
+      <strong data-daraja-status-label>{{ 'Paid' if order.payment_status == 'Paid' else 'Waiting for M-Pesa confirmation' }}</strong>
+      <p data-daraja-status-detail>{{ payment_attempt.result_description or 'Keep your phone available and enter your M-Pesa PIN.' }}</p>
+    </section>
+    {% endif %}
+
     <section class="receipt-paper" aria-label="Order receipt">
       <div class="receipt-paper-head">
         <div><span>FityStores</span><strong>Order Receipt</strong></div>
@@ -66,4 +74,51 @@
   </div>
 </section>
 <script>localStorage.removeItem('fityCart');</script>
+{% if payment_attempt %}
+<script>
+(() => {
+  const status = document.querySelector("[data-daraja-status]");
+  if (!status) return;
+  const label = status.querySelector("[data-daraja-status-label]");
+  const detail = status.querySelector("[data-daraja-status-detail]");
+  const terminal = new Set(["Paid", "Failed", "Cancelled", "Reconciliation required"]);
+  let stopped = false;
+  const poll = async () => {
+    if (stopped) return;
+    const params = new URLSearchParams({
+      reference: status.dataset.reference,
+      tracking_token: status.dataset.trackingToken,
+    });
+    try {
+      const response = await fetch(`{{ url_for('public.daraja_stk_status') }}?${params}`, {
+        credentials: "same-origin",
+        headers: {"Accept": "application/json"},
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const copy = {
+        "Paid": "Payment confirmed",
+        "Processing": "Waiting for M-Pesa confirmation",
+        "Failed": "Payment failed",
+        "Cancelled": "Payment cancelled or timed out",
+        "Reconciliation required": "Payment needs verification",
+      };
+      if (label) label.textContent = copy[data.payment_status] || data.payment_status;
+      if (detail) detail.textContent = data.result_description || (
+        data.payment_status === "Paid"
+          ? "Your M-Pesa payment was received and verified."
+          : "Keep this page open while Safaricom processes the payment."
+      );
+      if (terminal.has(data.payment_status)) stopped = true;
+    } catch (_) {}
+  };
+  poll();
+  const timer = window.setInterval(poll, 5000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) poll();
+  });
+  window.addEventListener("beforeunload", () => window.clearInterval(timer));
+})();
+</script>
+{% endif %}
 {% endblock %}

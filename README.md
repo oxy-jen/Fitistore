@@ -312,6 +312,27 @@ python -m flask --app manage:app migrate-product-details-schema
 
 For a production PostgreSQL database, first confirm the target and verify a recent backup using the production database safety steps below. Then run the same command from the deployed Render service environment; rerunning it safely creates the story-section table if the earlier two-table version was already installed. The migration is repeatable, takes a transaction-scoped PostgreSQL advisory lock, and reports an error rather than altering an incomplete existing feature table. Do not run `init-db` on production; no production migration is run automatically by application startup.
 
+## M-Pesa Daraja STK Push
+
+Checkout supports two M-Pesa methods: **M-Pesa STK Push** and **Send Money manually**. STK Push is disabled until Daraja credentials are configured. Secrets belong in Render environment variables, never in Git or chat.
+
+Set these environment variables for the M-Pesa sandbox:
+
+```text
+DARAJA_ENVIRONMENT=sandbox
+DARAJA_CONSUMER_KEY=your_sandbox_consumer_key
+DARAJA_CONSUMER_SECRET=your_sandbox_consumer_secret
+DARAJA_BUSINESS_SHORT_CODE=your_sandbox_shortcode
+DARAJA_PASSKEY=your_sandbox_passkey
+DARAJA_CALLBACK_URL=https://fitystore.top/api/payments/daraja/callback
+DARAJA_ACCOUNT_REFERENCE=FITYSTORES
+DARAJA_TRANSACTION_TYPE=CustomerPayBillOnline
+```
+
+The public callback URL must be reachable from Safaricom. `PUBLIC_BASE_URL=https://fitystore.top` is used automatically to build the callback URL if `DARAJA_CALLBACK_URL` is omitted. Keep `DARAJA_CALLBACK_URL` explicit on Render if the public domain or route is changed.
+
+Daraja responses are stored on `PaymentAttempt`; successful receipts are stored on `PaymentTransaction`. Duplicate callbacks are idempotent, and unmatched callback requests are acknowledged without creating a payment. The tracking page and checkout receipt poll the private payment-status endpoint. A prompt with no callback for 150 seconds is marked cancelled locally. Sandbox timeout/failure testing should use Daraja test phone numbers and invalid PINs or cancellation; real PINs must not be stored or logged.
+
 ## Map-based delivery tracking
 
 Nearby-delivery checkout collects a structured address and a customer-selected map pin. Customers can view the destination and FityStores-recorded position updates on their private tracking page. Staff add a labeled map position from `/admin/orders`; updates are manual and do not represent live rider GPS or a road-routing service. OpenStreetMap provides the map tiles.

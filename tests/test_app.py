@@ -13,7 +13,7 @@ import app as app_module
 from werkzeug.security import check_password_hash, generate_password_hash
 from app import create_app
 from app.extensions import db
-from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, HomeCategoryCustomCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, SponsorLogo, UpcomingProduct, UpcomingProductVote
+from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, HomeCategoryCustomCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, SponsorLogo, UpcomingProduct, UpcomingProductVote
 from config import TestConfig
 
 @pytest.fixture()
@@ -2800,6 +2800,140 @@ def test_customer_address_migration_is_repeatable(client, app):
         assert inspector.has_table("customer_wishlist_item")
         order_columns = {column["name"] for column in inspector.get_columns("order")}
         assert "delivery_country" in order_columns
+
+
+def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
+    with app.app_context():
+        order = Order(
+            reference="DARAJA-SUCCESS-1",
+            fulfilment_method="Collection",
+            tracking_token="daraja-success-private-token",
+            total_cents=10000,
+            payment_status="Processing",
+        )
+        db.session.add(order)
+        db.session.flush()
+        attempt = PaymentAttempt(
+            order=order,
+            provider="Daraja STK Push",
+            payment_method="Daraja STK Push",
+            status="pending",
+            expected_amount_cents=10000,
+            checkout_request_id="ws_CO_TEST_SUCCESS",
+            merchant_request_id="MerchantRequestTestSuccess",
+            customer_phone="254700000000",
+            initiated_at=datetime.utcnow(),
+        )
+        db.session.add(attempt)
+        db.session.commit()
+
+    callback = {
+        "Body": {
+            "stkCallback": {
+                "MerchantRequestID": "MerchantRequestTestSuccess",
+                "CheckoutRequestID": "ws_CO_TEST_SUCCESS",
+                "ResultCode": 0,
+                "ResultDesc": "The service request is processed successfully.",
+                "CallbackMetadata": {
+                    "Item": [
+                        {"Name": "Amount", "Value": 100},
+                        {"Name": "MpesaReceiptNumber", "Value": "TESTRECEIPT001"},
+                        {"Name": "PhoneNumber", "Value": 254700000000},
+                    ]
+                },
+            }
+        }
+    }
+    first = client.post("/api/payments/daraja/callback", json=callback)
+    duplicate = client.post("/api/payments/daraja/callback", json=callback)
+    assert first.status_code == 200
+    assert duplicate.status_code == 200
+    with app.app_context():
+        order = Order.query.filter_by(reference="DARAJA-SUCCESS-1").one()
+        assert order.payment_status == "Paid"
+        assert PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_SUCCESS").one().status == "verified"
+        assert PaymentTransaction.query.filter_by(mpesa_receipt="TESTRECEIPT001").count() == 1
+
+
+def test_daraja_failure_and_timeout_update_payment_status(client, app):
+    with app.app_context():
+        failed_order = Order(
+            reference="DARAJA-FAILED-1",
+            fulfilment_method="Collection",
+            tracking_token="daraja-failed-private-token",
+            total_cents=10000,
+            payment_status="Processing",
+        )
+        timeout_order = Order(
+            reference="DARAJA-TIMEOUT-1",
+            fulfilment_method="Collection",
+            tracking_token="daraja-timeout-private-token",
+            total_cents=10000,
+            payment_status="Processing",
+        )
+        db.session.add_all([failed_order, timeout_order])
+        db.session.flush()
+        db.session.add_all([
+            PaymentAttempt(
+                order=failed_order,
+                provider="Daraja STK Push",
+                payment_method="Daraja STK Push",
+                status="pending",
+                checkout_request_id="ws_CO_TEST_CANCELLED",
+                merchant_request_id="MerchantRequestTestCancelled",
+                initiated_at=datetime.utcnow(),
+            ),
+            PaymentAttempt(
+                order=timeout_order,
+                provider="Daraja STK Push",
+                payment_method="Daraja STK Push",
+                status="pending",
+                checkout_request_id="ws_CO_TEST_TIMEOUT",
+                merchant_request_id="MerchantRequestTestTimeout",
+                initiated_at=datetime.utcnow() - timedelta(minutes=5),
+            ),
+        ])
+        db.session.commit()
+
+    cancelled = client.post("/api/payments/daraja/callback", json={
+        "Body": {"stkCallback": {
+            "MerchantRequestID": "MerchantRequestTestCancelled",
+            "CheckoutRequestID": "ws_CO_TEST_CANCELLED",
+            "ResultCode": 1032,
+            "ResultDesc": "Request cancelled by user.",
+        }}
+    })
+    assert cancelled.status_code == 200
+    timed_out = client.get("/api/payments/daraja/status", query_string={
+        "reference": "DARAJA-TIMEOUT-1",
+        "tracking_token": "daraja-timeout-private-token",
+    })
+    assert timed_out.status_code == 200
+    assert timed_out.get_json()["payment_status"] == "Cancelled"
+    with app.app_context():
+        assert Order.query.filter_by(reference="DARAJA-FAILED-1").one().payment_status == "Cancelled"
+        assert PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_CANCELLED").one().status == "cancelled"
+        assert PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_TIMEOUT").one().status == "cancelled"
+
+
+def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
+    sign_in_verified_customer(client)
+    response = client.post("/checkout", data={
+        "cart_json": '[{"product_id":1,"quantity":1}]',
+        "customer_name": "A",
+        "customer_phone": "0700",
+        "fulfilment_method": "Collection",
+        "payment_method": "stk_push",
+        "stk_phone": "0712345678",
+    })
+    assert response.status_code == 200
+    assert b"Open WhatsApp" in response.data
+    with app.app_context():
+        order = Order.query.one()
+        attempt = order.payment_attempts[0]
+        assert attempt.payment_method == "Daraja STK Push"
+        assert attempt.status == "failed"
+        assert order.payment_status == "Failed"
 
 
 def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_updates(client, app):

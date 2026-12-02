@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 from xml.sax.saxutils import escape
 from app.extensions import db, csrf
-from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, LoyaltyTransaction, Order, OrderItem, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
+from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, FinancialAuditEvent, LoyaltyTransaction, Order, OrderItem, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
 from app.services.cart import validate_cart
 from app.services.orders import create_checkout_order
 from app.services.settings import current_settings
@@ -1714,7 +1714,10 @@ def checkout():
             raw_items = request.get_json(silent=True) if request.is_json else {"items": json.loads(request.form.get("cart_json", "[]") or "[]")}
         except json.JSONDecodeError:
             raw_items = {"items": []}
-        proof_filename = save_payment_proof(request.files.get("payment_proof"))
+        payment_method = (request.form.get("payment_method") or "manual").strip().lower()
+        if payment_method not in {"stk_push", "manual"}:
+            payment_method = "manual"
+        proof_filename = "" if payment_method == "stk_push" else save_payment_proof(request.files.get("payment_proof"))
         order, validation = create_checkout_order(
             raw_items.get("items", []),
             request.form.get("customer_name", ""),
@@ -1726,7 +1729,7 @@ def checkout():
                 "M-Pesa payment phone: " + request.form.get("mpesa_payer_phone", "").strip(),
                 delivery_address,
             ])),
-            request.form.get("payment_reference", ""),
+            "" if payment_method == "stk_push" else request.form.get("payment_reference", ""),
             proof_filename,
             session.get("referral_code", ""),
             customer_account_id=current_user.id if isinstance(current_user._get_current_object(), CustomerAccount) and current_user.email_verified_at else None,
@@ -1736,6 +1739,67 @@ def checkout():
             db.session.rollback()
             flash("Your cart could not be checked out. Please review the items and stock levels.", "error")
             return redirect(url_for("public.cart"))
+        if payment_method == "stk_push":
+            from app.services.daraja import (
+                DarajaConfigurationError,
+                DarajaRequestError,
+                initiate_stk_push,
+                normalize_phone,
+            )
+            stk_phone = normalize_phone(request.form.get("stk_phone", ""))
+            attempt = order.payment_attempts[0] if order.payment_attempts else PaymentAttempt(order=order)
+            attempt.provider = "Daraja STK Push"
+            attempt.payment_method = "Daraja STK Push"
+            attempt.customer_phone = stk_phone
+            attempt.expected_amount_cents = order.total_cents
+            attempt.initiated_at = datetime.utcnow()
+            attempt.status = "pending"
+            attempt.result_code = ""
+            attempt.result_description = ""
+            attempt.raw_payload = ""
+            if not stk_phone:
+                attempt.status = "failed"
+                attempt.result_description = "A valid Kenyan M-Pesa phone number was not provided."
+                order.payment_status = "Failed"
+            elif order.total_cents is None or order.total_cents <= 0:
+                attempt.status = "failed"
+                attempt.result_description = "The order total is not confirmed yet."
+                order.payment_status = "Reconciliation required"
+            else:
+                try:
+                    response = initiate_stk_push(current_app, order, stk_phone)
+                    attempt.merchant_request_id = str(response.get("MerchantRequestID") or "").strip()
+                    attempt.checkout_request_id = str(response.get("CheckoutRequestID") or "").strip()
+                    attempt.raw_payload = json.dumps(response, ensure_ascii=False)[:10000]
+                    response_code = str(response.get("ResponseCode") or "")
+                    if response_code == "0" and attempt.checkout_request_id:
+                        attempt.status = "pending"
+                        attempt.result_code = "0"
+                        attempt.result_description = str(response.get("ResponseDescription") or "STK Push sent.")
+                        order.payment_status = "Processing"
+                    else:
+                        attempt.status = "failed"
+                        attempt.result_code = response_code
+                        attempt.result_description = str(
+                            response.get("errorMessage")
+                            or response.get("ResponseDescription")
+                            or "Daraja did not accept the STK Push."
+                        )
+                        order.payment_status = "Failed"
+                except (DarajaConfigurationError, DarajaRequestError) as exc:
+                    attempt.status = "failed"
+                    attempt.result_description = str(exc)
+                    order.payment_status = "Failed"
+                except Exception:
+                    current_app.logger.exception(
+                        "daraja_stk_initiation_failed order_id=%s",
+                        order.id,
+                    )
+                    attempt.status = "failed"
+                    attempt.result_description = "The M-Pesa payment request could not be started."
+                    order.payment_status = "Failed"
+            db.session.add(attempt)
+            db.session.commit()
         if isinstance(current_user._get_current_object(), CustomerAccount):
             saved_cart = CustomerCart.query.filter_by(account_id=current_user.id).first()
             if saved_cart:
@@ -1787,7 +1851,18 @@ def checkout():
                     order.id,
                 )
         link = whatsapp_link(order, settings)
-        return render_template("checkout_ready.html", title="Open WhatsApp", order=order, validation=validation, whatsapp_url=link)
+        payment_attempt = next(
+            (attempt for attempt in order.payment_attempts if attempt.payment_method == "Daraja STK Push"),
+            None,
+        )
+        return render_template(
+            "checkout_ready.html",
+            title="Open WhatsApp",
+            order=order,
+            validation=validation,
+            whatsapp_url=link,
+            payment_attempt=payment_attempt,
+        )
     customer_addresses = CustomerAddress.query.filter_by(
         account_id=account.id,
     ).order_by(
@@ -1795,12 +1870,154 @@ def checkout():
         CustomerAddress.is_default.desc(),
         CustomerAddress.updated_at.desc(),
     ).all()
+    from app.services.daraja import daraja_configured
     return render_template(
         "checkout.html",
         title="Checkout",
         whatsapp_ready=bool(settings.whatsapp_number),
         customer_addresses=customer_addresses,
+        daraja_enabled=daraja_configured(current_app),
     )
+
+@csrf.exempt
+@public_bp.post("/api/payments/daraja/callback")
+def daraja_stk_callback():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "error": "Invalid callback payload"}), 400
+    from app.services.daraja import parse_stk_callback
+
+    parsed = parse_stk_callback(payload)
+    checkout_request_id = parsed["checkout_request_id"]
+    merchant_request_id = parsed["merchant_request_id"]
+    attempt = None
+    if checkout_request_id:
+        attempt = PaymentAttempt.query.filter_by(checkout_request_id=checkout_request_id).first()
+    if attempt is None and merchant_request_id:
+        attempt = PaymentAttempt.query.filter_by(merchant_request_id=merchant_request_id).first()
+    if attempt is None:
+        current_app.logger.warning(
+            "daraja_callback_unmatched merchant_request_id=%s checkout_request_id=%s",
+            merchant_request_id,
+            checkout_request_id,
+        )
+        return jsonify({"ok": True, "accepted": False}), 200
+
+    if attempt.status in {"verified", "reconciliation_required"}:
+        attempt.raw_payload = json.dumps(payload, ensure_ascii=False)[:10000]
+        db.session.commit()
+        return jsonify({"ok": True, "accepted": True, "duplicate": True}), 200
+
+    attempt.raw_payload = json.dumps(payload, ensure_ascii=False)[:10000]
+    attempt.result_code = "" if parsed["result_code"] is None else str(parsed["result_code"])
+    attempt.result_description = parsed["result_description"]
+    attempt.last_reconciled_at = datetime.utcnow()
+    order = attempt.order
+
+    if parsed["result_code"] == 0:
+        receipt = parsed["receipt"]
+        amount = parsed["amount"]
+        try:
+            amount_cents = int((float(amount) * 100) + 0.5) if amount is not None else 0
+        except (TypeError, ValueError):
+            amount_cents = 0
+        phone = parsed["phone"] or attempt.customer_phone
+        transaction = None
+        if receipt:
+            transaction = PaymentTransaction.query.filter_by(mpesa_receipt=receipt).first()
+        if transaction and transaction.order_id not in {None, order.id}:
+            order.payment_status = "Reconciliation required"
+            attempt.status = "reconciliation_required"
+            attempt.investigation_note = "Daraja receipt is already attached to another order."
+            db.session.add(FinancialAuditEvent(
+                event_type="duplicate_payment_detected",
+                entity_type="Order",
+                entity_id=order.id,
+                note=f"Receipt {receipt} already belongs to another order.",
+            ))
+        elif transaction:
+            transaction.order = order
+            transaction.payment_attempt = attempt
+            transaction.amount_cents = amount_cents or transaction.amount_cents
+            transaction.phone = phone
+            transaction.status = "verified"
+            attempt.status = "verified"
+        else:
+            transaction = PaymentTransaction(
+                order=order,
+                payment_attempt=attempt,
+                provider="Daraja STK Push",
+                mpesa_receipt=receipt or f"DARAJA-PENDING-{attempt.id}",
+                amount_cents=amount_cents or (order.total_cents or 0),
+                phone=phone,
+                status="verified",
+            )
+            transaction.transaction_time = datetime.utcnow()
+            db.session.add(transaction)
+            attempt.status = "verified"
+
+        if attempt.status == "verified":
+            expected = order.total_cents
+            actual = amount_cents or transaction.amount_cents
+            if expected is not None and actual != expected:
+                order.payment_status = "Reconciliation required"
+                attempt.status = "reconciliation_required"
+                transaction.discrepancy = "Amount differs from order total"
+            else:
+                order.payment_status = "Paid"
+                attempt.confirmed_at = datetime.utcnow()
+                attempt.last_reconciled_at = datetime.utcnow()
+                transaction.discrepancy = ""
+                db.session.add(FinancialAuditEvent(
+                    event_type="payment_confirmed",
+                    entity_type="Order",
+                    entity_id=order.id,
+                    note=f"Daraja STK Push confirmed by Safaricom receipt {receipt or 'not supplied'}.",
+                ))
+        db.session.commit()
+    else:
+        if parsed["result_code"] in {1032, 1037}:
+            attempt.status = "cancelled"
+            order.payment_status = "Cancelled"
+        else:
+            attempt.status = "failed"
+            order.payment_status = "Failed"
+        db.session.commit()
+    return jsonify({"ok": True, "accepted": True}), 200
+
+
+@public_bp.get("/api/payments/daraja/status")
+def daraja_stk_status():
+    reference = (request.args.get("reference") or "").strip().upper()
+    tracking_token = (request.args.get("tracking_token") or "").strip()
+    if not reference or not tracking_token:
+        return jsonify({"error": "Order reference and tracking token are required."}), 400
+    order = Order.query.filter_by(reference=reference, tracking_token=tracking_token).first()
+    if not order:
+        return jsonify({"error": "Order not found."}), 404
+    attempt = next(
+        (item for item in order.payment_attempts if item.payment_method == "Daraja STK Push"),
+        None,
+    )
+    if not attempt:
+        return jsonify({"payment_status": order.payment_status, "attempt_status": "none"})
+    if (
+        attempt.status == "pending"
+        and attempt.initiated_at
+        and (datetime.utcnow() - attempt.initiated_at).total_seconds() >= 150
+    ):
+        attempt.status = "cancelled"
+        attempt.result_code = "1037"
+        attempt.result_description = "M-Pesa payment prompt timed out before confirmation."
+        attempt.last_reconciled_at = datetime.utcnow()
+        order.payment_status = "Cancelled"
+        db.session.commit()
+    return jsonify({
+        "payment_status": order.payment_status,
+        "attempt_status": attempt.status,
+        "result_code": attempt.result_code,
+        "result_description": attempt.result_description,
+    })
 
 @csrf.exempt
 @public_bp.post("/webhooks/brevo/email-events")

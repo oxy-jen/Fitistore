@@ -76,6 +76,17 @@ class Config:
     GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
     PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "https://fitystore.top").strip().rstrip("/")
     ANDROID_PACKAGE_ID = os.environ.get("ANDROID_PACKAGE_ID", "top.fitystore.app").strip()
+    DARAJA_ENVIRONMENT = os.environ.get("DARAJA_ENVIRONMENT", "sandbox").strip().lower()
+    DARAJA_CONSUMER_KEY = os.environ.get("DARAJA_CONSUMER_KEY", "").strip()
+    DARAJA_CONSUMER_SECRET = os.environ.get("DARAJA_CONSUMER_SECRET", "").strip()
+    DARAJA_BUSINESS_SHORT_CODE = os.environ.get("DARAJA_BUSINESS_SHORT_CODE", "").strip()
+    DARAJA_PASSKEY = os.environ.get("DARAJA_PASSKEY", "").strip()
+    DARAJA_CALLBACK_URL = os.environ.get("DARAJA_CALLBACK_URL", "").strip()
+    DARAJA_ACCOUNT_REFERENCE = os.environ.get("DARAJA_ACCOUNT_REFERENCE", "FITYSTORES").strip()[:12] or "FITYSTORES"
+    DARAJA_TRANSACTION_TYPE = os.environ.get(
+        "DARAJA_TRANSACTION_TYPE",
+        "CustomerPayBillOnline",
+    ).strip()
     ANDROID_ASSETLINKS_SHA256_CERT_FINGERPRINTS = os.environ.get(
         "ANDROID_ASSETLINKS_SHA256_CERT_FINGERPRINTS", ""
     )
