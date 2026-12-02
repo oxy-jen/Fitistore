@@ -860,6 +860,12 @@
 .tr-quick-card>a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #eceef1;color:#242424;font-size:13px;font-weight:650}
 .tr-quick-card>a b{font-size:21px;font-weight:400;color:#727985}
 .tr-data-note{margin:0;padding:13px 15px;border-radius:10px;background:#f2f4f7;color:#586171;font-size:11px;line-height:1.65}
+.tr-map-card{margin-top:16px;padding:14px;border:1px solid var(--tr-border);border-radius:12px;background:#fff}
+.tr-map-card h4{margin:0 0 6px;font-size:15px}
+.tr-map-card p{margin:0 0 10px;color:var(--tr-muted);font-size:12px;line-height:1.55}
+.tr-map-canvas{height:300px;border:1px solid #e1e5eb;border-radius:10px;background:#f1f3f5;z-index:0}
+.tr-map-status{margin:10px 0 0!important;font-weight:650}
+.tr-map-disclaimer{margin:10px 0 0!important;font-size:11px!important}
 .tr-bottom-cta{margin-top:10px}
 @media(max-width:900px){.tr-track-grid{grid-template-columns:minmax(0,1fr) 270px;gap:16px}.tr-track-sidebar{top:86px}.tr-order-header{padding:20px}.tracking-layout{padding:20px}}
 @media(max-width:720px){.tr-track-grid{grid-template-columns:1fr;gap:18px}.tr-track-sidebar{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}.tr-data-note{grid-column:1/-1}.tr-search-card{padding:18px}.tr-order-header{padding:18px}.tracking-layout{padding:18px}.tr-bottom-cta{margin-top:0}}
@@ -1141,9 +1147,27 @@
                             {{ 'Collection Point' if order.fulfilment_method == 'Collection' else 'Delivery Information' }}
                         </h3>
 
-                        <p>
-                            {{ settings.collection_instructions if order.fulfilment_method == 'Collection' else settings.delivery_area }}
-                        </p>
+                        {% if order.fulfilment_method == 'Collection' %}
+                        <p>{{ settings.collection_instructions }}</p>
+                        {% else %}
+                        <p><strong>Delivery coverage:</strong> {{ settings.delivery_area or 'The seller will confirm delivery availability.' }}</p>
+                        {% set saved_delivery_address = [order.delivery_county, order.delivery_town, order.delivery_estate, order.delivery_street, order.delivery_landmark]|reject('equalto', '')|join(', ') %}
+                        {% if saved_delivery_address %}
+                        <p><strong>Delivery destination:</strong> {{ saved_delivery_address }}</p>
+                        {% endif %}
+                        {% if tracking_map %}
+                        <section class="tr-map-card" aria-labelledby="tr-map-title">
+                            <h4 id="tr-map-title">Delivery map</h4>
+                            <p>The destination pin is from the address provided at checkout. Updates appear when recorded by the FityStores team.</p>
+                            <div id="order-tracking-map" class="tr-map-canvas" role="application" aria-label="Map showing delivery destination and recorded team location updates"></div>
+                            <p id="order-tracking-map-status" class="tr-map-status" role="status" aria-live="polite">Loading delivery map…</p>
+                            <p class="tr-map-disclaimer">The dashed line is illustrative, not a road route. Positions are manually recorded by FityStores; this map does not provide live GPS tracking. Map data © OpenStreetMap contributors.</p>
+                        </section>
+                        <script id="order-tracking-map-data" type="application/json">{{ tracking_map|tojson }}</script>
+                        {% elif order.delivery_latitude is none or order.delivery_longitude is none %}
+                        <p>A map pin was not saved for this order, so map tracking is unavailable.</p>
+                        {% endif %}
+                        {% endif %}
 
                         {% if order.status == 'Ready for collection' %}
 
@@ -1298,6 +1322,9 @@
     }
 })();
 </script>
+
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script defer src="{{ url_for('static', filename='js/order-tracking-map.js') }}?v=delivery-map-1"></script>
 
 {% endblock %}
 

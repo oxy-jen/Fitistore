@@ -609,6 +609,13 @@ class Order(TimestampMixin, db.Model):
     customer_phone = db.Column(db.String(40))
     fulfilment_method = db.Column(db.String(30), nullable=False)
     instructions = db.Column(db.Text, default="")
+    delivery_county = db.Column(db.String(80), nullable=False, default="")
+    delivery_town = db.Column(db.String(100), nullable=False, default="")
+    delivery_estate = db.Column(db.String(120), nullable=False, default="")
+    delivery_street = db.Column(db.String(120), nullable=False, default="")
+    delivery_landmark = db.Column(db.String(180), nullable=False, default="")
+    delivery_latitude = db.Column(db.Float)
+    delivery_longitude = db.Column(db.Float)
     status = db.Column(db.String(40), default="Order received", nullable=False)
     payment_status = db.Column(db.String(40), default="Awaiting payment", nullable=False)
     payment_reference = db.Column(db.String(120), default="")
@@ -623,6 +630,12 @@ class Order(TimestampMixin, db.Model):
     items = db.relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
     history = db.relationship("OrderStatusHistory", back_populates="order", cascade="all, delete-orphan", order_by="OrderStatusHistory.created_at.desc()")
     payment_attempts = db.relationship("PaymentAttempt", back_populates="order", cascade="all, delete-orphan", order_by="PaymentAttempt.created_at.desc()")
+    location_updates = db.relationship(
+        "OrderLocationUpdate",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderLocationUpdate.created_at.asc()",
+    )
 
 class OrderItem(TimestampMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -652,6 +665,23 @@ class OrderStatusHistory(TimestampMixin, db.Model):
     note = db.Column(db.Text, default="")
     order = db.relationship("Order", back_populates="history")
     admin = db.relationship("AdminUser")
+
+
+class OrderLocationUpdate(TimestampMixin, db.Model):
+    __tablename__ = "order_location_update"
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("order.id", ondelete="CASCADE"), nullable=False, index=True)
+    admin_id = db.Column(db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL"))
+    label = db.Column(db.String(180), nullable=False)
+    latitude = db.Column(db.Float, nullable=False)
+    longitude = db.Column(db.Float, nullable=False)
+    order = db.relationship("Order", back_populates="location_updates")
+    admin = db.relationship("AdminUser")
+    __table_args__ = (
+        CheckConstraint("latitude >= -90 AND latitude <= 90", name="ck_order_location_update_latitude"),
+        CheckConstraint("longitude >= -180 AND longitude <= 180", name="ck_order_location_update_longitude"),
+    )
+
 
 class Review(TimestampMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)

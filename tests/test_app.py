@@ -2639,6 +2639,128 @@ def test_whatsapp_checkout_creates_pending_order(client):
     assert b"A submitted M-Pesa reference or screenshot is not confirmation of payment." in rv.data
     assert b"payment-policy" in rv.data
 
+
+def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_updates(client, app):
+    sign_in_verified_customer(client)
+    checkout_page = client.get("/checkout")
+    assert checkout_page.status_code == 200
+    assert b'id="delivery-map"' in checkout_page.data
+    assert b'name="delivery_latitude"' in checkout_page.data
+    assert b'name="delivery_longitude"' in checkout_page.data
+    checkout_data = {
+        "cart_json": '[{"product_id":1,"quantity":1}]',
+        "customer_name": "A",
+        "customer_phone": "0700",
+        "fulfilment_method": "Nearby delivery",
+    }
+
+    incomplete = client.post("/checkout", data=checkout_data, follow_redirects=True)
+    assert b"complete the county, town, estate/building, street, and landmark" in incomplete.data
+    with app.app_context():
+        assert Order.query.count() == 0
+
+    checkout_data.update({
+        "delivery_county": "Nyeri",
+        "delivery_town": "Othaya",
+        "delivery_estate": "Market View",
+        "delivery_street": "Station Road",
+        "delivery_landmark": "Near the market",
+        "delivery_latitude": "-0.548100",
+        "delivery_longitude": "36.953200",
+    })
+    checkout_data["delivery_latitude"] = "not-a-coordinate"
+    invalid_pin = client.post("/checkout", data=checkout_data, follow_redirects=True)
+    assert b"valid latitude and longitude coordinates" in invalid_pin.data
+    with app.app_context():
+        assert Order.query.count() == 0
+    checkout_data["delivery_latitude"] = "-0.548100"
+    created = client.post("/checkout", data=checkout_data)
+    assert created.status_code == 200
+    assert b"Open WhatsApp" in created.data
+
+    with app.app_context():
+        order = Order.query.one()
+        order_id = order.id
+        reference = order.reference
+        token = order.tracking_token
+        assert order.delivery_county == "Nyeri"
+        assert order.delivery_town == "Othaya"
+        assert order.delivery_estate == "Market View"
+        assert order.delivery_street == "Station Road"
+        assert order.delivery_landmark == "Near the market"
+        assert order.delivery_latitude == pytest.approx(-0.5481)
+        assert order.delivery_longitude == pytest.approx(36.9532)
+        assert "Delivery address: County: Nyeri" in order.instructions
+
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    invalid_update = client.post(f"/admin/orders/{order_id}", data={
+        "status": "Order received",
+        "payment_status": "Awaiting payment",
+        "notes": "",
+        "tracking_location_label": "Outside the valid range",
+        "tracking_location_latitude": "91",
+        "tracking_location_longitude": "36.95",
+    }, follow_redirects=True)
+    assert b"coordinates are outside the valid range" in invalid_update.data
+    with app.app_context():
+        from app.models import OrderLocationUpdate
+        assert OrderLocationUpdate.query.filter_by(order_id=order_id).count() == 0
+
+    admin_page = client.get("/admin/orders")
+    assert admin_page.status_code == 200
+    assert b"Add delivery location update" in admin_page.data
+    recorded = client.post(f"/admin/orders/{order_id}", data={
+        "status": "Order received",
+        "payment_status": "Awaiting payment",
+        "notes": "",
+        "tracking_location_label": "Othaya town centre",
+        "tracking_location_latitude": "-0.549000",
+        "tracking_location_longitude": "36.954000",
+    }, follow_redirects=True)
+    assert recorded.status_code == 200
+    assert b"Order updated" in recorded.data
+
+    with app.app_context():
+        from app.models import OrderLocationUpdate
+        update = OrderLocationUpdate.query.filter_by(order_id=order_id).one()
+        assert update.label == "Othaya town centre"
+        assert update.admin.username == "owner"
+
+    denied = client.get("/track", query_string={"reference": reference, "tracking_token": "wrong"})
+    assert b"Delivery map" not in denied.data
+    tracking = client.get("/track", query_string={"reference": reference, "tracking_token": token})
+    assert tracking.status_code == 200
+    assert b"Delivery map" in tracking.data
+    assert b"Market View" in tracking.data
+    assert b"Othaya town centre" in tracking.data
+    assert b"does not provide live GPS tracking" in tracking.data
+
+
+def test_order_tracking_schema_migration_is_repeatable_and_preserves_orders(app):
+    from app.models import OrderLocationUpdate
+
+    with app.app_context():
+        existing_order = Order(
+            reference="FITY-MAP-MIGRATION-1",
+            fulfilment_method="Collection",
+            tracking_token="private-map-migration-token",
+        )
+        db.session.add(existing_order)
+        db.session.commit()
+        OrderLocationUpdate.__table__.drop(db.engine, checkfirst=True)
+        db.session.remove()
+
+    runner = app.test_cli_runner()
+    first = runner.invoke(args=["migrate-order-tracking-schema"])
+    second = runner.invoke(args=["migrate-order-tracking-schema"])
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+
+    with app.app_context():
+        assert Order.query.filter_by(reference="FITY-MAP-MIGRATION-1").one()
+        assert inspect(db.engine).has_table("order_location_update")
+
+
 def test_admin_requires_login(client):
     rv = client.get("/admin/", follow_redirects=False)
     assert rv.status_code in (302, 401)

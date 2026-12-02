@@ -20,7 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 from app.extensions import db
-from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, HomeCategoryCustomCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingAutomationSettings, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
+from app.models import AdminUser, CustomerAccount, CustomerCart, CustomerOrderLink, Category, CategoryThumbnail, HomeCategoryCard, HomeCategoryCustomCard, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, MambaCollection, MambaCollectionItem, Order, OrderItem, OrderLocationUpdate, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductEnquiry, ProductImage, ProductSuggestion, ProductVariant, ProductVariantDetails, RefundRequest, RestockAlert, Review, ShopSettings, CustomerConsentEvent, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDeliveryAttempt, EmailDeliveryInvestigation, EmailDeliveryInvestigationEvent, EmailDraft, EmailMessage, EmailTemplate, EmailWorkerRun, MarketingAutomationSettings, MarketingSuppressionCase, MarketingSuppressionEvent, EmailLegacyPayloadReviewEvent
 from app.services.mamba_collection import MAMBA_CATEGORY_NAMES, mamba_collection_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, CATEGORY_GROUPS_BY_KEY, category_group_key, category_thumbnails_schema_ready
 from app.services.home_category_cards import (
@@ -2945,6 +2945,32 @@ def update_order(order_id):
     order = Order.query.get_or_404(order_id)
     try:
         changes = update_order_status(order, request.form.get("status", order.status), request.form.get("payment_status", order.payment_status), request.form.get("notes", order.notes), current_user)
+        location_label = (request.form.get("tracking_location_label") or "").strip()
+        raw_latitude = (request.form.get("tracking_location_latitude") or "").strip()
+        raw_longitude = (request.form.get("tracking_location_longitude") or "").strip()
+        location_update_added = False
+        if location_label or raw_latitude or raw_longitude:
+            if order.fulfilment_method == "Collection":
+                raise ValueError("Map location updates are only available for delivery orders.")
+            if not location_label or not raw_latitude or not raw_longitude:
+                raise ValueError("Enter a location label, latitude, and longitude together for a map update.")
+            try:
+                latitude = float(raw_latitude)
+                longitude = float(raw_longitude)
+            except ValueError as exc:
+                raise ValueError("Enter valid numeric coordinates for the map update.") from exc
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                raise ValueError("The map update coordinates are outside the valid range.")
+            if len(location_label) > 180:
+                raise ValueError("The map update label must be 180 characters or fewer.")
+            db.session.add(OrderLocationUpdate(
+                order=order,
+                admin=current_user,
+                label=location_label,
+                latitude=latitude,
+                longitude=longitude,
+            ))
+            location_update_added = True
         db.session.commit()
         status_email_outcome = None
         if any(field == "status" for field, _old, _new in changes):
@@ -2982,7 +3008,7 @@ def update_order(order_id):
                 notify_order_event(order, "payment_failed", f"payment-failed:{event.id}" if event else f"payment-failed:{order.id}")
             except Exception as exc:
                 current_app.logger.error("payment_failure_notification_queue_failed order_id=%s error_type=%s", order.id, type(exc).__name__)
-        flash("Order updated." if changes else "No status change was needed.", "success")
+        flash("Order updated." if changes or location_update_added else "No status change was needed.", "success")
         if status_email_outcome == "queued":
             flash("Customer status email is awaiting provider delivery or recovery.", "info")
         elif status_email_outcome == "sending":

@@ -902,7 +902,43 @@ def restock_alert(slug):
 
 
 def render_tracking_page(order=None):
-    return render_template("track_order.html", title="Track order", order=order, tracking_steps=tracking_steps_for(order))
+    tracking_map = None
+    if (
+        order
+        and order.fulfilment_method != "Collection"
+        and order.delivery_latitude is not None
+        and order.delivery_longitude is not None
+    ):
+        address = ", ".join(filter(None, (
+            order.delivery_county,
+            order.delivery_town,
+            order.delivery_estate,
+            order.delivery_street,
+            order.delivery_landmark,
+        )))
+        tracking_map = {
+            "destination": {
+                "latitude": order.delivery_latitude,
+                "longitude": order.delivery_longitude,
+                "label": address or "Delivery destination",
+            },
+            "updates": [
+                {
+                    "latitude": update.latitude,
+                    "longitude": update.longitude,
+                    "label": update.label,
+                    "time": update.created_at.strftime("%d %b %Y, %H:%M"),
+                }
+                for update in order.location_updates[-30:]
+            ],
+        }
+    return render_template(
+        "track_order.html",
+        title="Track order",
+        order=order,
+        tracking_steps=tracking_steps_for(order),
+        tracking_map=tracking_map,
+    )
 
 
 @public_bp.route("/track", methods=["GET", "POST"])
@@ -1534,6 +1570,52 @@ def checkout():
         return redirect(url_for("customer.login", next=url_for("public.checkout")))
     settings = current_settings()
     if request.method == "POST":
+        fulfilment_method = (request.form.get("fulfilment_method", "Collection") or "").strip()
+        delivery_details = None
+        delivery_address = ""
+        if fulfilment_method == "Nearby delivery":
+            delivery_details = {
+                "county": (request.form.get("delivery_county") or "").strip(),
+                "town": (request.form.get("delivery_town") or "").strip(),
+                "estate": (request.form.get("delivery_estate") or "").strip(),
+                "street": (request.form.get("delivery_street") or "").strip(),
+                "landmark": (request.form.get("delivery_landmark") or "").strip(),
+            }
+            field_limits = {
+                "county": 80,
+                "town": 100,
+                "estate": 120,
+                "street": 120,
+                "landmark": 180,
+            }
+            if any(
+                not delivery_details[field] or len(delivery_details[field]) > limit
+                for field, limit in field_limits.items()
+            ):
+                flash("For delivery, complete the county, town, estate/building, street, and landmark fields within their limits.", "error")
+                return redirect(url_for("public.checkout"))
+            try:
+                delivery_details["latitude"] = float(request.form.get("delivery_latitude", ""))
+                delivery_details["longitude"] = float(request.form.get("delivery_longitude", ""))
+            except (TypeError, ValueError):
+                flash("Pin your delivery location on the map or enter valid latitude and longitude coordinates.", "error")
+                return redirect(url_for("public.checkout"))
+            if not (
+                -90 <= delivery_details["latitude"] <= 90
+                and -180 <= delivery_details["longitude"] <= 180
+            ):
+                flash("The delivery map coordinates are outside the valid range.", "error")
+                return redirect(url_for("public.checkout"))
+            delivery_address = "Delivery address: " + ", ".join(
+                f"{label}: {delivery_details[field]}"
+                for field, label in (
+                    ("county", "County"),
+                    ("town", "Town/area"),
+                    ("estate", "Estate/building"),
+                    ("street", "Street/road"),
+                    ("landmark", "Landmark"),
+                )
+            )
         try:
             raw_items = request.get_json(silent=True) if request.is_json else {"items": json.loads(request.form.get("cart_json", "[]") or "[]")}
         except json.JSONDecodeError:
@@ -1543,12 +1625,18 @@ def checkout():
             raw_items.get("items", []),
             request.form.get("customer_name", ""),
             request.form.get("customer_phone", ""),
-            request.form.get("fulfilment_method", "Collection"),
-            "\n".join(filter(None, [request.form.get("instructions", "").strip(), "M-Pesa payer: " + request.form.get("mpesa_payer_name", "").strip(), "M-Pesa payment phone: " + request.form.get("mpesa_payer_phone", "").strip(), "Delivery address: " + request.form.get("delivery_address", "").strip()])),
+            fulfilment_method,
+            "\n".join(filter(None, [
+                request.form.get("instructions", "").strip(),
+                "M-Pesa payer: " + request.form.get("mpesa_payer_name", "").strip(),
+                "M-Pesa payment phone: " + request.form.get("mpesa_payer_phone", "").strip(),
+                delivery_address,
+            ])),
             request.form.get("payment_reference", ""),
             proof_filename,
             session.get("referral_code", ""),
             customer_account_id=current_user.id if isinstance(current_user._get_current_object(), CustomerAccount) and current_user.email_verified_at else None,
+            delivery_details=delivery_details,
         )
         if not order:
             flash("Your cart could not be checked out. Please review the items and stock levels.", "error")

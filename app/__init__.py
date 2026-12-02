@@ -1532,6 +1532,90 @@ def register_cli(app: Flask):
             ) from None
         click.echo("Product details schema is ready. Existing product and order records were not changed.")
 
+    @app.cli.command("migrate-order-tracking-schema")
+    def migrate_order_tracking_schema():
+        """Add structured delivery destinations and staff-recorded map updates."""
+        from sqlalchemy import inspect, text
+        from .models import OrderLocationUpdate
+
+        dialect = db.engine.dialect.name
+        if dialect not in {"sqlite", "postgresql"}:
+            raise click.ClickException("Order tracking migration supports SQLite and PostgreSQL only.")
+        order_migrations = {
+            "delivery_county": "VARCHAR(80) NOT NULL DEFAULT ''",
+            "delivery_town": "VARCHAR(100) NOT NULL DEFAULT ''",
+            "delivery_estate": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "delivery_street": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "delivery_landmark": "VARCHAR(180) NOT NULL DEFAULT ''",
+            "delivery_latitude": "FLOAT",
+            "delivery_longitude": "FLOAT",
+        }
+        try:
+            with db.engine.begin() as connection:
+                inspector = inspect(connection)
+                required = {"order", "admin_user"}
+                missing = required - set(inspector.get_table_names())
+                if missing:
+                    raise click.ClickException(
+                        "Order tracking migration requires existing table(s): "
+                        + ", ".join(sorted(missing))
+                        + ". Initialize the store database first."
+                    )
+                if dialect == "postgresql":
+                    connection.execute(text("SELECT pg_advisory_xact_lock(724930135)"))
+                    migration_path = Path(__file__).resolve().parent.parent / "migrations" / "20261204_order_delivery_tracking.sql"
+                    for statement in migration_path.read_text(encoding="utf-8").split(";"):
+                        if statement.strip():
+                            connection.execute(text(statement.strip()))
+                else:
+                    order_columns = {
+                        column["name"] for column in inspect(connection).get_columns("order")
+                    }
+                    for column_name, declaration in order_migrations.items():
+                        if column_name not in order_columns:
+                            connection.execute(text(
+                                f'ALTER TABLE "order" ADD COLUMN {column_name} {declaration}'
+                            ))
+                    OrderLocationUpdate.__table__.create(bind=connection, checkfirst=True)
+
+                inspector = inspect(connection)
+                order_columns = {
+                    column["name"] for column in inspector.get_columns("order")
+                }
+                missing_order_columns = set(order_migrations) - order_columns
+                location_columns = {
+                    column["name"]
+                    for column in inspector.get_columns(OrderLocationUpdate.__tablename__)
+                }
+                expected_location_columns = {
+                    column.name for column in OrderLocationUpdate.__table__.columns
+                }
+                missing_location_columns = expected_location_columns - location_columns
+                if missing_order_columns or missing_location_columns:
+                    missing_details = []
+                    if missing_order_columns:
+                        missing_details.append(
+                            "order." + ", order.".join(sorted(missing_order_columns))
+                        )
+                    if missing_location_columns:
+                        missing_details.append(
+                            OrderLocationUpdate.__tablename__ + "."
+                            + ", ".join(sorted(missing_location_columns))
+                        )
+                    raise click.ClickException(
+                        "Order tracking schema is incomplete: "
+                        + "; ".join(missing_details)
+                    )
+        except click.ClickException:
+            raise
+        except Exception as exc:
+            app.logger.exception("Order tracking schema migration failed.")
+            raise click.ClickException(
+                f"Order tracking migration failed ({type(exc).__name__}); "
+                "existing order records were preserved."
+            ) from None
+        click.echo("Order tracking schema is ready. Existing orders were preserved.")
+
     @app.cli.command("migrate-product-image-crops")
     def migrate_product_image_crops():
         """Create additive per-image crop settings without changing product images."""
@@ -1844,6 +1928,23 @@ def ensure_columns():
     from sqlalchemy import inspect, text
     inspector = inspect(db.engine)
     table_names = inspector.get_table_names()
+
+    if "order" in table_names:
+        order_columns = {column["name"] for column in inspector.get_columns("order")}
+        order_migrations = {
+            "delivery_county": "VARCHAR(80) NOT NULL DEFAULT ''",
+            "delivery_town": "VARCHAR(100) NOT NULL DEFAULT ''",
+            "delivery_estate": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "delivery_street": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "delivery_landmark": "VARCHAR(180) NOT NULL DEFAULT ''",
+            "delivery_latitude": "FLOAT",
+            "delivery_longitude": "FLOAT",
+        }
+        for column_name, declaration in order_migrations.items():
+            if column_name not in order_columns:
+                db.session.execute(text(
+                    f'ALTER TABLE "order" ADD COLUMN {column_name} {declaration}'
+                ))
 
     if "product" in table_names:
         product_columns = {column["name"] for column in inspector.get_columns("product")}

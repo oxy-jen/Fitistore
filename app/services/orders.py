@@ -64,18 +64,26 @@ def allowed_order_statuses(order):
 def make_reference():
     return "FITYSTORES-" + datetime.utcnow().strftime("%y%m%d") + "-" + token_hex(3).upper()
 
-def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_method, instructions, payment_reference="", payment_proof_filename="", referral_code="", customer_account_id=None):
+def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_method, instructions, payment_reference="", payment_proof_filename="", referral_code="", customer_account_id=None, delivery_details=None):
     validation = validate_cart(raw_items)
     if not validation.lines:
         return None, validation
     referral_code = (referral_code or "").strip().upper()
     referrer = CustomerProfile.query.filter_by(referral_code=referral_code).first() if referral_code else None
+    delivery_details = delivery_details or {}
     order = Order(
         reference=make_reference(),
         customer_name=(customer_name or "").strip(),
         customer_phone=(customer_phone or "").strip(),
         fulfilment_method=fulfilment_method,
         instructions=(instructions or "").strip(),
+        delivery_county=delivery_details.get("county", ""),
+        delivery_town=delivery_details.get("town", ""),
+        delivery_estate=delivery_details.get("estate", ""),
+        delivery_street=delivery_details.get("street", ""),
+        delivery_landmark=delivery_details.get("landmark", ""),
+        delivery_latitude=delivery_details.get("latitude"),
+        delivery_longitude=delivery_details.get("longitude"),
         total_cents=validation.total_cents,
         has_unconfirmed_prices=validation.has_unconfirmed_prices,
         referral_code=referral_code if referrer else "",
