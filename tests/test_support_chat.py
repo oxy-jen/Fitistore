@@ -370,8 +370,8 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
     assert f"Private Tracking Code: {tracking_code}" in verified.json["bot_message"]["body"]
     assert "connecting you now" not in verified.json["bot_message"]["body"].lower()
     assert verified.json["quick_replies"] == [
-        {"label": "Connect me to customer care", "action": "escalate"},
-        {"label": "I’m satisfied", "action": "resolve"},
+        {"label": "Yes, this is my order", "message": "yes", "action": "reply"},
+        {"label": "No, this is not my order", "message": "no", "action": "reply"},
     ]
     order_details = verified.json["bot_message"]["order_details"]
     assert order_details["reference"] == order_reference
@@ -445,6 +445,157 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
         ).count() >= 3
         assert EmailMessage.query.filter_by(kind="support_request").count() == 1
     assert len(admin.get("/admin/support/api/conversations").json["conversations"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("yes", True),
+        ("y", True),
+        ("ys", True),
+        ("es", True),
+        ("no", False),
+        ("n", False),
+        ("nope", False),
+        ("I don't think", False),
+        ("I don't", False),
+        ("not sure", None),
+    ],
+)
+def test_order_confirmation_recognizes_short_customer_answers(reply, expected):
+    from app.support.routes import _order_decision
+
+    assert _order_decision(reply) is expected
+
+
+def test_customer_confirms_order_then_rates_satisfaction(support_app):
+    from app.models import Order
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    order_reference = "FITYSTORES-260502-YES123"
+    tracking_code = "customer_confirmed_order_code"
+    with support_app.app_context():
+        db.session.add(
+            Order(
+                reference=order_reference,
+                tracking_token=tracking_code,
+                fulfilment_method="Collection",
+            )
+        )
+        db.session.commit()
+
+    conversation_id = _start_chat(
+        customer,
+        body="I already placed an order.",
+    ).json["conversation"]["id"]
+    reference = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": order_reference, "client_message_id": str(uuid4())},
+    )
+    assert "Private Tracking Code" in reference.json["bot_message"]["body"]
+    verified = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": tracking_code, "client_message_id": str(uuid4())},
+    )
+    assert verified.json["connect_to_agent"] is False
+    assert verified.json["quick_replies"][0]["message"] == "yes"
+
+    confirmation_id = str(uuid4())
+    confirmed = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "ys", "client_message_id": confirmation_id},
+    )
+    assert confirmed.status_code == 201
+    assert "Are you satisfied with this order update" in confirmed.json["bot_message"]["body"]
+    assert confirmed.json["quick_replies"] == [
+        {"label": "Connect me to customer care", "action": "escalate"},
+        {"label": "I’m satisfied", "action": "resolve"},
+    ]
+    retry = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "ys", "client_message_id": confirmation_id},
+    )
+    assert retry.status_code == 200
+    assert retry.json["bot_message"]["body"] == confirmed.json["bot_message"]["body"]
+
+    satisfied = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "es", "client_message_id": str(uuid4())},
+    )
+    assert satisfied.status_code == 201
+    assert satisfied.json["conversation"]["status"] == "closed"
+    assert "rate your support experience" in satisfied.json["bot_message"]["body"].lower()
+
+    rating = customer.post(
+        f"/support/conversations/{conversation_id}/rating",
+        json={"rating": 5},
+    )
+    assert rating.status_code == 201
+    assert rating.json["rating"] == 5
+
+
+def test_customer_rejecting_order_confirmation_is_connected_to_care(support_app):
+    from app.models import Order, SupportConversation, SupportMessage
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    order_reference = "FITYSTORES-260503-NO1234"
+    tracking_code = "customer_rejected_order_code"
+    with support_app.app_context():
+        db.session.add(
+            Order(
+                reference=order_reference,
+                tracking_token=tracking_code,
+                fulfilment_method="Collection",
+            )
+        )
+        db.session.commit()
+
+    conversation_id = _start_chat(
+        customer,
+        body="I already placed an order.",
+    ).json["conversation"]["id"]
+    customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": order_reference, "client_message_id": str(uuid4())},
+    )
+    customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": tracking_code, "client_message_id": str(uuid4())},
+    )
+    no_id = str(uuid4())
+    mismatch = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "I don't think", "client_message_id": no_id},
+    )
+    assert mismatch.status_code == 201
+    assert mismatch.json["connect_to_agent"] is True
+    assert "please wait" in mismatch.json["bot_message"]["body"].lower()
+
+    retry = customer.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "I don't think", "client_message_id": no_id},
+    )
+    assert retry.status_code == 200
+    assert retry.json["connect_to_agent"] is True
+
+    escalated = customer.post(
+        f"/support/conversations/{conversation_id}/escalate",
+        json={"prior_customer_message_id": no_id},
+    )
+    assert escalated.status_code == 200
+    assert escalated.json["conversation"]["escalation_requested"] is True
+    assert escalated.json["customer_message"]["body"] == "I don't think"
+    assert escalated.json["customer_message"]["client_message_id"] == no_id
+    with support_app.app_context():
+        assert SupportMessage.query.filter_by(
+            conversation_id=SupportConversation.query.filter_by(
+                public_id=conversation_id
+            ).one().id,
+            sender_type="customer",
+            body="Please connect me with customer care.",
+        ).count() == 0
 
 
 def test_waiting_reassurance_is_delayed_idempotent_and_resets_after_customer_message(support_app):

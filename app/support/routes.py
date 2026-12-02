@@ -47,7 +47,12 @@ from app.models import (
 from app.services.customer_mail import deliver_email, queue_email
 from app.services.support_chat import (
     PRESENCE_FRESHNESS,
+    ORDER_CONFIRMATION_ACCEPTED_MARKER,
+    ORDER_CONFIRMATION_PROMPT_MARKER,
     ORDER_DETAILS_SHARED_MARKER,
+    ORDER_SATISFACTION_PROMPT_MARKER,
+    ORDER_SATISFIED_MARKER,
+    ORDER_SUPPORT_HANDOFF_MARKER,
     SUPPORT_TOPICS,
     allow_support_action,
     can_access_support_conversation,
@@ -62,7 +67,9 @@ from app.services.support_chat import (
     support_bot_reply,
     support_order_detail_guidance,
     support_order_detail_prompt,
+    support_order_confirmation_replies,
     support_order_details_replies,
+    support_order_handoff_replies,
     support_order_detail_step,
     support_order_details_help_requested,
 )
@@ -494,13 +501,161 @@ def _bot_message_for_trigger(
 
 
 def _latest_order_detail_step(conversation: SupportConversation) -> str | None:
-    latest_bot_message = SupportMessage.query.filter(
+    latest_bot_message = _latest_assistant_message(conversation)
+    return support_order_detail_step(latest_bot_message.body if latest_bot_message else "")
+
+
+def _latest_assistant_message(conversation: SupportConversation) -> SupportMessage | None:
+    return SupportMessage.query.filter(
         SupportMessage.conversation_id == conversation.id,
         SupportMessage.sender_type == "agent",
         SupportMessage.sender_admin_id.is_(None),
         SupportMessage.sender_name == "FityStores Assistant",
     ).order_by(SupportMessage.id.desc()).first()
-    return support_order_detail_step(latest_bot_message.body if latest_bot_message else "")
+
+
+def _latest_order_followup_stage(conversation: SupportConversation) -> str | None:
+    latest_bot_message = _latest_assistant_message(conversation)
+    if not latest_bot_message:
+        return None
+    if ORDER_CONFIRMATION_ACCEPTED_MARKER in latest_bot_message.body:
+        return "satisfaction"
+    if ORDER_SATISFACTION_PROMPT_MARKER in latest_bot_message.body:
+        return "satisfaction"
+    if (
+        ORDER_DETAILS_SHARED_MARKER in latest_bot_message.body
+        or ORDER_CONFIRMATION_PROMPT_MARKER in latest_bot_message.body
+    ):
+        return "confirmation"
+    return None
+
+
+def _order_decision(body: str) -> bool | None:
+    normalized = (body or "").casefold().replace("’", "'")
+    normalized = normalized.replace("don't", "dont").replace("do not", "dont")
+    normalized = " ".join(re.sub(r"[^a-z0-9]+", " ", normalized).split())
+    affirmative = {
+        "yes",
+        "y",
+        "ys",
+        "es",
+        "yeah",
+        "yep",
+        "correct",
+        "satisfied",
+        "im satisfied",
+        "i am satisfied",
+        "happy",
+    }
+    negative = {
+        "no",
+        "n",
+        "nope",
+        "i dont",
+        "i dont think",
+        "i dont think so",
+        "not satisfied",
+        "im not satisfied",
+        "not happy",
+        "im not happy",
+        "still need help",
+        "need help",
+        "not my order",
+        "wrong order",
+        "incorrect",
+    }
+    if normalized in affirmative or normalized.startswith(("yes ", "yeah ", "yep ")):
+        return True
+    if normalized in negative or normalized.startswith(
+        (
+            "no ",
+            "nope ",
+            "i dont ",
+            "not satisfied ",
+            "im not satisfied ",
+            "not happy ",
+            "im not happy ",
+            "still need help ",
+            "need help ",
+            "not my order ",
+            "wrong order ",
+            "incorrect ",
+        )
+    ):
+        return False
+    return None
+
+
+def _order_confirmation_prompt() -> str:
+    return (
+        f"{ORDER_CONFIRMATION_PROMPT_MARKER}\n"
+        "Does this look like the correct order? Reply Yes if it is, or No if it isn’t."
+    )
+
+
+def _order_satisfaction_question() -> str:
+    return (
+        "Are you satisfied with this order update? Reply Yes if you’re satisfied, or "
+        "No if you’d like customer care to help."
+    )
+
+
+def _order_satisfaction_prompt() -> str:
+    return f"{ORDER_SATISFACTION_PROMPT_MARKER}\n{_order_satisfaction_question()}"
+
+
+def _order_confirmation_reply(body: str) -> tuple[str, list[dict[str, str]], bool]:
+    is_correct = _order_decision(body)
+    if is_correct is True:
+        return (
+            f"{ORDER_CONFIRMATION_ACCEPTED_MARKER}\n"
+            f"Thanks for confirming. {_order_satisfaction_question()}",
+            support_order_details_replies(),
+            False,
+        )
+    if is_correct is False:
+        return (
+            f"{ORDER_SUPPORT_HANDOFF_MARKER}\n"
+            "I’m sorry this doesn’t look like the correct order. I’ll connect you with "
+            "customer care to verify it. Please wait while I get someone to help.",
+            support_order_handoff_replies(),
+            True,
+        )
+    return (
+        _order_confirmation_prompt(),
+        support_order_confirmation_replies(),
+        False,
+    )
+
+
+def _order_satisfaction_reply(
+    body: str,
+) -> tuple[str, list[dict[str, str]], bool, bool]:
+    is_satisfied = _order_decision(body)
+    if is_satisfied is True:
+        return (
+            f"{ORDER_SATISFIED_MARKER}\n"
+            "Thank you for confirming. I’m glad I could help. Please rate your support "
+            "experience below.",
+            [],
+            False,
+            True,
+        )
+    if is_satisfied is False:
+        return (
+            f"{ORDER_SUPPORT_HANDOFF_MARKER}\n"
+            "I understand. I’ll connect you with customer care now. Please wait while "
+            "I get someone to help.",
+            support_order_handoff_replies(),
+            True,
+            False,
+        )
+    return (
+        _order_satisfaction_prompt(),
+        support_order_details_replies(),
+        False,
+        False,
+    )
 
 
 def _parse_order_reference(value: str) -> str | None:
@@ -597,7 +752,7 @@ def _order_detail_reply(
         f"Order Reference: {order.reference}\n"
         f"Private Tracking Code: {order.tracking_token}\n"
         "I found your order. Its latest progress and item details are below.",
-        support_order_details_replies(),
+        support_order_confirmation_replies(),
         False,
     )
 
@@ -1026,8 +1181,6 @@ def customer_send_message(public_id: str):
     if not current_customer():
         return jsonify({"error": "Sign in with your FityStores account to use chat."}), 401
     conversation = _find_owned_conversation(public_id)
-    if conversation.status == "closed":
-        return jsonify({"error": "This conversation is closed. Start a new chat for more help."}), 409
     body, client_message_id, attachment, attachment_error = _message_request_data()
     if attachment_error:
         return jsonify({"error": attachment_error}), 400
@@ -1058,23 +1211,57 @@ def customer_send_message(public_id: str):
         previous_bot_message = _bot_message_for_trigger(conversation, client_message_id)
         if previous_bot_message and (
             support_order_detail_step(previous_bot_message.body)
-            or ORDER_DETAILS_SHARED_MARKER in previous_bot_message.body
+            or any(
+                marker in previous_bot_message.body
+                for marker in (
+                    ORDER_DETAILS_SHARED_MARKER,
+                    ORDER_CONFIRMATION_PROMPT_MARKER,
+                    ORDER_CONFIRMATION_ACCEPTED_MARKER,
+                    ORDER_SATISFACTION_PROMPT_MARKER,
+                    ORDER_SUPPORT_HANDOFF_MARKER,
+                    ORDER_SATISFIED_MARKER,
+                )
+            )
         ):
+            previous_body = previous_bot_message.body
+            is_waiting = (
+                conversation.status == "waiting"
+                and not conversation.escalation_requested_at
+            )
+            if (
+                ORDER_DETAILS_SHARED_MARKER in previous_body
+                or ORDER_CONFIRMATION_PROMPT_MARKER in previous_body
+            ):
+                retry_replies = support_order_confirmation_replies() if is_waiting else []
+            elif (
+                ORDER_CONFIRMATION_ACCEPTED_MARKER in previous_body
+                or ORDER_SATISFACTION_PROMPT_MARKER in previous_body
+            ):
+                retry_replies = support_order_details_replies() if is_waiting else []
+            elif ORDER_SUPPORT_HANDOFF_MARKER in previous_body:
+                retry_replies = support_order_handoff_replies() if is_waiting else []
+            else:
+                retry_replies = []
             return jsonify(
                 {
                     "message": message_payload(message),
                     "bot_message": _customer_message_payload(previous_bot_message),
-                    "quick_replies": (
-                        support_order_details_replies()
-                        if ORDER_DETAILS_SHARED_MARKER in previous_bot_message.body
-                        and conversation.status == "waiting"
-                        and not conversation.escalation_requested_at
-                        else []
+                    "quick_replies": retry_replies,
+                    "connect_to_agent": (
+                        ORDER_SUPPORT_HANDOFF_MARKER in previous_body and is_waiting
                     ),
-                    "connect_to_agent": False,
+                    "conversation": (
+                        conversation_payload(conversation)
+                        if ORDER_SATISFIED_MARKER in previous_body
+                        else None
+                    ),
                 }
             ), 200
+        if conversation.status == "closed":
+            return jsonify({"error": "This conversation is closed. Start a new chat for more help."}), 409
     else:
+        if conversation.status == "closed":
+            return jsonify({"error": "This conversation is closed. Start a new chat for more help."}), 409
         if not allow_support_action("support_message", identity, limit=20, window_minutes=5):
             return jsonify({"error": "You are sending messages too quickly. Please wait a moment."}), 429
         try:
@@ -1099,9 +1286,15 @@ def customer_send_message(public_id: str):
     bot_message = None
     quick_replies = []
     connect_to_agent = False
+    close_conversation = False
     if conversation.status == "waiting" and not conversation.escalation_requested_at:
         try:
             order_detail_step = _latest_order_detail_step(conversation)
+            order_followup_stage = (
+                _latest_order_followup_stage(conversation)
+                if not order_detail_step
+                else None
+            )
             if order_detail_step and attachment:
                 answer = (
                     "I’ve received your file. To continue with your order, "
@@ -1113,9 +1306,21 @@ def customer_send_message(public_id: str):
                     order_detail_step,
                     body,
                 )
+            elif order_followup_stage == "confirmation":
+                answer, quick_replies, connect_to_agent = _order_confirmation_reply(body)
+            elif order_followup_stage == "satisfaction":
+                (
+                    answer,
+                    quick_replies,
+                    connect_to_agent,
+                    close_conversation,
+                ) = _order_satisfaction_reply(body)
             else:
                 answer, quick_replies = support_bot_reply(conversation.topic, body)
-            if attachment and not order_detail_step:
+            if close_conversation:
+                conversation.status = "closed"
+                conversation.updated_at = datetime.utcnow()
+            if attachment and not order_detail_step and not order_followup_stage:
                 answer = (
                     "I’ve received your file. If you need a staff member to review it, "
                     "choose “Connect me to customer care” when you’re ready."
@@ -1135,12 +1340,24 @@ def customer_send_message(public_id: str):
             ), 503
         if bot_created:
             _emit_message(conversation, bot_message)
+        if close_conversation:
+            socketio.emit(
+                "closed",
+                {"conversation": conversation_payload(conversation)},
+                to=conversation_room(conversation),
+                namespace="/support",
+            )
     return jsonify(
         {
             "message": message_payload(message),
             "bot_message": _customer_message_payload(bot_message) if bot_message else None,
             "quick_replies": quick_replies,
             "connect_to_agent": connect_to_agent,
+            "conversation": (
+                conversation_payload(conversation)
+                if close_conversation
+                else None
+            ),
         }
     ), 201 if created else 200
 
@@ -1151,6 +1368,26 @@ def customer_request_agent(public_id: str):
     if not customer:
         return jsonify({"error": "Sign in with your FityStores account to use chat."}), 401
     conversation = _find_owned_conversation(public_id)
+    payload = request.get_json(silent=True) or {}
+    prior_message_id = payload.get("prior_customer_message_id")
+    prior_customer_message = None
+    if prior_message_id is not None:
+        if not isinstance(prior_message_id, str) or not _valid_message_id(prior_message_id):
+            return jsonify({"error": "Invalid customer message identifier."}), 400
+        prior_customer_message = SupportMessage.query.filter_by(
+            conversation_id=conversation.id,
+            client_message_id=prior_message_id,
+            sender_type="customer",
+            sender_account_id=customer.id,
+        ).first()
+        prior_bot_message = _bot_message_for_trigger(conversation, prior_message_id)
+        if (
+            not prior_customer_message
+            or _order_decision(prior_customer_message.body) is not False
+            or not prior_bot_message
+            or ORDER_SUPPORT_HANDOFF_MARKER not in prior_bot_message.body
+        ):
+            return jsonify({"error": "The customer-care request could not be verified."}), 409
     if conversation.status == "closed":
         return jsonify({"error": "This conversation is closed."}), 409
     if conversation.status == "assigned":
@@ -1179,16 +1416,19 @@ def customer_request_agent(public_id: str):
             conversation.escalation_requested_at or datetime.utcnow()
         )
         db.session.commit()
-        customer_message, customer_created = _store_message(
-            conversation,
-            "Please connect me with customer care.",
-            request_id,
-            sender_type="customer",
-            sender_name=(
-                f"{conversation.customer_first_name} {conversation.customer_last_name}".strip()
-            ),
-            sender_account_id=customer.id,
-        )
+        if prior_customer_message:
+            customer_message, customer_created = prior_customer_message, False
+        else:
+            customer_message, customer_created = _store_message(
+                conversation,
+                "Please connect me with customer care.",
+                request_id,
+                sender_type="customer",
+                sender_name=(
+                    f"{conversation.customer_first_name} {conversation.customer_last_name}".strip()
+                ),
+                sender_account_id=customer.id,
+            )
         bot_message, bot_created = _store_bot_message(
             conversation,
             (

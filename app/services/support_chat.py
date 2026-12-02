@@ -26,6 +26,11 @@ PRESENCE_FRESHNESS = timedelta(seconds=75)
 ORDER_REFERENCE_PROMPT = "Please enter your order reference"
 PRIVATE_TRACKING_CODE_PROMPT = "Please enter your Private Tracking Code"
 ORDER_DETAILS_SHARED_MARKER = "Order details for customer care:"
+ORDER_CONFIRMATION_PROMPT_MARKER = "Order confirmation prompt:"
+ORDER_CONFIRMATION_ACCEPTED_MARKER = "Order confirmation accepted:"
+ORDER_SATISFACTION_PROMPT_MARKER = "Order satisfaction prompt:"
+ORDER_SUPPORT_HANDOFF_MARKER = "Order support handoff:"
+ORDER_SATISFIED_MARKER = "Order support resolved:"
 _RESOLUTION_REPLIES = (
     {"label": "That answered my question", "action": "resolve"},
     {"label": "Connect me to customer care", "action": "escalate"},
@@ -44,6 +49,17 @@ def _message_replies(*items: tuple[str, str]) -> list[dict[str, str]]:
         {"label": label, "message": message, "action": "reply"}
         for label, message in items
     ]
+
+
+def support_order_confirmation_replies() -> list[dict[str, str]]:
+    return _message_replies(
+        ("Yes, this is my order", "yes"),
+        ("No, this is not my order", "no"),
+    )
+
+
+def support_order_handoff_replies() -> list[dict[str, str]]:
+    return [{"label": "Connect me to customer care", "action": "escalate"}]
 
 
 def _topic_replies() -> list[dict[str, str]]:

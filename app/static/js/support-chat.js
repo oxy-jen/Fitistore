@@ -325,7 +325,10 @@
     sender.textContent = message.sender_type === 'customer' ? 'You' : (message.sender_name || 'FityStores Agent');
     const body = document.createElement('p');
     body.textContent = (message.body || '')
-      .replace(/^Order details for customer care:\s*/i, '')
+      .replace(
+        /^(?:Order details for customer care|Order confirmation prompt|Order confirmation accepted|Order satisfaction prompt|Order support handoff|Order support resolved):\s*/i,
+        '',
+      )
       .replace(/I[’']ve also shared these details with customer care and am connecting you now\./i, '');
     article.append(sender, body);
     if (message.attachment?.url) {
@@ -543,7 +546,7 @@
 
     const decision = document.createElement('p');
     decision.className = 'fity-support-order-decision';
-    decision.textContent = 'Would you like me to connect you with customer care, or are you satisfied with this update? Choose an option below. If you’re satisfied, you can rate your experience.';
+    decision.textContent = 'Does this look like the correct order? Reply Yes if it is, or No if it isn’t.';
     card.append(decision);
 
     const time = article.querySelector('time');
@@ -954,7 +957,7 @@
       button.addEventListener('click', () => {
         if (sendingMessage || button.disabled) return;
         if (reply.action === 'escalate') {
-          requestCustomerCare();
+          requestCustomerCare(reply.priorCustomerMessageId || null);
         } else if (reply.action === 'resolve') {
           resolveConversation();
         } else if (reply.message) {
@@ -972,23 +975,40 @@
     ).pop()?.textContent?.toLowerCase() || '';
   }
 
-  function hasPendingOrderDetailsDecision() {
-    const latestAssistantMessage = latestAssistantMessageText();
-    return conversation?.status === 'waiting'
-      && !conversation.escalation_requested
-      && (
-        latestAssistantMessage.includes('would you like me to connect you with customer care')
-        || latestAssistantMessage.includes('am connecting you now')
-      );
-  }
-
   function resumedQuickReplies(topic) {
     const latestAssistantMessage = latestAssistantMessageText();
-    if (hasPendingOrderDetailsDecision()) {
+    if (
+      conversation?.status === 'waiting'
+      && !conversation.escalation_requested
+      && (
+        latestAssistantMessage.includes('does this look like the correct order')
+        || latestAssistantMessage.includes('is this the correct order')
+      )
+    ) {
+      return [
+        { label: 'Yes, this is my order', message: 'yes', action: 'reply' },
+        { label: 'No, this is not my order', message: 'no', action: 'reply' },
+      ];
+    }
+    if (
+      conversation?.status === 'waiting'
+      && !conversation.escalation_requested
+      && latestAssistantMessage.includes('are you satisfied with this order update')
+    ) {
       return [
         { label: 'Connect me to customer care', action: 'escalate' },
         { label: 'I’m satisfied', action: 'resolve' },
       ];
+    }
+    if (
+      conversation?.status === 'waiting'
+      && !conversation.escalation_requested
+      && (
+        latestAssistantMessage.includes('connect you with customer care now')
+        || latestAssistantMessage.includes('connect you with customer care to verify it')
+      )
+    ) {
+      return [{ label: 'Connect me to customer care', action: 'escalate' }];
     }
     if (
       latestAssistantMessage.includes('please enter your order reference')
@@ -1207,6 +1227,7 @@
       });
       appendMessage(data.message);
       appendMessage(data.bot_message);
+      if (data.conversation) updateConversation(data.conversation);
       if (data.bot_message) renderQuickReplies(data.quick_replies);
       if (textarea.value.trim() === body) {
         textarea.value = '';
@@ -1223,6 +1244,7 @@
       clearTimeout(typingTimer);
       customerTyping = false;
       if (socket?.connected) socket.emit('typing', { conversation_id: conversation.id, typing: false, csrf_token: csrfToken });
+      if (data.connect_to_agent) await requestCustomerCare(messageId);
       return true;
     } catch (requestError) {
       removeOptimisticMessage(messageId);
@@ -1243,7 +1265,7 @@
     }
   }
 
-  async function requestCustomerCare() {
+  async function requestCustomerCare(priorCustomerMessageId = null) {
     if (
       !conversation
       || conversation.status === 'closed'
@@ -1257,7 +1279,12 @@
     try {
       const data = await request(
         `/support/conversations/${encodeURIComponent(conversation.id)}/escalate`,
-        { method: 'POST' },
+        {
+          method: 'POST',
+          ...(priorCustomerMessageId
+            ? { body: JSON.stringify({ prior_customer_message_id: priorCustomerMessageId }) }
+            : {}),
+        },
       );
       appendMessage(data.customer_message);
       appendMessage(data.bot_message);
@@ -1267,7 +1294,15 @@
       stopQueueMessageRotation();
       loader.hidden = true;
       showError(requestError.message);
-      renderQuickReplies(resumedQuickReplies(conversation.topic));
+      renderQuickReplies(
+        priorCustomerMessageId
+          ? [{
+            label: 'Retry connecting to customer care',
+            action: 'escalate',
+            priorCustomerMessageId,
+          }]
+          : resumedQuickReplies(conversation.topic),
+      );
     } finally {
       customerCareRequestInProgress = false;
     }

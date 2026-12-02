@@ -77,7 +77,7 @@
   <script defer src="{{ url_for('static', filename='js/support-admin.js') }}?v=support-agent-autogrow-compose-v26"></script>
   {% elif not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin') %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v2"></script>
-  <script defer src="{{ url_for('static', filename='js/support-chat.js') }}?v=support-order-choice-rating-v21"></script>
+  <script defer src="{{ url_for('static', filename='js/support-chat.js') }}?v=support-order-confirmation-v22"></script>
   {% endif %}
   {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<script defer src="{{ url_for('static', filename='js/verification-code-loader.js') }}?v=otp-code-ui-20261127-v1"></script>{% endif %}
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261201-quick-add-visibility-v1"></script>{% endif %}
