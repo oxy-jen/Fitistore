@@ -124,6 +124,32 @@ class HomeCategoryCustomCard(TimestampMixin, db.Model):
     )
 
 
+class SponsorLogo(TimestampMixin, db.Model):
+    __tablename__ = "homepage_sponsor_logo"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False, default="", server_default="")
+    website_url = db.Column(db.String(1000), nullable=False, default="", server_default="")
+    alt_text = db.Column(db.String(255), nullable=False, default="Sponsor logo", server_default="Sponsor logo")
+    filename = db.Column(db.String(255), nullable=False, default="", server_default="")
+    storage_backend = db.Column(db.String(20), nullable=False, default="local", server_default="local")
+    cloudinary_public_id = db.Column(db.String(255))
+    image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    image_scale = db.Column(db.Integer, nullable=False, default=88, server_default="88")
+    card_background_color = db.Column(db.String(7), nullable=False, default="#8f1321", server_default="#8f1321")
+    circle_background_color = db.Column(db.String(7), nullable=False, default="#f7e9e9", server_default="#f7e9e9")
+    accent_color = db.Column(db.String(7), nullable=False, default="#f2bf75", server_default="#f2bf75")
+    text_color = db.Column(db.String(7), nullable=False, default="#ffffff", server_default="#ffffff")
+    display_order = db.Column(db.Integer, nullable=False, default=0, server_default="0", index=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true(), index=True)
+    __table_args__ = (
+        CheckConstraint("image_offset_x BETWEEN -50 AND 50", name="ck_sponsor_logo_offset_x"),
+        CheckConstraint("image_offset_y BETWEEN -50 AND 50", name="ck_sponsor_logo_offset_y"),
+        CheckConstraint("image_scale BETWEEN 40 AND 180", name="ck_sponsor_logo_scale"),
+        CheckConstraint("display_order >= 0", name="ck_sponsor_logo_order_nonnegative"),
+    )
+
+
 class CartAddCount(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="CASCADE"), primary_key=True)
     add_count = db.Column(db.Integer, nullable=False, default=0)

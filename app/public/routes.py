@@ -23,6 +23,7 @@ from app.services.upcoming_products import upcoming_product_schema_ready
 from app.services.product_likes import product_like_schema_ready
 from app.services.category_thumbnails import CATEGORY_GROUPS, category_group_key, category_thumbnails_schema_ready
 from app.services.home_category_cards import get_home_category_cards
+from app.services.sponsor_logos import get_active_sponsor_logos
 from app.services.product_discounts import current_discounted_products, discounted_products_query
 from app.services.whatsapp import LOCAL_CONTACT_NUMBER, build_general_message, build_mamba_suggestion_message, product_whatsapp_link, whatsapp_link, whatsapp_text_link
 from app.services.product_images import product_display_image, product_gallery_images, product_image_alt, product_image_url, valid_product_image
@@ -424,6 +425,7 @@ def home():
     public_origin = (current_app.config.get("PUBLIC_BASE_URL") or "https://fitystore.top").rstrip("/")
     home_canonical = public_origin + "/" if requested_share == "home" and "share" not in request.args else public_origin + url_for("public.home", share=requested_share)
     media_showcases = showcases_by_placement("home")
+    sponsor_logos = get_active_sponsor_logos()
     return render_template(
         "home.html", title="FityStores essentials", seo_title=section_title + " | FityStores",
         seo_description=section_description, canonical_url=home_canonical, og_image=home_og_image,
@@ -433,6 +435,7 @@ def home():
         cart_add_counts=cart_add_counts, product_like_counts=product_like_counts,
         liked_product_ids=liked_product_ids, product_likes_enabled=likes_enabled,
         home_category_cards=home_category_cards, category_sections=category_sections,
+        sponsor_logos=sponsor_logos,
         mamba_products=mamba_products, mamba_categories=mamba_categories,
         mamba_collection_configured=mamba_collection_configured,
         suggestion_categories=SUGGESTION_CATEGORIES, upcoming_merchandise=UPCOMING_MERCHANDISE,

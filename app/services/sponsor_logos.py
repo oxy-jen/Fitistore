@@ -1,0 +1,150 @@
+import re
+from urllib.parse import urlsplit
+
+from flask import current_app
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.extensions import db
+from app.models import SponsorLogo
+from app.services.product_images import product_image_url, valid_product_image
+
+
+SPONSOR_LOGO_SCHEMA_REQUIRED_COLUMNS = {
+    column.name for column in SponsorLogo.__table__.columns
+}
+SPONSOR_LOGO_SCHEMA_LOCK = 724930814
+SPONSOR_LOGO_DEFAULT_COLORS = {
+    "card_background_color": "#8f1321",
+    "circle_background_color": "#f7e9e9",
+    "accent_color": "#f2bf75",
+    "text_color": "#ffffff",
+}
+
+
+class SponsorLogoSchemaError(RuntimeError):
+    """Raised when sponsor-logo storage is unavailable or incomplete."""
+
+
+def ensure_sponsor_logo_schema(engine=None):
+    engine = engine or db.engine
+    if engine.dialect.name not in {"sqlite", "postgresql"}:
+        raise SponsorLogoSchemaError(
+            f"Unsupported database dialect: {engine.dialect.name}"
+        )
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as connection:
+            connection.execute(
+                text("SELECT pg_advisory_xact_lock(:lock_id)"),
+                {"lock_id": SPONSOR_LOGO_SCHEMA_LOCK},
+            )
+            SponsorLogo.__table__.create(bind=connection, checkfirst=True)
+    else:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            try:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+                SponsorLogo.__table__.create(bind=connection, checkfirst=True)
+                transaction.commit()
+            except Exception:
+                transaction.rollback()
+                raise
+    available_columns = {
+        column["name"]
+        for column in inspect(engine).get_columns(SponsorLogo.__tablename__)
+    }
+    missing_columns = SPONSOR_LOGO_SCHEMA_REQUIRED_COLUMNS - available_columns
+    if missing_columns:
+        raise SponsorLogoSchemaError(
+            "Incomplete sponsor-logo table; missing columns: "
+            + ", ".join(sorted(missing_columns))
+        )
+    return True
+
+
+def sponsor_logo_schema_ready():
+    startup_state = current_app.extensions.get("sponsor_logo_schema_ready")
+    if startup_state is not None:
+        return bool(startup_state)
+    try:
+        inspector = inspect(db.engine)
+        if not inspector.has_table(SponsorLogo.__tablename__):
+            return False
+        available_columns = {
+            column["name"]
+            for column in inspector.get_columns(SponsorLogo.__tablename__)
+        }
+        return not (SPONSOR_LOGO_SCHEMA_REQUIRED_COLUMNS - available_columns)
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error(
+            "Sponsor-logo schema check failed (%s).", type(exc).__name__
+        )
+        return False
+
+
+def normalize_sponsor_website_url(value):
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if len(value) > 1000 or any(character.isspace() or ord(character) < 32 for character in value):
+        raise ValueError("Website links must be valid HTTP or HTTPS URLs.")
+    try:
+        parsed = urlsplit(value)
+        hostname = parsed.hostname
+        username = parsed.username
+        password = parsed.password
+        port = parsed.port
+    except ValueError:
+        raise ValueError("Website links must be valid HTTP or HTTPS URLs.") from None
+    if (
+        parsed.scheme.lower() not in {"http", "https"}
+        or not parsed.netloc
+        or not hostname
+        or (port is not None and not 1 <= port <= 65535)
+        or username is not None
+        or password is not None
+    ):
+        raise ValueError("Website links must be valid HTTP or HTTPS URLs.")
+    return value
+
+
+def normalize_sponsor_color(value):
+    value = (value or "").strip()
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        raise ValueError("Choose valid six-digit hex colors for all card colors.")
+    return value.lower()
+
+
+def get_active_sponsor_logos():
+    if not sponsor_logo_schema_ready():
+        return []
+    try:
+        sponsors = (
+            SponsorLogo.query.filter_by(is_active=True)
+            .order_by(SponsorLogo.display_order.asc(), SponsorLogo.id.asc())
+            .all()
+        )
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error(
+            "Active sponsor logos could not be loaded (%s).",
+            type(exc).__name__,
+        )
+        return []
+
+    result = []
+    for sponsor in sponsors:
+        if not valid_product_image(sponsor):
+            current_app.logger.warning(
+                "Skipping active sponsor logo %s because its image is unavailable.",
+                sponsor.id,
+            )
+            continue
+        result.append({
+            "logo": sponsor,
+            "image_url": product_image_url(sponsor),
+            "image_alt": sponsor.alt_text.strip()
+            or (f"{sponsor.name.strip()} logo" if sponsor.name.strip() else "Sponsor logo"),
+        })
+    return result

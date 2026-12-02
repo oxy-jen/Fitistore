@@ -13,7 +13,7 @@ import app as app_module
 from werkzeug.security import check_password_hash, generate_password_hash
 from app import create_app
 from app.extensions import db
-from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, HomeCategoryCustomCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, UpcomingProduct, UpcomingProductVote
+from app.models import AdminUser, AuthRateLimit, CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage, EmailTemplate, HomeCategoryCard, HomeCategoryCustomCard, MediaShowcase, MediaShowcaseItem, Order, OrderItem, OrderStatusHistory, Product, ProductImage, ProductLike, ProductSuggestion, ProductVariant, Review, ShopSettings, SponsorLogo, UpcomingProduct, UpcomingProductVote
 from config import TestConfig
 
 @pytest.fixture()
@@ -1607,6 +1607,114 @@ def test_homepage_category_picks_mix_categories_and_fill_a_two_row_grid(client, 
     assert b"Unpriced Cap" in section
     assert b"Plain Socks" in section
     assert b'class="most-added-view-detail"' not in section
+
+
+def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
+    migration = app.test_cli_runner().invoke(args=["migrate-home-sponsor-logos"])
+    assert migration.exit_code == 0
+    assert "Homepage sponsor-logo schema is ready." in migration.output
+
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    admin_page = client.get("/admin/sponsor-logos")
+    assert admin_page.status_code == 200
+    assert b"Add a logo card" in admin_page.data
+    assert b"data-sponsor-image" in admin_page.data
+
+    image = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    response = client.post(
+        "/admin/sponsor-logos",
+        data={
+            "name": "North Star Partner",
+            "website_url": "https://northstar.example/",
+            "alt_text": "North Star Partner logo",
+            "image_offset_x": "12",
+            "image_offset_y": "-8",
+            "image_scale": "124",
+            "display_order": "2",
+            "is_active": "1",
+            "card_background_color": "#234567",
+            "circle_background_color": "#f0e2d4",
+            "accent_color": "#c09152",
+            "text_color": "#ffffff",
+            "image": (io.BytesIO(image), "north-star.png"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert b"Sponsor logo added." in response.data
+
+    with app.app_context():
+        logo = SponsorLogo.query.filter_by(name="North Star Partner").one()
+        logo_id = logo.id
+        logo_filename = logo.filename
+        logo_storage_backend = logo.storage_backend
+        assert logo.image_offset_x == 12
+        assert logo.image_offset_y == -8
+        assert logo.image_scale == 124
+        assert logo.card_background_color == "#234567"
+
+    homepage = client.get("/")
+    assert homepage.status_code == 200
+    category_end = homepage.data.index(b'</section>', homepage.data.index(b'id="category-showcase"'))
+    sponsor_start = homepage.data.index(b'class="home-sponsor-showcase"')
+    assert sponsor_start > category_end
+    assert b">Trusted by...</h2>" in homepage.data
+    assert b"North Star Partner" in homepage.data
+    assert b'href="https://northstar.example/"' in homepage.data
+    assert b"--sponsor-card-background:#234567" in homepage.data
+
+    response = client.post(
+        f"/admin/sponsor-logos/{logo_id}",
+        data={
+            "name": "North Star Partner",
+            "website_url": "javascript:alert(1)",
+            "alt_text": "North Star Partner logo",
+            "image_offset_x": "12",
+            "image_offset_y": "-8",
+            "image_scale": "124",
+            "display_order": "2",
+            "is_active": "1",
+            "card_background_color": "#234567",
+            "circle_background_color": "#f0e2d4",
+            "accent_color": "#c09152",
+            "text_color": "#ffffff",
+        },
+        follow_redirects=True,
+    )
+    assert b"Website links must be valid HTTP or HTTPS URLs." in response.data
+    with app.app_context():
+        assert SponsorLogo.query.get(logo_id).website_url == "https://northstar.example/"
+
+    response = client.post(
+        f"/admin/sponsor-logos/{logo_id}",
+        data={
+            "name": "North Star Partner",
+            "website_url": "https://northstar.example/",
+            "alt_text": "North Star Partner logo",
+            "image_offset_x": "12",
+            "image_offset_y": "-8",
+            "image_scale": "124",
+            "display_order": "2",
+            "card_background_color": "#234567",
+            "circle_background_color": "#f0e2d4",
+            "accent_color": "#c09152",
+            "text_color": "#ffffff",
+        },
+        follow_redirects=True,
+    )
+    assert b"Sponsor logo saved." in response.data
+    assert b'class="home-sponsor-showcase"' not in client.get("/").data
+
+    response = client.post(
+        f"/admin/sponsor-logos/{logo_id}/delete",
+        follow_redirects=True,
+    )
+    assert b"Sponsor logo deleted." in response.data
+    with app.app_context():
+        assert db.session.get(SponsorLogo, logo_id) is None
+        if logo_storage_backend == "local":
+            assert not (Path(app.config["UPLOAD_FOLDER"]) / logo_filename).exists()
 
 
 def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(client, app):

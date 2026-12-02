@@ -11,7 +11,7 @@ from werkzeug.security import generate_password_hash
 
 from config import Config
 from .extensions import db, login_manager, csrf, socketio
-from .models import AdminUser, CartAddCount, Category, CategoryThumbnail, CustomerProfile, MediaShowcase, MambaCollection, MambaCollectionItem, Order, OrderItem, Product, ProductDisplayNote, ProductImage, ReferralClick, ShopSettings, UpcomingProduct
+from .models import AdminUser, CartAddCount, Category, CategoryThumbnail, CustomerProfile, MediaShowcase, MambaCollection, MambaCollectionItem, Order, OrderItem, Product, ProductDisplayNote, ProductImage, ReferralClick, ShopSettings, SponsorLogo, UpcomingProduct
 from .services.product_images import ImageStorageError, legacy_local_image_path, upload_image_bytes
 
 DEFAULT_CATEGORIES = [
@@ -182,6 +182,7 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
     app.extensions["product_variant_discount_schema_ready"] = None
     app.extensions["design_studio_schema_ready"] = None
     app.extensions["home_category_card_schema_ready"] = None
+    app.extensions["sponsor_logo_schema_ready"] = None
     if initialize_media_showcases and not app.testing:
         with app.app_context():
             ensure_product_variant_discount_schema()
@@ -206,6 +207,17 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
                 app.extensions["home_category_card_schema_ready"] = False
                 app.logger.error(
                     "Automatic homepage category-card setup failed (%s). The homepage will use product-image defaults; the next app startup will retry.",
+                    type(exc).__name__,
+                )
+            from .services.sponsor_logos import ensure_sponsor_logo_schema
+            try:
+                ensure_sponsor_logo_schema()
+                app.extensions["sponsor_logo_schema_ready"] = True
+                app.logger.info("Homepage sponsor-logo storage is ready.")
+            except Exception as exc:
+                app.extensions["sponsor_logo_schema_ready"] = False
+                app.logger.error(
+                    "Automatic homepage sponsor-logo setup failed (%s). The homepage will continue without sponsor logos; the next app startup will retry.",
                     type(exc).__name__,
                 )
     if initialize_media_showcases and not app.testing and app.config.get("AUTO_INITIALIZE_MEDIA_SHOWCASES", True):
@@ -1561,6 +1573,19 @@ def register_cli(app: Flask):
             ) from None
         app.extensions["home_category_card_schema_ready"] = True
         click.echo("Homepage category-card schema is ready. No catalogue records were changed.")
+
+    @app.cli.command("migrate-home-sponsor-logos")
+    def migrate_home_sponsor_logos():
+        """Create homepage sponsor-logo storage without changing catalogue rows."""
+        from .services.sponsor_logos import ensure_sponsor_logo_schema
+        try:
+            ensure_sponsor_logo_schema()
+        except Exception as exc:
+            raise click.ClickException(
+                f"Homepage sponsor-logo migration failed ({type(exc).__name__}); no existing records were changed."
+            ) from None
+        app.extensions["sponsor_logo_schema_ready"] = True
+        click.echo("Homepage sponsor-logo schema is ready. No existing records were changed.")
 
     @app.cli.command("export-product-image-map")
     @click.option("--output", "output_path", type=click.Path(dir_okay=False, path_type=Path), help="Write CSV mapping to this file instead of stdout.")

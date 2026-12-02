@@ -133,6 +133,32 @@
     <div class="department-scroll" data-home-scroll-rail="shop categories" tabindex="0" aria-label="Scroll through shop categories"><div class="department-grid">{% for section in category_sections %}<article class="department-card"><a class="department-image-link" href="{{ url_for('public.shop', category_group=section.group.key) }}" aria-label="Shop {{ section.group.name }}"><img src="{{ section.thumbnail_url }}" alt="{{ section.thumbnail_alt }}" loading="lazy"></a><div class="department-card-copy"><div><h3><a href="{{ url_for('public.shop', category_group=section.group.key) }}">{{ section.group.name }}</a></h3><p>{{ section.group.description }}</p></div>{% if section.products %}<a class="department-shop-link" href="{{ url_for('public.shop', category_group=section.group.key) }}">Shop now <span aria-hidden="true">→</span></a>{% else %}<span class="department-coming-soon">Coming soon</span>{% endif %}</div></article>{% endfor %}</div></div><nav class="home-scroll-dots" data-home-scroll-dots aria-label="Shop categories scrolling"></nav>
   </section>
 
+  {% if sponsor_logos %}
+  <section class="home-sponsor-showcase" aria-labelledby="home-sponsor-title">
+    <h2 id="home-sponsor-title">Trusted by...</h2>
+    <div class="home-sponsor-rail" role="region" aria-label="Sponsor logos" tabindex="0">
+      <ul class="home-sponsor-row">
+        {% for sponsor in sponsor_logos %}
+        <li class="home-sponsor-item">
+          {% if sponsor.logo.website_url %}
+          <a class="home-sponsor-card" href="{{ sponsor.logo.website_url }}" target="_blank" rel="noopener noreferrer sponsored" style="--sponsor-card-background:{{ sponsor.logo.card_background_color }};--sponsor-circle-background:{{ sponsor.logo.circle_background_color }};--sponsor-accent:{{ sponsor.logo.accent_color }};--sponsor-text:{{ sponsor.logo.text_color }}">
+          {% else %}
+          <div class="home-sponsor-card" style="--sponsor-card-background:{{ sponsor.logo.card_background_color }};--sponsor-circle-background:{{ sponsor.logo.circle_background_color }};--sponsor-accent:{{ sponsor.logo.accent_color }};--sponsor-text:{{ sponsor.logo.text_color }}">
+          {% endif %}
+            <span class="home-sponsor-logo-circle"><img src="{{ sponsor.image_url }}" alt="{{ sponsor.image_alt }}" loading="lazy" decoding="async" style="left:{{ 50 + sponsor.logo.image_offset_x }}%;top:{{ 50 + sponsor.logo.image_offset_y }}%;width:{{ sponsor.logo.image_scale }}%;height:{{ sponsor.logo.image_scale }}%"></span>
+            {% if sponsor.logo.name %}<span class="home-sponsor-name">{{ sponsor.logo.name }}</span>{% endif %}
+          {% if sponsor.logo.website_url %}
+          </a>
+          {% else %}
+          </div>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+  {% endif %}
+
   {% if discounted %}
   <section class="product-section promo-showcase" id="discounted-goods">
     <div class="offers-scroll-rail" data-home-scroll-rail="discounted offers">

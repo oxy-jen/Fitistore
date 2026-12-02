@@ -3861,3 +3861,13 @@ def clear_admin_data():
     else:
         flash(message, "success")
     return redirect(url_for("admin.data_management"))
+
+
+from app.admin.sponsor_logos import register_sponsor_logo_routes
+
+register_sponsor_logo_routes(
+    admin_bp,
+    validate_image_bytes=validate_image_bytes,
+    store_admin_image_upload=store_admin_image_upload,
+    cleanup_admin_image_upload=cleanup_admin_image_upload,
+)
