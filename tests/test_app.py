@@ -1787,17 +1787,27 @@ def test_sponsor_logo_schema_migrates_existing_scale_to_free_zoom():
         assert ensure_sponsor_logo_schema(engine)
         with engine.connect() as connection:
             migrated_zoom = connection.exec_driver_sql(
-                "SELECT image_zoom_percent, card_frame_background_color, name_color "
+                "SELECT image_zoom_percent, image_zoom_version, "
+                "card_frame_background_color, name_color "
                 "FROM homepage_sponsor_logo WHERE name = 'Legacy sponsor'"
             ).one()
             migrated_custom_color = connection.exec_driver_sql(
                 "SELECT name_color FROM homepage_sponsor_logo "
                 "WHERE name = 'Custom legacy sponsor'"
             ).scalar_one()
-        assert migrated_zoom.image_zoom_percent == 75
+        assert migrated_zoom.image_zoom_percent == 113
+        assert migrated_zoom.image_zoom_version == 2
         assert migrated_zoom.card_frame_background_color == "#ffffff"
         assert migrated_zoom.name_color == "#252525"
         assert migrated_custom_color == "#123456"
+
+        assert ensure_sponsor_logo_schema(engine)
+        with engine.connect() as connection:
+            zoom_after_repeat = connection.exec_driver_sql(
+                "SELECT image_zoom_percent FROM homepage_sponsor_logo "
+                "WHERE name = 'Legacy sponsor'"
+            ).scalar_one()
+        assert zoom_after_repeat == 113
     finally:
         engine.dispose()
 

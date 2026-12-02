@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS homepage_sponsor_logo (
         CHECK (image_offset_x BETWEEN -50 AND 50),
     image_offset_y INTEGER NOT NULL DEFAULT 0
         CHECK (image_offset_y BETWEEN -50 AND 50),
-    image_zoom_percent INTEGER NOT NULL DEFAULT 58,
+    image_zoom_percent INTEGER NOT NULL DEFAULT 87,
+    image_zoom_version INTEGER NOT NULL DEFAULT 2,
     card_frame_background_color VARCHAR(7) NOT NULL DEFAULT '#ffffff',
     card_background_color VARCHAR(7) NOT NULL DEFAULT '#8f1321',
     circle_background_color VARCHAR(7) NOT NULL DEFAULT '#f7e9e9',
@@ -91,6 +92,26 @@ BEGIN
             END;
         END IF;
     END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'homepage_sponsor_logo'
+          AND column_name = 'image_zoom_version'
+    ) THEN
+        ALTER TABLE homepage_sponsor_logo
+            ADD COLUMN image_zoom_version INTEGER NOT NULL DEFAULT 1;
+    END IF;
+
+    UPDATE homepage_sponsor_logo
+    SET image_zoom_percent = CASE
+        WHEN CAST(ROUND(image_zoom_percent * 1.5) AS BIGINT) > 2147483647
+            THEN 2147483647
+        ELSE CAST(ROUND(image_zoom_percent * 1.5) AS INTEGER)
+    END,
+    image_zoom_version = 2
+    WHERE image_zoom_version < 2;
 END $$;
 
 CREATE INDEX IF NOT EXISTS ix_homepage_sponsor_logo_display_order
