@@ -3171,6 +3171,8 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     assert checkout_page.status_code == 200
     assert b"M-Pesa Express" in checkout_page.data
     assert b"Send Money" in checkout_page.data
+    assert b"images/payments/mpesa-logo.png" in checkout_page.data
+    assert b"images/payments/send-money-icon.png" in checkout_page.data
     assert b'name="stk_phone"' in checkout_page.data
     assert b'name="mpesa_payer_name"' in checkout_page.data
     assert b'name="mpesa_payer_phone"' in checkout_page.data

@@ -596,13 +596,18 @@ input,select,textarea,button{max-width:100%}
 .mpesa-payment-panel legend{padding:0 .3rem;font-size:.95rem;font-weight:750}
 .mpesa-payment-intro{margin:0;color:#626b75;font-size:.84rem;line-height:1.45}
 .mpesa-payment-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
-.mpesa-payment-option{display:flex;min-width:0;align-items:flex-start;gap:.6rem;padding:.75rem;border:1px solid #d7dce1;border-radius:3px;background:#fff;cursor:pointer;transition:border-color .15s,background-color .15s}
+.mpesa-payment-option{position:relative;display:grid;min-width:0;min-height:172px;place-items:center;padding:1rem .75rem .8rem;border:1px solid #d7dce1;border-radius:3px;background:#fff;cursor:pointer;transition:border-color .15s,background-color .15s}
 .mpesa-payment-option:hover{border-color:#9aa3ad}
 .mpesa-payment-option:has(input:checked){border-color:#357b53;background:#f7faf8}
-.mpesa-payment-option input{flex:0 0 auto;margin:.15rem 0 0;accent-color:#357b53}
+.mpesa-payment-option:has(input:disabled){cursor:not-allowed;opacity:.72}
+.mpesa-payment-option:focus-within{outline:2px solid rgba(53,123,83,.25);outline-offset:2px}
+.mpesa-payment-option input{position:absolute;top:.65rem;right:.65rem;width:18px;height:18px;margin:0;accent-color:#357b53}
+.mpesa-payment-option-content{display:grid;justify-items:center;gap:.22rem;padding-top:.35rem;text-align:center}
+.mpesa-payment-logo{display:block;width:160px;height:76px;object-fit:contain;object-position:center}
+.mpesa-payment-logo--send{width:144px}
 .mpesa-payment-option strong,.mpesa-payment-option small{display:block}
 .mpesa-payment-option strong{font-size:.9rem;font-weight:750}
-.mpesa-payment-option small{margin-top:.2rem;color:#626b75;font-size:.78rem;line-height:1.4}
+.mpesa-payment-option small{max-width:28ch;margin-top:.1rem;color:#626b75;font-size:.78rem;line-height:1.4}
 .mpesa-express-fields{display:grid;gap:.45rem;margin-top:.15rem;padding:.8rem 0 0;border-top:1px solid #e1e4e8}
 .mpesa-payment-panel .mpesa-express-fields label{display:grid;gap:.35rem;margin:0;font-size:.85rem;font-weight:700}
 .mpesa-payment-panel input:not([type=radio]):not([type=file]){min-height:42px;padding:.6rem .7rem!important;border:1px solid #cfd5dc!important;border-radius:3px!important;background:#fff!important;box-shadow:none!important}
