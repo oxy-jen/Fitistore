@@ -258,20 +258,56 @@ def test_first_customer_message_queues_email_without_blocking_bot_reply(support_
 
 
 def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
-    from app.models import EmailMessage, Order, SupportConversation, SupportMessage
+    from app.models import (
+        Category,
+        EmailMessage,
+        Order,
+        OrderItem,
+        Product,
+        ProductImage,
+        SupportConversation,
+        SupportMessage,
+    )
 
     client = support_app.test_client()
     _sign_in_customer(client, support_app)
     order_reference = "FITYSTORES-260501-ABC123"
     tracking_code = "private_tracking_code_123456789"
     with support_app.app_context():
-        db.session.add(
-            Order(
-                reference=order_reference,
-                tracking_token=tracking_code,
-                fulfilment_method="Collection",
+        category = Category(name="Footwear", slug="support-order-footwear")
+        product = Product(
+            name="Daily Runner",
+            slug="support-order-daily-runner",
+            category=category,
+            description="<p>Lightweight <strong>running shoes</strong> for daily training.</p>",
+            price_cents=4500,
+            stock_quantity=3,
+        )
+        product.images.append(
+            ProductImage(
+                filename="sample-ankle-socks.svg",
+                alt_text="Daily Runner shoes",
+                is_primary=True,
             )
         )
+        order = Order(
+            reference=order_reference,
+            tracking_token=tracking_code,
+            fulfilment_method="Collection",
+            status="Preparing order",
+            payment_status="Paid",
+        )
+        order.items.append(
+            OrderItem(
+                product=product,
+                product_name=product.name,
+                variant_label="Black · Size 8",
+                quantity=2,
+                price_cents=4500,
+                subtotal_cents=9000,
+            )
+        )
+        db.session.add(order)
         db.session.commit()
 
     started = _start_chat(client, topic="orders", body="I already placed an order.")
@@ -333,6 +369,33 @@ def test_customer_gets_topic_specific_bot_answers_and_can_escalate(support_app):
     assert f"Order Reference: {order_reference}" in verified.json["bot_message"]["body"]
     assert f"Private Tracking Code: {tracking_code}" in verified.json["bot_message"]["body"]
     assert "connecting you now" in verified.json["bot_message"]["body"].lower()
+    order_details = verified.json["bot_message"]["order_details"]
+    assert order_details["reference"] == order_reference
+    assert order_details["status"] == "Preparing order"
+    assert order_details["payment_status"] == "Paid"
+    assert any(
+        step["label"] == "Preparing order" and step["state"] == "current"
+        for step in order_details["progress"]
+    )
+    assert len(order_details["items"]) == 1
+    order_item = order_details["items"][0]
+    assert order_item["name"] == "Daily Runner"
+    assert order_item["variant"] == "Black · Size 8"
+    assert order_item["quantity"] == 2
+    assert order_item["description"] == "Lightweight running shoes for daily training."
+    assert order_item["image_url"].endswith("/static/uploads/sample-ankle-socks.svg")
+    assert order_item["image_alt"] == "Daily Runner shoes"
+
+    history = client.get(
+        f"/support/conversations/{conversation_id}/messages?after=0"
+    )
+    assert history.status_code == 200
+    historic_verified = next(
+        item
+        for item in history.json["messages"]
+        if item["body"] == verified.json["bot_message"]["body"]
+    )
+    assert historic_verified["order_details"] == order_details
 
     retry = client.post(
         f"/support/conversations/{conversation_id}/messages",

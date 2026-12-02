@@ -4091,3 +4091,210 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
     animation: none;
   }
 }
+
+.fity-support-order-code-form,
+.fity-support-order-summary {
+  box-sizing: border-box;
+  width: min(100%, 520px);
+  margin: 14px 0 4px;
+  padding: 14px;
+  border: 1px solid #dfe2e7;
+  border-radius: 8px;
+  color: #252a33;
+  background: #fff;
+  font-size: .88rem;
+}
+
+.fity-support-order-code-form {
+  display: grid;
+  gap: 9px;
+}
+
+.fity-support-order-code-step {
+  color: #626a78;
+  font-size: .76rem;
+  font-weight: 600;
+}
+
+.fity-support-order-code-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.fity-support-order-code-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 1px solid #aeb4bf;
+  border-radius: 5px;
+  color: #252a33;
+  background: #fff;
+  font: inherit;
+}
+
+.fity-support-order-code-form input:focus-visible,
+.fity-support-order-code-form button:focus-visible {
+  outline: 3px solid rgba(198, 29, 49, .24);
+  outline-offset: 2px;
+  border-color: #b51f32;
+}
+
+.fity-support-order-code-help {
+  color: #596171;
+  line-height: 1.45;
+}
+
+.fity-support-order-code-form button {
+  justify-self: start;
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid #b51f32;
+  border-radius: 5px;
+  color: #fff;
+  background: #b51f32;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.fity-support-order-code-form button:hover:not(:disabled) {
+  background: #94192a;
+}
+
+.fity-support-order-code-form button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.fity-support-order-summary h3,
+.fity-support-order-summary h4 {
+  margin: 0;
+  color: #252a33;
+  font-size: .98rem;
+}
+
+.fity-support-order-reference,
+.fity-support-order-status {
+  margin: 6px 0 0;
+  color: #545d6c;
+  overflow-wrap: anywhere;
+}
+
+.fity-support-order-summary h4 {
+  margin-top: 12px;
+}
+
+.fity-support-order-progress,
+.fity-support-order-items {
+  display: grid;
+  gap: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fity-support-order-progress li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 9px;
+  padding: 0 0 12px;
+}
+
+.fity-support-order-progress li:not(:last-child)::before {
+  position: absolute;
+  top: 13px;
+  bottom: 0;
+  left: 5px;
+  border-left: 1px solid #d8dce3;
+  content: "";
+}
+
+.fity-support-order-progress-marker {
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  margin-top: 2px;
+  border: 1px solid #aeb4bf;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.fity-support-order-progress li.is-done .fity-support-order-progress-marker {
+  border-color: #34714d;
+  background: #34714d;
+}
+
+.fity-support-order-progress li.is-current .fity-support-order-progress-marker {
+  border-color: #b51f32;
+  background: #b51f32;
+}
+
+.fity-support-order-progress-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fity-support-order-progress-copy strong {
+  font-size: .84rem;
+}
+
+.fity-support-order-progress-copy small {
+  color: #626a78;
+  font-size: .75rem;
+}
+
+.fity-support-order-item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #eceef1;
+}
+
+.fity-support-order-item img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border: 1px solid #e1e4e9;
+  border-radius: 4px;
+  background: #f7f8fa;
+  object-fit: cover;
+}
+
+.fity-support-order-item-copy {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fity-support-order-item-copy strong {
+  overflow-wrap: anywhere;
+}
+
+.fity-support-order-item-copy small,
+.fity-support-order-item-copy p,
+.fity-support-order-empty {
+  margin: 0;
+  color: #596171;
+  line-height: 1.45;
+}
+
+.fity-support-order-item-copy p {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .fity-support-order-code-form,
+  .fity-support-order-summary {
+    padding: 12px;
+  }
+
+  .fity-support-order-code-form button {
+    width: 100%;
+  }
+}

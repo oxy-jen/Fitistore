@@ -4,7 +4,7 @@ import logging
 import re
 import warnings
 from io import BytesIO
-from html import escape as escape_html
+from html import escape as escape_html, unescape as unescape_html
 from datetime import datetime, timedelta
 from pathlib import Path
 from secrets import token_urlsafe
@@ -27,7 +27,7 @@ from flask import (
 from flask_login import current_user, login_required
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.utils import secure_filename
 
 from app.extensions import db, socketio
@@ -35,6 +35,8 @@ from app.models import (
     AdminUser,
     EmailMessage,
     Order,
+    OrderItem,
+    Product,
     SupportAttachment,
     SupportAgentPresence,
     SupportAuditEvent,
@@ -62,6 +64,12 @@ from app.services.support_chat import (
     support_order_detail_prompt,
     support_order_detail_step,
     support_order_details_help_requested,
+)
+from app.services.orders import order_progress_steps
+from app.services.product_images import (
+    product_display_image,
+    product_image_alt,
+    product_image_url,
 )
 
 logger = logging.getLogger(__name__)
@@ -587,10 +595,104 @@ def _order_detail_reply(
         f"{ORDER_DETAILS_SHARED_MARKER}\n"
         f"Order Reference: {order.reference}\n"
         f"Private Tracking Code: {order.tracking_token}\n"
-        "I’ve shared these details with customer care and am connecting you now.",
+        "I found your order. Its latest progress and item details are below. "
+        "I’ve also shared these details with customer care and am connecting you now.",
         [],
         True,
     )
+
+
+def _verified_order_details(message: SupportMessage) -> dict | None:
+    if (
+        message.sender_type != "agent"
+        or message.sender_admin_id is not None
+        or message.sender_name != "FityStores Assistant"
+        or ORDER_DETAILS_SHARED_MARKER not in message.body
+    ):
+        return None
+    reference = re.search(
+        r"(?m)^Order Reference: ([A-Za-z0-9-]{1,24})$",
+        message.body,
+    )
+    tracking_code = re.search(
+        r"(?m)^Private Tracking Code: ([A-Za-z0-9_-]{1,96})$",
+        message.body,
+    )
+    if not reference or not tracking_code:
+        return None
+
+    order = (
+        Order.query.options(
+            selectinload(Order.items)
+            .joinedload(OrderItem.product)
+            .selectinload(Product.images),
+            selectinload(Order.history),
+            selectinload(Order.payment_attempts),
+        )
+        .filter_by(
+            reference=reference.group(1).upper(),
+            tracking_token=tracking_code.group(1),
+        )
+        .first()
+    )
+    if not order:
+        return None
+
+    progress = [
+        {
+            "label": step["label"],
+            "description": step["description"],
+            "state": step["state"],
+            "state_label": step["state_label"],
+            "updated_at": (
+                step["time"].isoformat()
+                + ("Z" if step["time"].tzinfo is None else "")
+                if step["time"]
+                else None
+            ),
+        }
+        for step in order_progress_steps(order)
+    ]
+    items = []
+    for item in order.items:
+        product = item.product
+        image = product_display_image(product) if product else None
+        description = (
+            " ".join(
+                unescape_html(re.sub(r"<[^>]*>", " ", product.description or "")).split()
+            )[:320]
+            if product
+            else "Product description is not available."
+        )
+        items.append(
+            {
+                "name": item.product_name,
+                "variant": item.variant_label or "",
+                "quantity": item.quantity,
+                "description": description or "Product description is not available.",
+                "image_url": product_image_url(image),
+                "image_alt": product_image_alt(
+                    image,
+                    fallback=f"{item.product_name} image",
+                ),
+            }
+        )
+    return {
+        "reference": order.reference,
+        "status": order.status,
+        "payment_status": order.payment_status,
+        "fulfilment_method": order.fulfilment_method,
+        "progress": progress,
+        "items": items,
+    }
+
+
+def _customer_message_payload(message: SupportMessage) -> dict:
+    payload = message_payload(message)
+    order_details = _verified_order_details(message)
+    if order_details:
+        payload["order_details"] = order_details
+    return payload
 
 
 @support_bp.get("/presence")
@@ -710,7 +812,7 @@ def customer_messages(public_id: str):
     return jsonify(
         {
             "conversation": conversation_payload(conversation),
-            "messages": [message_payload(item) for item in messages],
+            "messages": [_customer_message_payload(item) for item in messages],
         }
     )
 
@@ -961,7 +1063,7 @@ def customer_send_message(public_id: str):
             return jsonify(
                 {
                     "message": message_payload(message),
-                    "bot_message": message_payload(previous_bot_message),
+                    "bot_message": _customer_message_payload(previous_bot_message),
                     "quick_replies": [],
                     "connect_to_agent": (
                         ORDER_DETAILS_SHARED_MARKER in previous_bot_message.body
@@ -1034,7 +1136,7 @@ def customer_send_message(public_id: str):
     return jsonify(
         {
             "message": message_payload(message),
-            "bot_message": message_payload(bot_message) if bot_message else None,
+            "bot_message": _customer_message_payload(bot_message) if bot_message else None,
             "quick_replies": quick_replies,
             "connect_to_agent": connect_to_agent,
         }

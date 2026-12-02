@@ -248,14 +248,24 @@
       if (message.sender_type === 'customer' && conversation?.escalation_requested) {
         waitingSince = message.created_at;
       }
+      if (message.sender_type === 'customer') clearPendingOrderCodeForms();
       optimistic.replaceWith(createMessageElement(message));
       optimisticMessages.delete(message.client_message_id);
       renderedIds.add(message.id);
       scrollArea.scrollTop = scrollArea.scrollHeight;
       return;
     }
-    if (renderedIds.has(message.id)) return;
+    if (renderedIds.has(message.id)) {
+      if (message.order_details) {
+        const existingRow = Array.from(messages.children)
+          .find((item) => item.dataset.supportMessageId === String(message.id));
+        const article = existingRow?.querySelector('.fity-support-message');
+        if (article) appendOrderDetails(article, message.order_details);
+      }
+      return;
+    }
     renderedIds.add(message.id);
+    if (message.sender_type === 'customer') clearPendingOrderCodeForms();
     if (message.sender_type === 'customer' && conversation?.escalation_requested) {
       waitingSince = message.created_at;
     }
@@ -305,6 +315,7 @@
   function createMessageElement(message) {
     const row = document.createElement('div');
     row.className = `fity-support-message-row${message.sender_type === 'customer' ? ' is-customer' : ''}`;
+    row.dataset.supportMessageId = String(message.id ?? '');
     if (isHumanAgentMessage(message)) {
       row.classList.add('is-human-agent');
       row.dataset.senderName = message.sender_name || 'FityStores Agent';
@@ -329,6 +340,8 @@
       }
       article.append(attachment);
     }
+    const orderCodeForm = createOrderCodeForm(message);
+    if (orderCodeForm) article.append(orderCodeForm);
     const time = document.createElement('time');
     const date = new Date(message.created_at);
     time.dateTime = Number.isNaN(date.getTime()) ? '' : date.toISOString();
@@ -336,6 +349,7 @@
       ? ''
       : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     article.append(time);
+    if (message.order_details) appendOrderDetails(article, message.order_details);
     if (message.sender_type !== 'customer') {
       const avatar = document.createElement('img');
       avatar.className = 'fity-support-message-avatar';
@@ -353,6 +367,181 @@
     }
     row.append(article);
     return row;
+  }
+
+  function clearPendingOrderCodeForms() {
+    messages.querySelectorAll('[data-support-order-code-form]').forEach((formElement) => {
+      formElement.remove();
+    });
+  }
+
+  function createOrderCodeForm(message) {
+    if (
+      message.sender_type !== 'agent'
+      || message.sender_name !== 'FityStores Assistant'
+      || conversation?.status !== 'waiting'
+      || conversation?.escalation_requested
+    ) return null;
+
+    const body = (message.body || '').toLowerCase();
+    const step = body.includes('please enter your private tracking code')
+      ? 'tracking_token'
+      : body.includes('please enter your order reference')
+        ? 'reference'
+        : null;
+    if (!step) return null;
+
+    const formElement = document.createElement('form');
+    formElement.className = 'fity-support-order-code-form';
+    formElement.dataset.supportOrderCodeForm = step;
+    formElement.setAttribute(
+      'aria-label',
+      step === 'reference' ? 'Enter your order reference' : 'Enter your private tracking code',
+    );
+
+    const stepLabel = document.createElement('strong');
+    stepLabel.className = 'fity-support-order-code-step';
+    stepLabel.textContent = step === 'reference' ? 'Step 1 of 2' : 'Step 2 of 2';
+
+    const label = document.createElement('label');
+    label.textContent = step === 'reference' ? 'Order reference' : 'Private Tracking Code';
+    const input = document.createElement('input');
+    input.id = `fity-support-order-code-${step}-${String(message.id).replace(/[^a-z0-9_-]/gi, '')}`;
+    input.name = step;
+    input.type = 'text';
+    input.required = true;
+    input.maxLength = step === 'reference' ? 24 : 96;
+    input.autocomplete = 'off';
+    input.autocapitalize = 'off';
+    input.spellcheck = false;
+    input.pattern = step === 'reference' ? '[A-Za-z0-9-]{1,24}' : '[A-Za-z0-9_-]{1,96}';
+    input.placeholder = step === 'reference'
+      ? 'e.g. FITYSTORES-260501-ABC123'
+      : 'Paste your private tracking code';
+
+    const instructions = document.createElement('small');
+    instructions.className = 'fity-support-order-code-help';
+    instructions.id = `${input.id}-help`;
+    instructions.textContent = step === 'reference'
+      ? 'Find it in your order confirmation email or text, or in your account under Orders.'
+      : 'Find it on your confirmation page or email. Enter only the code, not the full link.';
+    input.setAttribute('aria-describedby', instructions.id);
+    label.append(input);
+
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.textContent = step === 'reference' ? 'Continue to tracking code' : 'Verify order details';
+
+    formElement.append(stepLabel, label, instructions, submit);
+    formElement.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!formElement.reportValidity() || sendingMessage) return;
+      if (conversation?.status !== 'waiting' || conversation?.escalation_requested) {
+        formElement.remove();
+        return;
+      }
+      input.disabled = true;
+      submit.disabled = true;
+      const sent = await sendCustomerMessage(input.value.trim());
+      if (!sent) {
+        input.disabled = false;
+        submit.disabled = false;
+        input.focus();
+      }
+    });
+    return formElement;
+  }
+
+  function appendOrderDetails(article, order) {
+    if (article.querySelector('[data-support-order-summary]')) return;
+    const card = document.createElement('section');
+    card.className = 'fity-support-order-summary';
+    card.dataset.supportOrderSummary = '';
+    card.setAttribute('aria-label', 'Verified order progress and items');
+
+    const heading = document.createElement('h3');
+    heading.textContent = 'Order progress';
+    card.append(heading);
+
+    const reference = document.createElement('p');
+    reference.className = 'fity-support-order-reference';
+    reference.textContent = `Order ${order.reference}`;
+    card.append(reference);
+
+    const orderStatus = document.createElement('p');
+    orderStatus.className = 'fity-support-order-status';
+    orderStatus.textContent = `${order.status} · Payment: ${order.payment_status}`;
+    card.append(orderStatus);
+
+    const progress = document.createElement('ol');
+    progress.className = 'fity-support-order-progress';
+    progress.setAttribute('aria-label', 'Order progress steps');
+    (order.progress || []).forEach((step) => {
+      const item = document.createElement('li');
+      item.className = `is-${step.state || 'upcoming'}`;
+      const marker = document.createElement('span');
+      marker.className = 'fity-support-order-progress-marker';
+      marker.setAttribute('aria-hidden', 'true');
+      const copy = document.createElement('span');
+      copy.className = 'fity-support-order-progress-copy';
+      const title = document.createElement('strong');
+      title.textContent = step.label || 'Order update';
+      const state = document.createElement('small');
+      const date = step.updated_at ? new Date(step.updated_at) : null;
+      state.textContent = step.updated_at && date && !Number.isNaN(date.getTime())
+        ? `${step.state_label || 'Updated'} · ${date.toLocaleDateString()}`
+        : (step.state_label || 'Pending');
+      copy.append(title, state);
+      item.append(marker, copy);
+      progress.append(item);
+    });
+    card.append(progress);
+
+    const itemsHeading = document.createElement('h4');
+    itemsHeading.textContent = 'Items in this order';
+    card.append(itemsHeading);
+    const itemList = document.createElement('ul');
+    itemList.className = 'fity-support-order-items';
+    (order.items || []).forEach((orderItem) => {
+      const item = document.createElement('li');
+      item.className = 'fity-support-order-item';
+      const image = document.createElement('img');
+      image.src = orderItem.image_url || fallbackAvatar;
+      image.alt = orderItem.image_alt || `${orderItem.name || 'Product'} image`;
+      image.loading = 'lazy';
+      image.addEventListener('error', () => {
+        if (image.src !== new URL(fallbackAvatar, window.location.href).href) {
+          image.src = fallbackAvatar;
+        }
+      }, { once: true });
+
+      const copy = document.createElement('div');
+      copy.className = 'fity-support-order-item-copy';
+      const name = document.createElement('strong');
+      name.textContent = `${orderItem.name || 'Product'}${orderItem.quantity ? ` × ${orderItem.quantity}` : ''}`;
+      copy.append(name);
+      if (orderItem.variant) {
+        const variant = document.createElement('small');
+        variant.textContent = orderItem.variant;
+        copy.append(variant);
+      }
+      const description = document.createElement('p');
+      description.textContent = orderItem.description || 'Product description is not available.';
+      copy.append(description);
+      item.append(image, copy);
+      itemList.append(item);
+    });
+    if (itemList.childElementCount) {
+      card.append(itemList);
+    } else {
+      const empty = document.createElement('p');
+      empty.className = 'fity-support-order-empty';
+      empty.textContent = 'Item details are not available for this order.';
+      card.append(empty);
+    }
+
+    const time = article.querySelector('time');
+    article.insertBefore(card, time || null);
   }
 
   function ensureAgentJoinedAnnouncement(agent) {
@@ -965,7 +1154,7 @@
   }
 
   async function sendCustomerMessage(body, file = null) {
-    if (sendingMessage || !conversation || (!body && !file) || conversation.status === 'closed') return;
+    if (sendingMessage || !conversation || (!body && !file) || conversation.status === 'closed') return false;
     const originalFile = file;
     const fileKey = originalFile
       ? `${originalFile.name}:${originalFile.size}:${originalFile.lastModified}`
@@ -997,7 +1186,7 @@
       form.querySelector('button[type="submit"]').disabled = false;
       quickReplies.querySelectorAll('button').forEach((button) => { button.disabled = false; });
       botTyping.hidden = true;
-      return;
+      return false;
     }
     try {
       const requestBody = file
@@ -1038,6 +1227,7 @@
         orderDetailsEscalationAttemptedFor = conversation.id;
         await requestCustomerCare();
       }
+      return true;
     } catch (requestError) {
       removeOptimisticMessage(messageId);
       showError(requestError.message);
@@ -1045,6 +1235,7 @@
         textarea.value = body;
         resizeComposer();
       }
+      return false;
     } finally {
       sendingMessage = false;
       uploading.hidden = true;
