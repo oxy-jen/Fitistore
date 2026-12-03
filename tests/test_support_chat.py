@@ -87,6 +87,16 @@ def _start_chat(client, *, topic="orders", first_name="Amina", last_name="Wanjik
     )
 
 
+def _reply_to_chat(client, conversation_id, body, client_message_id=None):
+    return client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={
+            "body": body,
+            "client_message_id": client_message_id or str(uuid4()),
+        },
+    )
+
+
 def _image_bytes(image_format="PNG", size=(2, 2)):
     from PIL import Image
 
@@ -164,7 +174,7 @@ def test_customer_chat_is_linked_to_account_and_not_exposed_to_guests(support_ap
 
 
 def test_retried_customer_message_is_idempotent(support_app):
-    from app.models import SupportConversation, SupportMessage
+    from app.models import SupportBotUnknownQuestion, SupportConversation, SupportMessage
 
     client = support_app.test_client()
     _sign_in_customer(client, support_app)
@@ -184,6 +194,8 @@ def test_retried_customer_message_is_idempotent(support_app):
     assert conversation.status_code == 201
     assert first.status_code == 200
     assert retry.status_code == 200
+    assert first.json["bot_message"]["body"] == conversation.json["bot_message"]["body"]
+    assert retry.json["bot_message"]["body"] == conversation.json["bot_message"]["body"]
     with support_app.app_context():
         conversation_row = SupportConversation.query.filter_by(public_id=conversation_id).one()
         assert SupportMessage.query.filter_by(
@@ -194,6 +206,7 @@ def test_retried_customer_message_is_idempotent(support_app):
             conversation_id=conversation_row.id,
             sender_name="FityStores Assistant",
         ).count() == 1
+        assert SupportBotUnknownQuestion.query.one().occurrences == 1
 
 
 def test_first_customer_message_queues_email_without_blocking_bot_reply(support_app, monkeypatch):
@@ -2417,6 +2430,280 @@ def test_support_bot_logs_unknown_questions_with_pii_redacted_and_reviewable(sup
         unknown = db.session.get(SupportBotUnknownQuestion, unknown_id)
         assert unknown.status == "reviewed"
         assert unknown.reviewed_by_admin_id is not None
+
+
+def test_support_bot_resolves_product_followups_and_clears_context(support_app):
+    from app.models import Category, Product, SupportBotUnknownQuestion
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    with support_app.app_context():
+        category = Category(name="Socks", slug="socks")
+        db.session.add(category)
+        db.session.flush()
+        db.session.add_all(
+            [
+                Product(
+                    name="Ankle Socks",
+                    slug="ankle-socks",
+                    category_id=category.id,
+                    price_cents=4000,
+                    stock_quantity=10,
+                ),
+                Product(
+                    name="Crew Socks",
+                    slug="crew-socks",
+                    category_id=category.id,
+                    price_cents=6000,
+                    stock_quantity=4,
+                ),
+            ]
+        )
+        db.session.commit()
+
+    started = _start_chat(
+        client,
+        topic="general",
+        body="I want to buy something",
+    )
+    assert started.status_code == 201
+    assert "what kind of product" in started.json["bot_message"]["body"].lower()
+    conversation_id = started.json["conversation"]["id"]
+
+    socks = _reply_to_chat(client, conversation_id, "Socks")
+    assert socks.status_code == 201
+    assert "Ankle Socks" in socks.json["bot_message"]["body"]
+    assert "Crew Socks" in socks.json["bot_message"]["body"]
+
+    both = _reply_to_chat(client, conversation_id, "Both")
+    assert both.status_code == 201
+    assert "Ankle Socks" in both.json["bot_message"]["body"]
+    assert "Crew Socks" in both.json["bot_message"]["body"]
+
+    selected = _reply_to_chat(client, conversation_id, "The first one")
+    assert selected.status_code == 201
+    assert "Ankle Socks" in selected.json["bot_message"]["body"]
+    assert "Crew Socks" not in selected.json["bot_message"]["body"]
+
+    price = _reply_to_chat(client, conversation_id, "How much is that?")
+    assert price.status_code == 201
+    assert "KSh 40" in price.json["bot_message"]["body"]
+    assert "Ankle Socks" in price.json["bot_message"]["body"]
+
+    same = _reply_to_chat(client, conversation_id, "Same")
+    assert same.status_code == 201
+    assert "same product or the same quantity" in same.json["bot_message"]["body"]
+
+    quantity = _reply_to_chat(client, conversation_id, "How many can I buy?")
+    assert quantity.status_code == 201
+    assert "10 units available" in quantity.json["bot_message"]["body"]
+    assert "ankle-socks" in quantity.json["bot_message"]["body"]
+
+    pictures = _reply_to_chat(client, conversation_id, "Show me")
+    assert pictures.status_code == 201
+    assert "Ankle Socks" in pictures.json["bot_message"]["body"]
+    assert "ankle-socks" in pictures.json["bot_message"]["body"]
+
+    alternative = _reply_to_chat(client, conversation_id, "Another product")
+    assert alternative.status_code == 201
+    assert "Crew Socks" in alternative.json["bot_message"]["body"]
+
+    that_one = _reply_to_chat(client, conversation_id, "That one")
+    assert that_one.status_code == 201
+    assert "Crew Socks" in that_one.json["bot_message"]["body"]
+    assert "KSh 60" in that_one.json["bot_message"]["body"]
+
+    clarification = _reply_to_chat(client, conversation_id, "I don’t understand")
+    assert clarification.status_code == 201
+    assert "Crew Socks" in clarification.json["bot_message"]["body"]
+    assert "KSh 60" in clarification.json["bot_message"]["body"]
+
+    reset = _reply_to_chat(client, conversation_id, "Forget that product")
+    assert reset.status_code == 201
+    assert "start fresh" in reset.json["bot_message"]["body"].lower()
+
+    after_reset = _reply_to_chat(client, conversation_id, "How much is that?")
+    assert after_reset.status_code == 201
+    assert "Tell me the product name" in after_reset.json["bot_message"]["body"]
+    assert "Ankle Socks" not in after_reset.json["bot_message"]["body"]
+    with support_app.app_context():
+        assert SupportBotUnknownQuestion.query.count() == 0
+
+
+def test_support_bot_fallback_progression_is_idempotent_and_contextual(support_app):
+    from app.models import SupportBotUnknownQuestion
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    first_id = str(uuid4())
+    started = _start_chat(
+        client,
+        topic="general",
+        body="Do you sponsor community events?",
+        client_message_id=first_id,
+    )
+    assert started.status_code == 201
+    assert "didn’t quite understand" in started.json["bot_message"]["body"]
+    assert not any(
+        reply["action"] == "escalate"
+        for reply in started.json["quick_replies"]
+    )
+    conversation_id = started.json["conversation"]["id"]
+
+    retry = _reply_to_chat(
+        client,
+        conversation_id,
+        "Do you sponsor community events?",
+        client_message_id=first_id,
+    )
+    assert retry.status_code == 200
+    assert retry.json["bot_message"]["body"] == started.json["bot_message"]["body"]
+    with support_app.app_context():
+        assert SupportBotUnknownQuestion.query.one().occurrences == 1
+
+    second = _reply_to_chat(client, conversation_id, "What is the weather on Jupiter?")
+    assert "still not sure" in second.json["bot_message"]["body"]
+    assert not any(
+        reply["action"] == "escalate"
+        for reply in second.json["quick_replies"]
+    )
+
+    understood = _reply_to_chat(client, conversation_id, "How do I reset my password?")
+    assert "reset your password" in understood.json["bot_message"]["body"]
+
+    restarted = _reply_to_chat(client, conversation_id, "Do you sponsor community events?")
+    assert "didn’t quite understand" in restarted.json["bot_message"]["body"]
+
+    third = _reply_to_chat(client, conversation_id, "Is the moon made of cheese?")
+    assert "still not sure" in third.json["bot_message"]["body"]
+    fourth = _reply_to_chat(client, conversation_id, "Can you explain quantum farming?")
+    assert "having trouble understanding" in fourth.json["bot_message"]["body"]
+    fifth = _reply_to_chat(client, conversation_id, "Do you sell rocket fuel?")
+    assert "different wording" in fifth.json["bot_message"]["body"]
+    assert fifth.json["bot_message"]["body"] != fourth.json["bot_message"]["body"]
+
+
+def test_support_bot_affirmative_handover_and_farewell_lifecycle(support_app):
+    from app.models import Order, SupportConversation
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(
+        client,
+        topic="general",
+        body="Can you help me choose?",
+    )
+    conversation_id = started.json["conversation"]["id"]
+
+    affirmative = _reply_to_chat(client, conversation_id, "Yes")
+    assert affirmative.status_code == 201
+    assert "won’t place an order" in affirmative.json["bot_message"]["body"]
+    assert affirmative.json["connect_to_agent"] is False
+    with support_app.app_context():
+        assert Order.query.count() == 0
+
+    corrected = _reply_to_chat(client, conversation_id, "That is not what I asked")
+    assert corrected.status_code == 201
+    assert "Thanks for clarifying" in corrected.json["bot_message"]["body"]
+
+    manager = _reply_to_chat(client, conversation_id, "I want to speak to a manager")
+    assert manager.status_code == 201
+    assert manager.json["connect_to_agent"] is True
+    assert "connect you with customer care" in manager.json["bot_message"]["body"].lower()
+
+    farewell_client = support_app.test_client()
+    _sign_in_customer(farewell_client, support_app, email="farewell@example.test")
+    farewell_start = _start_chat(
+        farewell_client,
+        topic="general",
+        body="Hello",
+    )
+    farewell_id = farewell_start.json["conversation"]["id"]
+    farewell_message_id = str(uuid4())
+    farewell = _reply_to_chat(
+        farewell_client,
+        farewell_id,
+        "Thanks, bye",
+        client_message_id=farewell_message_id,
+    )
+    assert farewell.status_code == 201
+    assert "goodbye" in farewell.json["bot_message"]["body"].lower()
+    assert farewell.json["conversation"]["status"] == "closed"
+    farewell_retry = _reply_to_chat(
+        farewell_client,
+        farewell_id,
+        "Thanks, bye",
+        client_message_id=farewell_message_id,
+    )
+    assert farewell_retry.status_code == 200
+    assert farewell_retry.json["conversation"]["status"] == "closed"
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(public_id=farewell_id).one()
+        assert conversation.status == "closed"
+
+
+def test_support_bot_unknown_fallback_can_be_accepted_for_handover(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(
+        client,
+        topic="general",
+        body="Do you sponsor events?",
+    )
+    conversation_id = started.json["conversation"]["id"]
+    _reply_to_chat(client, conversation_id, "Can you explain quantum farming?")
+    third = _reply_to_chat(client, conversation_id, "What is the weather on Mars?")
+    assert "Would you like me to connect you with customer care" in (
+        third.json["bot_message"]["body"]
+    )
+    assert any(
+        reply["action"] == "escalate"
+        for reply in third.json["quick_replies"]
+    )
+
+    yes_id = str(uuid4())
+    accepted = _reply_to_chat(
+        client,
+        conversation_id,
+        "Yes",
+        client_message_id=yes_id,
+    )
+    assert accepted.status_code == 201
+    assert accepted.json["connect_to_agent"] is True
+
+    escalated = client.post(
+        f"/support/conversations/{conversation_id}/escalate",
+        json={"prior_customer_message_id": yes_id},
+    )
+    assert escalated.status_code == 200
+    assert escalated.json["conversation"]["escalation_requested"] is True
+
+
+def test_support_bot_fallback_handover_quick_reply_is_accepted(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(
+        client,
+        topic="general",
+        body="Do you sponsor community events?",
+    )
+    conversation_id = started.json["conversation"]["id"]
+    _reply_to_chat(client, conversation_id, "What is the weather on Jupiter?")
+    third_message_id = str(uuid4())
+    third = _reply_to_chat(
+        client,
+        conversation_id,
+        "Can you explain quantum farming?",
+        client_message_id=third_message_id,
+    )
+    assert any(reply["action"] == "escalate" for reply in third.json["quick_replies"])
+
+    escalated = client.post(
+        f"/support/conversations/{conversation_id}/escalate",
+        json={"prior_customer_message_id": third_message_id},
+    )
+    assert escalated.status_code == 200
+    assert escalated.json["conversation"]["escalation_requested"] is True
 
 
 def test_support_schema_migration_requires_both_confirmations(support_app):

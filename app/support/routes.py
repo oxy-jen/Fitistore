@@ -77,7 +77,11 @@ from app.services.support_chat import (
 )
 from app.services.support_bot_knowledge import (
     answer_support_question,
+    support_bot_context_reset_requested,
+    support_bot_handover_offered,
     support_human_handover_requested,
+    support_bot_retry_quick_replies,
+    support_bot_should_close_conversation,
     update_unknown_question_status,
 )
 from app.services.orders import order_progress_steps
@@ -931,6 +935,36 @@ def create_conversation():
         )
         if not message:
             return jsonify({"error": "Message identifier was already used."}), 409
+        if not message_created:
+            previous_bot_message = _bot_message_for_trigger(
+                conversation,
+                client_message_id,
+            )
+            if previous_bot_message:
+                is_waiting = (
+                    conversation.status == "waiting"
+                    and not conversation.escalation_requested_at
+                )
+                return jsonify(
+                    {
+                        "conversation": conversation_payload(conversation),
+                        "message": message_payload(message),
+                        "bot_message": message_payload(previous_bot_message),
+                        "quick_replies": support_bot_retry_quick_replies(
+                            conversation,
+                            previous_bot_message.body,
+                        ),
+                        "connect_to_agent": (
+                            is_waiting
+                            and support_human_handover_requested(
+                                body,
+                                conversation=conversation,
+                                current_message_id=message.id,
+                            )
+                        ),
+                        "created": created,
+                    }
+                ), 200
         opening = support_bot_opening(
             topic,
             first_name,
@@ -938,6 +972,9 @@ def create_conversation():
             conversation=conversation,
             current_message_id=message.id,
         )
+        if support_bot_should_close_conversation(body):
+            conversation.status = "closed"
+            conversation.updated_at = datetime.utcnow()
         bot_message, bot_created = _store_bot_message(
             conversation,
             opening["body"],
@@ -962,7 +999,11 @@ def create_conversation():
             "connect_to_agent": (
                 conversation.status == "waiting"
                 and not conversation.escalation_requested_at
-                and support_human_handover_requested(body)
+                and support_human_handover_requested(
+                    body,
+                    conversation=conversation,
+                    current_message_id=message.id,
+                )
             ),
             "created": created,
         }
@@ -1275,6 +1316,34 @@ def customer_send_message(public_id: str):
                     ),
                 }
             ), 200
+        if previous_bot_message:
+            is_waiting = (
+                conversation.status == "waiting"
+                and not conversation.escalation_requested_at
+            )
+            return jsonify(
+                {
+                    "message": message_payload(message),
+                    "bot_message": _customer_message_payload(previous_bot_message),
+                    "quick_replies": support_bot_retry_quick_replies(
+                        conversation,
+                        previous_bot_message.body,
+                    ),
+                    "connect_to_agent": (
+                        is_waiting
+                        and support_human_handover_requested(
+                            body,
+                            conversation=conversation,
+                            current_message_id=message.id,
+                        )
+                    ),
+                    "conversation": (
+                        conversation_payload(conversation)
+                        if conversation.status == "closed"
+                        else None
+                    ),
+                }
+            ), 200
         if conversation.status == "closed":
             return jsonify({"error": "This conversation is closed. Start a new chat for more help."}), 409
     else:
@@ -1313,7 +1382,11 @@ def customer_send_message(public_id: str):
                 if not order_detail_step
                 else None
             )
-            if support_human_handover_requested(body) and not attachment:
+            if support_human_handover_requested(
+                body,
+                conversation=conversation,
+                current_message_id=message.id,
+            ) and not attachment:
                 answer, quick_replies = answer_support_question(
                     conversation.topic,
                     body,
@@ -1321,6 +1394,21 @@ def customer_send_message(public_id: str):
                     current_message_id=message.id,
                 )
                 connect_to_agent = True
+            elif support_bot_context_reset_requested(body) and not attachment:
+                answer, quick_replies = answer_support_question(
+                    conversation.topic,
+                    body,
+                    conversation=conversation,
+                    current_message_id=message.id,
+                )
+            elif support_bot_should_close_conversation(body) and not attachment:
+                answer, quick_replies = answer_support_question(
+                    conversation.topic,
+                    body,
+                    conversation=conversation,
+                    current_message_id=message.id,
+                )
+                close_conversation = True
             elif order_detail_step and attachment:
                 answer = (
                     "I’ve received your file. To continue with your order, "
@@ -1348,7 +1436,11 @@ def customer_send_message(public_id: str):
                     conversation=conversation,
                     current_message_id=message.id,
                 )
-                connect_to_agent = support_human_handover_requested(body)
+                connect_to_agent = support_human_handover_requested(
+                    body,
+                    conversation=conversation,
+                    current_message_id=message.id,
+                )
             if close_conversation:
                 conversation.status = "closed"
                 conversation.updated_at = datetime.utcnow()
@@ -1421,14 +1513,8 @@ def customer_request_agent(public_id: str):
         )
         explicit_handoff = bool(
             prior_customer_message
-            and support_human_handover_requested(prior_customer_message.body)
             and prior_bot_message
-            and (
-                "connect you with customer care"
-                in prior_bot_message.body.casefold()
-                or "connect you to customer care"
-                in prior_bot_message.body.casefold()
-            )
+            and support_bot_handover_offered(prior_bot_message.body)
         )
         if not prior_customer_message or not (order_handoff or explicit_handoff):
             return jsonify({"error": "The customer-care request could not be verified."}), 409

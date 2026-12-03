@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import dataclass
 from datetime import datetime
 
 from flask import url_for
@@ -18,7 +19,10 @@ from app.models import (
 )
 from app.services.formatting import money
 from app.services.product_images import product_display_image, product_image_url
-from app.services.support_chat import support_order_detail_prompt
+from app.services.support_chat import (
+    support_order_detail_prompt,
+    support_order_detail_step,
+)
 
 
 _TOKEN_RE = re.compile(r"[^a-z0-9]+")
@@ -54,7 +58,7 @@ _PRODUCT_INTENT_TERMS = {
     "popular", "products", "recommend", "recommendation", "restock",
     "shop", "size", "sizes", "surprise",
     "stock", "variant", "variants", "black", "white", "red", "blue", "ones",
-    "more than one", "what do you have",
+    "more than one", "what do you have", "how much", "how many", "quantity",
 }
 _ORDER_STATUS_TERMS = {
     "arrive", "cancel", "cancellation", "change", "confirm", "confirmation",
@@ -80,7 +84,7 @@ _DELIVERY_TERMS = {
 }
 _HUMAN_TERMS = (
     "administrator", "customer care", "customer support", "human", "live agent",
-    "owner", "real person", "support team",
+    "manager", "owner", "real person", "supervisor", "support team",
     "speak to someone", "talk to someone", "talk to a person", "talk to a human",
     "talk to an agent", "speak to a person", "speak to a human",
 )
@@ -105,6 +109,44 @@ _ORDER_GUIDANCE_REPLIES = (
     {"label": "Help me place an order", "message": "How do I place an order?", "action": "reply"},
     _HUMAN_REPLY,
 )
+_AFFIRMATIVE_RESPONSES = {
+    "yes", "yeah", "yep", "yup", "sure", "okay", "ok", "sawa",
+}
+_NEGATIVE_RESPONSES = {"no", "nope", "nah", "not now", "no thanks"}
+_CONTEXT_RESET_PHRASES = (
+    "start over", "start again", "start fresh", "start from the beginning",
+    "forget everything", "forget that product", "forget about that product",
+    "forget about everything", "never mind", "nevermind", "change my mind",
+    "change plans", "let us start over", "let s start over", "lets start over",
+)
+_CORRECTION_PHRASES = (
+    "that is not what i asked", "that s not what i asked",
+    "no that is not what i meant", "no that s not what i meant",
+    "you misunderstood", "you got me wrong", "read my message again",
+    "no listen", "i mean", "i meant",
+)
+_REPEAT_PHRASES = (
+    "explain again", "explain that again", "say that differently",
+    "say that another way", "repeat that", "repeat what you said",
+    "tell me again", "repeat",
+    "i do not understand", "i don t understand",
+    "i do not get it", "i don t get it", "what do you mean",
+    "can you clarify", "please clarify",
+)
+_FALLBACK_PREFIXES = (
+    "Sorry, I didn’t quite understand that.",
+    "I’m still not sure what you mean.",
+    "I’m having trouble understanding.",
+    "I’m still not understanding this question.",
+)
+
+
+@dataclass(frozen=True)
+class _SupportConversationContext:
+    last_assistant: SupportMessage | None
+    last_customer: SupportMessage | None
+    last_topic: str
+    fallback_count: int
 
 
 def _normalize(value: str) -> str:
@@ -190,15 +232,29 @@ _CONVERSATIONAL_RESPONSES = {
     _normalize("I'm done"): "No problem. Have a wonderful day!",
     _normalize("See you soon"): "We look forward to serving you again!",
     _normalize("See you later"): "See you next time!",
+    _normalize("Maybe"): "That’s okay. Take your time, and tell me what you need whenever you’re ready.",
+    _normalize("Nothing"): "No problem. I’m here if you need help with anything else.",
+    _normalize("Let's go back"): "Of course. What would you like to return to—products, an order, payment or delivery?",
+    _normalize("Go back"): "Of course. What would you like to return to—products, an order, payment or delivery?",
+    _normalize("I don't know how to explain"): (
+        "That’s okay. Use any words you can, or tell me whether it’s about a product, "
+        "order, payment or delivery. I can connect you with customer care too."
+    ),
     _normalize("Talk to you later"): "Sure! I'll be here when you need assistance.",
+    _normalize("Thanks, bye"): "You're welcome! Goodbye, and thank you for visiting FityStores.",
+    _normalize("Thank you, bye"): "You're very welcome! Goodbye, and we hope to serve you again.",
     _normalize("I want to shop"): (
         "Wonderful! Browse our current products here: {shop_url}. "
         "Tell me what you're looking for and I'll check the latest details."
     ),
     _normalize("I'm looking for something"): "Sure! Tell me what you're looking for.",
     _normalize("I want to buy"): (
-        "Great! Browse the current catalogue and tell me which product you'd like: "
-        "{shop_url}"
+        "Great! What kind of product are you looking for? You can also browse the "
+        "current catalogue here: {shop_url}."
+    ),
+    _normalize("I want to buy something"): (
+        "Great! What kind of product are you looking for? You can also browse the "
+        "current catalogue here: {shop_url}."
     ),
     _normalize("Help me choose"): (
         "Of course! Tell me what type of product, colour, size or budget you have in mind."
@@ -240,6 +296,22 @@ _CONVERSATIONAL_RESPONSES = {
     ),
     _normalize("This is frustrating"): (
         "I understand. Let me help you find a solution."
+    ),
+    _normalize("I'm angry"): (
+        "I’m sorry this has been frustrating. Tell me what happened and I’ll try to "
+        "help, or choose customer care if you’d prefer a person."
+    ),
+    _normalize("You are useless"): (
+        "I’m sorry I haven’t helped yet. Tell me what you need, or choose customer "
+        "care and a person can assist."
+    ),
+    _normalize("You people are scammers"): (
+        "I’m sorry you’re concerned. Please tell me what happened so customer care "
+        "can review it. I won’t guess about a payment or order."
+    ),
+    _normalize("Stop wasting my time"): (
+        "I’m sorry this is taking longer than it should. Tell me what needs fixing, "
+        "or choose customer care to speak with a person."
     ),
     _normalize("I have a complaint"): (
         "I'm listening. Please explain the issue so we can assist."
@@ -359,11 +431,153 @@ _AUTO_HANDOVER_TERMS = (
 )
 
 
-def support_human_handover_requested(question: str) -> bool:
-    normalized = _normalize(question)
-    return _has_any(normalized, _HUMAN_TERMS) or _has_any(
-        normalized, _AUTO_HANDOVER_TERMS
+def _is_bot_message(message: SupportMessage) -> bool:
+    return (
+        message.sender_type == "agent"
+        and message.sender_admin_id is None
+        and message.sender_name == "FityStores Assistant"
     )
+
+
+def _is_context_reset(question: str) -> bool:
+    return _has_any(_normalize(question), _CONTEXT_RESET_PHRASES)
+
+
+def _is_fallback_reply(message: SupportMessage) -> bool:
+    body = message.body.casefold()
+    return any(prefix.casefold() in body for prefix in _FALLBACK_PREFIXES)
+
+
+def _conversation_context(
+    conversation: SupportConversation | None,
+    current_message_id: int | None,
+) -> _SupportConversationContext:
+    if not conversation:
+        return _SupportConversationContext(None, None, "general", 0)
+    history = SupportMessage.query.filter_by(
+        conversation_id=conversation.id
+    ).order_by(SupportMessage.id.desc())
+    if current_message_id is not None:
+        history = history.filter(SupportMessage.id < current_message_id)
+    messages = history.limit(24).all()
+    last_assistant = next((message for message in messages if _is_bot_message(message)), None)
+    last_customer = next(
+        (message for message in messages if message.sender_type == "customer"),
+        None,
+    )
+    short_messages = _AFFIRMATIVE_RESPONSES | _NEGATIVE_RESPONSES | {
+        "hmm", "okay", "ok", "k", "yes", "no", "sure", "maybe",
+    }
+    last_topic = conversation.topic
+    for message in messages:
+        if message.sender_type != "customer":
+            continue
+        normalized = _normalize(message.body)
+        if _is_context_reset(normalized):
+            last_topic = "general"
+            break
+        if (
+            normalized in short_messages
+            or normalized in _GREETING_RESPONSES
+            or _has_any(normalized, _REPEAT_PHRASES)
+            or _has_any(normalized, _CORRECTION_PHRASES)
+        ):
+            continue
+        last_topic = _topic_for_question(conversation.topic, normalized)
+        break
+
+    fallback_count = 0
+    expecting_assistant = True
+    for message in messages:
+        if expecting_assistant:
+            if not _is_bot_message(message) or not _is_fallback_reply(message):
+                break
+            fallback_count += 1
+            expecting_assistant = False
+        elif message.sender_type == "customer":
+            if _is_context_reset(message.body):
+                break
+            expecting_assistant = True
+        else:
+            break
+    return _SupportConversationContext(
+        last_assistant,
+        last_customer,
+        last_topic,
+        fallback_count,
+    )
+
+
+def _assistant_offered_handover(context: _SupportConversationContext) -> bool:
+    return bool(
+        context.last_assistant
+        and _has_any(
+            _normalize(context.last_assistant.body),
+            (
+                "connect you with customer care",
+                "connect you to customer care",
+                "would you like to connect",
+                "choose customer care",
+                "connect me to customer care",
+            ),
+        )
+    )
+
+
+def support_human_handover_requested(
+    question: str,
+    *,
+    conversation: SupportConversation | None = None,
+    current_message_id: int | None = None,
+) -> bool:
+    normalized = _normalize(question)
+    if _has_any(normalized, _HUMAN_TERMS) or _has_any(
+        normalized, _AUTO_HANDOVER_TERMS
+    ):
+        return True
+    if normalized not in _AFFIRMATIVE_RESPONSES:
+        return False
+    context = _conversation_context(conversation, current_message_id)
+    return _assistant_offered_handover(context)
+
+
+def support_bot_should_close_conversation(question: str) -> bool:
+    normalized = _normalize(question)
+    return normalized in {
+        "bye", "goodbye", "good night", "goodnight", "see you",
+        "see you later", "see you soon", "talk later", "talk to you later",
+        "that is all", "that s all", "i am done", "i m done",
+        "i ll come back later", "i will come back later",
+        "thanks bye", "thank you bye",
+    }
+
+
+def support_bot_context_reset_requested(question: str) -> bool:
+    return _is_context_reset(question)
+
+
+def support_bot_handover_offered(answer: str) -> bool:
+    return _has_any(
+        _normalize(answer),
+        (
+            "connect you with customer care",
+            "connect you to customer care",
+            "would you like to connect",
+            "choose customer care",
+            "connect me to customer care",
+        ),
+    )
+
+
+def support_bot_retry_quick_replies(
+    conversation: SupportConversation,
+    answer: str = "",
+) -> list[dict]:
+    if conversation.status != "waiting" or conversation.escalation_requested_at:
+        return []
+    if any(prefix.casefold() in answer.casefold() for prefix in _FALLBACK_PREFIXES[:2]):
+        return [reply for reply in _TOPIC_REPLIES if reply["action"] != "escalate"]
+    return list(_TOPIC_REPLIES)
 
 
 def _has_previous_assistant_reply(
@@ -388,6 +602,15 @@ def _conversational_answer(
     current_message_id: int | None,
 ):
     normalized = _normalize(question)
+    if _is_context_reset(normalized):
+        if conversation:
+            conversation.topic = "general"
+        return (
+            "No problem—we’ll start fresh and I won’t rely on the earlier product "
+            "or question context. What would you like help with now?",
+            list(_TOPIC_REPLIES),
+        )
+
     if normalized in _GREETING_RESPONSES:
         if _has_previous_assistant_reply(conversation, current_message_id):
             products = Product.query.filter_by(active=True).order_by(
@@ -397,6 +620,7 @@ def _conversational_answer(
                 conversation,
                 products,
                 current_message_id,
+                question,
             )
             if context_product:
                 return (
@@ -409,6 +633,13 @@ def _conversational_answer(
                 list(_TOPIC_REPLIES),
             )
         return _GREETING_RESPONSES[normalized], list(_TOPIC_REPLIES)
+
+    if _has_any(normalized, ("angry", "scammers", "wasting my time", "useless")):
+        return (
+            "I’m sorry this has been frustrating. Tell me what happened and I’ll "
+            "try to help, or choose customer care if you’d prefer a person.",
+            list(_TOPIC_REPLIES),
+        )
 
     answer = _CONVERSATIONAL_RESPONSES.get(normalized)
     if answer:
@@ -437,7 +668,10 @@ def _topic_for_question(topic: str, text: str) -> str:
         return "delivery"
     if _has_any(
         text,
-        ("return", "refund", "exchange", "wrong product", "damaged", "money back"),
+        (
+            "return", "refund", "exchange", "wrong product", "damaged",
+            "money back", "give me my money",
+        ),
     ):
         return "returns"
     if _has_any(
@@ -556,20 +790,54 @@ def _products_in_question(text: str, products: list[Product]) -> list[Product]:
     return list({product.id: product for product in matches}.values())
 
 
+def _products_mentioned_in_reply(text: str, products: list[Product]) -> list[Product]:
+    normalized = _normalize(text)
+    matches = [
+        product
+        for product in products
+        if len(_normalize(product.name)) >= 3
+        and _contains_phrase(normalized, product.name)
+    ]
+    return sorted(
+        matches,
+        key=lambda product: (
+            normalized.find(_normalize(product.name)),
+            -len(_normalize(product.name)),
+        ),
+    )
+
+
 def _context_product(
     conversation: SupportConversation | None,
     products: list[Product],
     current_message_id: int | None,
+    question: str = "",
 ) -> Product | None:
     if not conversation:
         return None
+    normalized_question = _normalize(question)
+    selection_index = (
+        0
+        if _has_any(normalized_question, ("first one", "the first", "number one", "option one"))
+        else 1
+        if _has_any(normalized_question, ("second one", "the second", "number two", "option two"))
+        else None
+    )
     history = SupportMessage.query.filter_by(
         conversation_id=conversation.id
     ).order_by(SupportMessage.id.desc())
     if current_message_id is not None:
         history = history.filter(SupportMessage.id < current_message_id)
-    for previous in history.limit(12).all():
+    for previous in history.limit(24).all():
         text = _normalize(previous.body)
+        if previous.sender_type == "customer" and _is_context_reset(text):
+            return None
+        if _is_bot_message(previous):
+            mentioned = _products_mentioned_in_reply(previous.body, products)
+            if mentioned:
+                if selection_index is not None:
+                    return mentioned[selection_index] if selection_index < len(mentioned) else None
+                return mentioned[0] if len(mentioned) == 1 else None
         matches = _products_in_question(text, products)
         if matches:
             return matches[0]
@@ -722,7 +990,21 @@ def _product_answer(
     ).order_by(Product.name.asc()).all()
     direct_matches = _products_in_question(normalized, all_products)
     product = direct_matches[0] if len(direct_matches) == 1 else None
-    context_product = _context_product(conversation, all_products, current_message_id)
+    conversation_context = _conversation_context(conversation, current_message_id)
+    prior_products = (
+        _products_mentioned_in_reply(
+            conversation_context.last_assistant.body,
+            all_products,
+        )
+        if conversation_context.last_assistant
+        else []
+    )
+    context_product = _context_product(
+        conversation,
+        all_products,
+        current_message_id,
+        question,
+    )
     context_followup = (
         context_product
         if not direct_matches
@@ -732,13 +1014,101 @@ def _product_answer(
                 "this", "these", "it", "those", "other", "more", "ones",
                 "black", "white", "red", "blue", "pink", "brown", "green",
                 "xs", "small", "medium", "large", "xl", "size", "more than one",
-                "other colours", "other colors", "more pictures",
+                "other colours", "other colors", "more pictures", "that one",
+                "first one", "the first", "second one", "the second", "show me",
+                "how much", "how many", "quantity", "where", "when",
             ),
         )
         else None
     )
     if not product and context_followup:
         product = context_followup
+
+    if normalized in {"both", "both of them", "both please", "the two"}:
+        settings = _current_store_settings()
+        if len(prior_products) == 2:
+            return (
+                "Here are those products with their current details:\n"
+                + _bounded_list(
+                    "Current catalogue:",
+                    prior_products,
+                    settings.currency if settings else "KSh",
+                ),
+                list(_TOPIC_REPLIES),
+            )
+        if len(prior_products) > 2:
+            return (
+                "I found more than two products in that list. Which two should I "
+                "compare? You can name them or choose the first and second.",
+                list(_TOPIC_REPLIES),
+            )
+        if len(prior_products) == 1:
+            return (
+                "I only found one product in the previous list:\n"
+                + _product_line(prior_products[0], settings.currency if settings else "KSh"),
+                list(_TOPIC_REPLIES),
+            )
+        return (
+            "Which products do you mean? Tell me their names or category and I’ll "
+            "check the current catalogue.",
+            list(_TOPIC_REPLIES),
+        )
+
+    if normalized in {"all", "all of them"}:
+        settings = _current_store_settings()
+        if prior_products:
+            return (
+                "Here are the products from that list with their current details:\n"
+                + _bounded_list(
+                    "Current catalogue:",
+                    prior_products,
+                    settings.currency if settings else "KSh",
+                ),
+                list(_TOPIC_REPLIES),
+            )
+        return (
+            "Which products do you mean? Tell me a category or product names and "
+            "I’ll check the current catalogue.",
+            list(_TOPIC_REPLIES),
+        )
+
+    if _has_any(
+        normalized,
+        ("another product", "another one", "another item", "a different one", "different product"),
+    ):
+        if context_product:
+            candidates = [
+                item for item in all_products
+                if item.id != context_product.id and _product_inventory(item) > 0
+            ]
+            if context_product.category_id:
+                same_category = [
+                    item for item in candidates
+                    if item.category_id == context_product.category_id
+                ]
+                if same_category:
+                    candidates = same_category
+            settings = _current_store_settings()
+            if candidates:
+                return (
+                    "Other currently available options:\n"
+                    + _bounded_list(
+                        "Current catalogue:",
+                        candidates,
+                        settings.currency if settings else "KSh",
+                    ),
+                    list(_TOPIC_REPLIES),
+                )
+            return (
+                "I couldn’t find another active product currently in stock. "
+                "You can browse the catalogue for updates: " + url_for("public.shop"),
+                list(_TOPIC_REPLIES),
+            )
+        return (
+            "Would you like another colour or size, or a different product? Tell me "
+            "which item you mean and I’ll check the recorded options.",
+            list(_TOPIC_REPLIES),
+        )
 
     if _has_any(normalized, ("share", "send to someone", "send this product")) and _has_any(
         normalized, ("product", "item", "this", "it")
@@ -951,11 +1321,27 @@ def _product_answer(
     if product:
         settings = _current_store_settings()
         currency = settings.currency if settings else "KSh"
-        if _has_any(normalized, ("restock", "back in stock", "when will")):
+        if _has_any(normalized, ("restock", "back in stock", "when will", "when")):
             return (
                 f"I don’t have a confirmed restock date recorded for {product.name}. "
                 "I can connect you with customer care to check.",
                 [_HUMAN_REPLY],
+            )
+        if _has_any(normalized, ("how many", "quantity", "more than one", "how much can i order")):
+            available = _product_inventory(product)
+            if available:
+                return (
+                    f"The catalogue currently shows {available} unit"
+                    f"{'s' if available != 1 else ''} available across the recorded options "
+                    f"for {product.name}. Stock can differ by size or colour; choose your "
+                    "option on the product page to see its current quantity: "
+                    + url_for("public.product_detail", slug=product.slug),
+                    list(_TOPIC_REPLIES),
+                )
+            return (
+                f"{product.name} is currently unavailable according to the inventory. "
+                "I don’t have a confirmed restock date recorded.",
+                list(_TOPIC_REPLIES),
             )
         if _has_any(normalized, ("colour", "colours", "color", "colors", "size", "sizes", "black", "white", "red", "blue")):
             return (
@@ -967,7 +1353,10 @@ def _product_answer(
             _product_line(
                 product,
                 currency,
-                include_image=_has_any(normalized, ("picture", "pictures", "photo", "photos", "image", "images")),
+                include_image=_has_any(
+                    normalized,
+                    ("picture", "pictures", "photo", "photos", "image", "images", "show me"),
+                ),
             ),
             list(_TOPIC_REPLIES),
         )
@@ -978,7 +1367,10 @@ def _product_answer(
             if any(_product_matches_alias(item, _PRODUCT_ALIASES[alias]) for alias in aliases)
         ]
         if candidates:
-            include_image = _has_any(normalized, ("picture", "pictures", "photo", "photos", "image", "images"))
+            include_image = _has_any(
+                normalized,
+                ("picture", "pictures", "photo", "photos", "image", "images", "show me"),
+            )
             return (
                 _bounded_list(
                     "Matching products from the current catalogue:",
@@ -987,6 +1379,13 @@ def _product_answer(
                     include_image=include_image,
                 ),
                 list(_TOPIC_REPLIES) + list(_RELATED_PRODUCT_REPLIES),
+            )
+        if aliases:
+            category_label = ", ".join(aliases)
+            return (
+                f"I couldn’t find an active product matching {category_label} in the "
+                "current catalogue. I won’t promise availability or a restock date.",
+                list(_TOPIC_REPLIES),
             )
     if topic == "products" and _has_any(normalized, _PRODUCT_INTENT_TERMS):
         return (
@@ -1112,7 +1511,13 @@ def _delivery_answer(question: str):
 
 def _account_answer(question: str):
     normalized = _normalize(question)
-    if _has_any(normalized, ("forgot password", "reset password", "change password")):
+    if _has_any(
+        normalized,
+        (
+            "forgot password", "forgot my password", "reset password",
+            "reset my password", "change password",
+        ),
+    ):
         return (
             "To reset your password, open "
             f"{url_for('customer.forgot_password')} and request a reset link for your "
@@ -1193,11 +1598,17 @@ def _known_static_answer(topic: str, question: str):
             )
     if topic == "returns" or _has_any(
         normalized,
-        ("return", "refund", "exchange", "wrong product", "damaged", "money back"),
+        (
+            "return", "refund", "exchange", "wrong product", "damaged",
+            "money back", "give me my money",
+        ),
     ):
         if _has_any(
             normalized,
-            ("return", "refund", "exchange", "wrong product", "damaged", "money back"),
+            (
+                "return", "refund", "exchange", "wrong product", "damaged",
+                "money back", "give me my money",
+            ),
         ):
             return (
                 "Please follow the current FityStores Returns and Refunds policy: "
@@ -1249,6 +1660,258 @@ def _known_static_answer(topic: str, question: str):
     return None
 
 
+def _unknown_fallback(
+    fallback_count: int,
+) -> tuple[str, list[dict]]:
+    attempt = fallback_count + 1
+    if attempt == 1:
+        body = (
+            "Sorry, I didn’t quite understand that. I won’t guess—could you rephrase "
+            "it or tell me if it’s about a product, order, payment or delivery?"
+        )
+    elif attempt == 2:
+        body = (
+            "I’m still not sure what you mean. Could you add one detail, or choose "
+            "Products, Orders, Payments or Delivery?"
+        )
+    elif attempt == 3:
+        body = (
+            "I’m having trouble understanding. Would you like me to connect you with "
+            "customer care, or would you prefer to rephrase? I won’t take action on "
+            "an order or payment from an unclear message."
+        )
+    else:
+        body = (
+            "I’m still not understanding this question. Try different wording or "
+            "choose a topic below. If you’d rather speak with a person, select "
+            "Connect me to customer care."
+        )
+    replies = list(_TOPIC_REPLIES)
+    if attempt < 3:
+        replies = [reply for reply in replies if reply["action"] != "escalate"]
+    return body, replies
+
+
+def _contextual_answer(
+    question: str,
+    topic: str,
+    conversation: SupportConversation | None,
+    current_message_id: int | None,
+) -> tuple[str, list[dict]] | None:
+    normalized = _normalize(question)
+    context = _conversation_context(conversation, current_message_id)
+
+    if normalized in _AFFIRMATIVE_RESPONSES:
+        if _assistant_offered_handover(context):
+            return (
+                "I’ll connect you with customer care so a person can assist.",
+                [_HUMAN_REPLY],
+            )
+        if context.last_assistant:
+            products = Product.query.filter_by(active=True).options(
+                selectinload(Product.category),
+                selectinload(Product.images),
+                selectinload(Product.variants),
+            ).order_by(Product.name.asc()).all()
+            mentioned = _products_mentioned_in_reply(
+                context.last_assistant.body,
+                products,
+            )
+            if len(mentioned) == 1 and _has_any(
+                _normalize(context.last_assistant.body),
+                ("price", "availability", "in stock", "size", "colour", "color"),
+            ):
+                return _product_answer(
+                    "products",
+                    f"price for {mentioned[0].name}",
+                    conversation,
+                    current_message_id,
+                )
+            if len(mentioned) > 1:
+                return (
+                    "Which product would you like me to check? You can name it or say "
+                    "“the first one” or “the second one.”",
+                    list(_TOPIC_REPLIES),
+                )
+        return (
+            "Okay. What would you like me to check next? A yes by itself won’t place "
+            "an order or confirm or start a payment.",
+            list(_TOPIC_REPLIES),
+        )
+
+    if normalized in _NEGATIVE_RESPONSES:
+        return (
+            "No problem. You can rephrase your question or choose a topic whenever "
+            "you’re ready.",
+            list(_TOPIC_REPLIES),
+        )
+
+    if (
+        _has_any(normalized, _CORRECTION_PHRASES)
+        and not _product_aliases_in_text(normalized)
+        and not _has_any(normalized, _PRODUCT_INTENT_TERMS)
+        and not _has_any(
+            normalized,
+            ("another", "different one", "that one", "this one", "first one", "second one"),
+        )
+        and _topic_for_question(topic, normalized) == topic
+    ):
+        return (
+            "Thanks for clarifying. Please tell me the product, order, payment or "
+            "delivery detail you meant, and I’ll check that instead.",
+            list(_TOPIC_REPLIES),
+        )
+
+    if _has_any(normalized, _REPEAT_PHRASES) or normalized in {
+        "tell me more", "more details", "more information",
+    }:
+        if context.fallback_count:
+            return (
+                "Let’s try a different approach. Please name the product or choose "
+                "Products, Orders, Payments or Delivery below.",
+                list(_TOPIC_REPLIES),
+            )
+        if context.last_assistant:
+            step = support_order_detail_step(context.last_assistant.body)
+            if step:
+                return support_order_detail_prompt(step), []
+            products = Product.query.filter_by(active=True).options(
+                selectinload(Product.category),
+                selectinload(Product.images),
+                selectinload(Product.variants),
+            ).order_by(Product.name.asc()).all()
+            product = _context_product(
+                conversation,
+                products,
+                current_message_id,
+                question,
+            )
+            if product:
+                answer = _product_answer(
+                    "products",
+                    f"price for {product.name}",
+                    conversation,
+                    current_message_id,
+                )
+                if answer:
+                    return answer
+            previous_answer = " ".join(context.last_assistant.body.split())
+            return (
+                "In short: " + previous_answer[:700],
+                list(_TOPIC_REPLIES),
+            )
+        return (
+            "What would you like me to explain? You can ask about products, orders, "
+            "payments or delivery.",
+            list(_TOPIC_REPLIES),
+        )
+
+    if normalized in {"where", "where is it", "where is that", "where can i find it"}:
+        if context.last_topic == "delivery":
+            return _delivery_answer("where do you deliver?")
+        if context.last_topic in {"orders", "payments"}:
+            return (
+                "I can check an order or payment only after verifying it. "
+                + support_order_detail_prompt("reference"),
+                [],
+            )
+        products = Product.query.filter_by(active=True).options(
+            selectinload(Product.category),
+            selectinload(Product.images),
+            selectinload(Product.variants),
+        ).order_by(Product.name.asc()).all()
+        product = _context_product(
+            conversation,
+            products,
+            current_message_id,
+            question,
+        )
+        if product:
+            return _product_answer(
+                "products",
+                f"show me {product.name}",
+                conversation,
+                current_message_id,
+            )
+        if context.last_topic == "general":
+            answer = _known_static_answer("general", "where are you located?")
+            if answer:
+                return answer
+        return (
+            "Where would you like to know about—our store, delivery, an order or a "
+            "product?",
+            list(_TOPIC_REPLIES),
+        )
+
+    if normalized in {"when", "when is it", "when will it", "how soon"}:
+        if context.last_topic == "delivery":
+            return _delivery_answer("how long does delivery take?")
+        if context.last_topic in {"orders", "payments"}:
+            return (
+                "I can check the order or payment progress after verifying your order. "
+                + support_order_detail_prompt("reference"),
+                [],
+            )
+        products = Product.query.filter_by(active=True).options(
+            selectinload(Product.category),
+            selectinload(Product.images),
+            selectinload(Product.variants),
+        ).order_by(Product.name.asc()).all()
+        product = _context_product(
+            conversation,
+            products,
+            current_message_id,
+            question,
+        )
+        if product:
+            return (
+                f"I don’t have a confirmed restock date recorded for {product.name}.",
+                [_HUMAN_REPLY],
+            )
+        return (
+            "When would you like to know about—delivery, an order, or a product restock?",
+            list(_TOPIC_REPLIES),
+        )
+
+    if normalized in {"same", "same one", "same thing"}:
+        return (
+            "Do you mean the same product or the same quantity? Please clarify so I "
+            "don’t change or assume anything.",
+            list(_TOPIC_REPLIES),
+        )
+    if normalized == "another":
+        return (
+            "Do you mean another colour or size, or a different product?",
+            list(_TOPIC_REPLIES),
+        )
+
+    if _has_any(
+        normalized,
+        (
+            "that one", "this one", "the first", "first one", "the second",
+            "second one", "both", "all", "all of them", "the two",
+            "another product", "another one", "another item",
+            "a different one", "show me",
+        ),
+    ):
+        answer = _product_answer(
+            "products",
+            question,
+            conversation,
+            current_message_id,
+        )
+        if answer:
+            return answer
+        if _has_any(normalized, ("that one", "this one", "the first", "first one", "the second", "second one")):
+            return (
+                "Which product do you mean? Please name it or tell me its category "
+                "so I can check the right item.",
+                list(_TOPIC_REPLIES),
+            )
+
+    return None
+
+
 def answer_support_question(
     topic: str,
     question: str,
@@ -1259,7 +1922,11 @@ def answer_support_question(
     normalized = _normalize(question)
     if not normalized:
         return "Tell me what you would like help with.", list(_TOPIC_REPLIES)
-    if support_human_handover_requested(question):
+    if support_human_handover_requested(
+        question,
+        conversation=conversation,
+        current_message_id=current_message_id,
+    ):
         return (
             "I’m sorry you need extra help. I’ll connect you with customer care so a "
             "person can assist.",
@@ -1295,6 +1962,15 @@ def answer_support_question(
         account_answer = _account_answer(question)
         if account_answer:
             return account_answer
+
+    contextual_answer = _contextual_answer(
+        question,
+        resolved_topic,
+        conversation,
+        current_message_id,
+    )
+    if contextual_answer:
+        return contextual_answer
 
     conversational_answer = _conversational_answer(
         question,
@@ -1347,12 +2023,9 @@ def answer_support_question(
     if static_answer:
         return static_answer
 
+    context = _conversation_context(conversation, current_message_id)
     _record_unknown(question, conversation)
-    return (
-        "I don’t have a reliable answer for that yet, so I won’t guess. You can "
-        "connect with customer care or choose another topic.",
-        list(_TOPIC_REPLIES),
-    )
+    return _unknown_fallback(context.fallback_count)
 
 
 def update_unknown_question_status(
