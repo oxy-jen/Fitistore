@@ -2103,11 +2103,224 @@ def test_email_notification_failure_does_not_discard_support_chat(support_app, m
         assert len(conversation.messages) == 2
 
 
-def test_support_schema_migration_requires_both_confirmations(support_app):
-    from sqlalchemy import inspect, text
-    from app.models import SupportAgentPresence, SupportAttachment, SupportConversation, SupportMessage
+def test_support_bot_uses_live_product_inventory_and_remembers_product_context(support_app):
+    from app.models import Category, Product, ProductVariant
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    with support_app.app_context():
+        category = Category(name="Accessories", slug="accessories")
+        db.session.add(category)
+        db.session.flush()
+        product = Product(
+            name="Ankle Socks",
+            slug="ankle-socks",
+            category_id=category.id,
+            price_cents=9000,
+            stock_quantity=20,
+        )
+        db.session.add(product)
+        db.session.flush()
+        db.session.add(
+            ProductVariant(
+                product_id=product.id,
+                size="M",
+                color="Black",
+                price_cents=12500,
+                stock_quantity=5,
+                reserved_quantity=2,
+            )
+        )
+        db.session.commit()
+
+    started = _start_chat(client, topic="products", body="How much are socks?")
+    assert started.status_code == 201
+    response = started.json["bot_message"]["body"]
+    assert "Ankle Socks" in response
+    assert "KSh 125" in response
+    assert "In stock (3)" in response
+    assert "ankle-socks" in response
+
+    conversation_id = started.json["conversation"]["id"]
+    followup = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={
+            "body": "Do you have black ones?",
+            "client_message_id": str(uuid4()),
+        },
+    )
+    assert followup.status_code == 201
+    assert "M / Black" in followup.json["bot_message"]["body"]
+    assert "in stock (3)" in followup.json["bot_message"]["body"]
+
+
+def test_support_bot_uses_delivery_settings_and_verifies_payment_status(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    with support_app.app_context():
+        settings = ShopSettings.query.first()
+        settings.delivery_area = "Othaya and nearby towns"
+        settings.delivery_fee_cents = 25000
+        db.session.commit()
+
+    delivery = _start_chat(
+        client,
+        topic="delivery",
+        body="How much is delivery and where do you deliver?",
+    )
+    assert delivery.status_code == 201
+    delivery_answer = delivery.json["bot_message"]["body"]
+    assert "Othaya and nearby towns" in delivery_answer
+    assert "KSh 250" in delivery_answer
+
+    payment_client = support_app.test_client()
+    _sign_in_customer(payment_client, support_app, email="payments@example.test")
+    payment = _start_chat(
+        payment_client,
+        topic="payments",
+        body="Did my M-Pesa payment go through?",
+    )
+    assert payment.status_code == 201
+    payment_answer = payment.json["bot_message"]["body"]
+    assert "Please enter your order reference" in payment_answer
+    assert "verify the order" in payment_answer
+    assert "payment is confirmed only" not in payment_answer.lower()
+
+
+def test_support_bot_explains_verified_account_and_failed_stk_behavior(support_app):
+    account_client = support_app.test_client()
+    _sign_in_customer(account_client, support_app)
+    account_answer = _start_chat(
+        account_client,
+        topic="orders",
+        body="Can I order without creating an account?",
+    )
+    assert account_answer.status_code == 201
+    assert "verified email" in account_answer.json["bot_message"]["body"]
+
+    payment_client = support_app.test_client()
+    _sign_in_customer(payment_client, support_app, email="failed-payment@example.test")
+    payment_answer = _start_chat(
+        payment_client,
+        topic="payments",
+        body="What if my M-Pesa STK payment fails?",
+    )
+    assert payment_answer.status_code == 201
+    response = payment_answer.json["bot_message"]["body"].lower()
+    assert "not a confirmed payment" in response
+    assert "keep your cart" in response
+    assert "don’t make another payment" in response
+
+
+def test_support_bot_faq_manager_adds_and_matches_approved_answers(support_app):
+    from app.models import SupportBotFAQ
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    page = admin.get("/admin/support/knowledge")
+    assert page.status_code == 200
+    assert b"Support bot knowledge" in page.data
+
+    created = admin.post(
+        "/admin/support/knowledge/faq",
+        data={
+            "topic": "returns",
+            "question": "Can I return a product?",
+            "variations": "Can I return this item?",
+            "keywords": "return, exchange",
+            "answer": "Please follow the approved return policy.",
+            "active": "1",
+        },
+    )
+    assert created.status_code == 302
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    answer = _start_chat(
+        customer,
+        topic="returns",
+        body="Can I return a product?",
+    )
+    assert answer.status_code == 201
+    assert answer.json["bot_message"]["body"].endswith(
+        "Please follow the approved return policy."
+    )
 
     with support_app.app_context():
+        faq_id = SupportBotFAQ.query.one().id
+    disabled = admin.post(
+        f"/admin/support/knowledge/faq/{faq_id}",
+        data={
+            "topic": "returns",
+            "question": "Can I return a product?",
+            "variations": "Can I return this item?",
+            "keywords": "return, exchange",
+            "answer": "Please follow the approved return policy.",
+        },
+    )
+    assert disabled.status_code == 302
+    with support_app.app_context():
+        assert db.session.get(SupportBotFAQ, faq_id).active is False
+
+    next_customer = support_app.test_client()
+    _sign_in_customer(next_customer, support_app, email="faq-disabled@example.test")
+    default_answer = _start_chat(
+        next_customer,
+        topic="returns",
+        body="Can I return a product?",
+    )
+    assert default_answer.status_code == 201
+    assert "Please follow the approved return policy." not in default_answer.json["bot_message"]["body"]
+
+
+def test_support_bot_logs_unknown_questions_with_pii_redacted_and_reviewable(support_app):
+    from app.models import SupportBotUnknownQuestion
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(
+        client,
+        topic="general",
+        body="Do you sponsor community events? email me at secret@example.test and call 0712345678",
+    )
+    assert started.status_code == 201
+    assert "won’t guess" in started.json["bot_message"]["body"]
+
+    with support_app.app_context():
+        unknown = SupportBotUnknownQuestion.query.one()
+        unknown_id = unknown.id
+        assert "[email]" in unknown.question
+        assert "[phone]" in unknown.question
+        assert "secret@example.test" not in unknown.question
+        assert "0712345678" not in unknown.question
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    reviewed = admin.post(
+        f"/admin/support/knowledge/unknown/{unknown_id}",
+        data={"status": "reviewed"},
+    )
+    assert reviewed.status_code == 302
+    with support_app.app_context():
+        unknown = db.session.get(SupportBotUnknownQuestion, unknown_id)
+        assert unknown.status == "reviewed"
+        assert unknown.reviewed_by_admin_id is not None
+
+
+def test_support_schema_migration_requires_both_confirmations(support_app):
+    from sqlalchemy import inspect, text
+    from app.models import (
+        SupportAgentPresence,
+        SupportAttachment,
+        SupportBotFAQ,
+        SupportBotUnknownQuestion,
+        SupportConversation,
+        SupportMessage,
+    )
+
+    with support_app.app_context():
+        SupportBotUnknownQuestion.__table__.drop(bind=db.engine)
+        SupportBotFAQ.__table__.drop(bind=db.engine)
         SupportAttachment.__table__.drop(bind=db.engine)
         SupportMessage.__table__.drop(bind=db.engine)
         SupportAgentPresence.__table__.drop(bind=db.engine)
@@ -2147,6 +2360,8 @@ def test_support_schema_migration_requires_both_confirmations(support_app):
         assert inspector.has_table("support_message")
         assert inspector.has_table("support_agent_presence")
         assert inspector.has_table("support_attachment")
+        assert inspector.has_table("support_bot_faq")
+        assert inspector.has_table("support_bot_unknown_question")
         assert {
             "customer_first_name",
             "customer_last_name",

@@ -72,8 +72,22 @@ def _topic_replies() -> list[dict[str, str]]:
     )
 
 
-def support_bot_opening(topic: str, first_name: str, first_message: str) -> dict:
-    answer, replies = support_bot_reply(topic, first_message)
+def support_bot_opening(
+    topic: str,
+    first_name: str,
+    first_message: str,
+    *,
+    conversation: SupportConversation | None = None,
+    current_message_id: int | None = None,
+) -> dict:
+    from app.services.support_bot_knowledge import answer_support_question
+
+    answer, replies = answer_support_question(
+        topic,
+        first_message,
+        conversation=conversation,
+        current_message_id=current_message_id,
+    )
     return {
         "body": (
             f"Hi {first_name}, I’m the FityStores virtual assistant. "

@@ -1,0 +1,278 @@
+.support-knowledge-page {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  color: #17212b;
+}
+
+.support-knowledge-page .support-admin-page-heading {
+  align-items: flex-start;
+  margin-bottom: 1.5rem;
+}
+
+.support-knowledge-page .support-admin-page-heading p:not(.eyebrow) {
+  max-width: 42rem;
+  margin: .5rem 0 0;
+  color: #526170;
+}
+
+.support-knowledge-back,
+.support-knowledge-primary,
+.support-knowledge-table button {
+  display: inline-flex;
+  min-height: 2.65rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #173b57;
+  border-radius: .35rem;
+  background: #173b57;
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  padding: .6rem 1rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.support-knowledge-back {
+  flex: 0 0 auto;
+}
+
+.support-knowledge-layout {
+  display: grid;
+  grid-template-columns: minmax(17rem, .8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.support-knowledge-card {
+  min-width: 0;
+  border: 1px solid #d5dde4;
+  border-radius: .5rem;
+  background: #fff;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+.support-knowledge-card h2 {
+  margin: 0;
+  color: #17212b;
+  font-size: 1.2rem;
+}
+
+.support-knowledge-card > p,
+.support-knowledge-section-heading p {
+  margin: .4rem 0 1rem;
+  color: #5a6875;
+  line-height: 1.5;
+}
+
+.support-knowledge-form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.support-knowledge-form label {
+  display: grid;
+  gap: .4rem;
+  color: #283746;
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.support-knowledge-form input:not([type="checkbox"]),
+.support-knowledge-form select,
+.support-knowledge-form textarea {
+  width: 100%;
+  min-height: 2.7rem;
+  border: 1px solid #aebac5;
+  border-radius: .3rem;
+  background: #fff;
+  color: #17212b;
+  font: inherit;
+  padding: .65rem .75rem;
+}
+
+.support-knowledge-form textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.support-knowledge-form input:focus,
+.support-knowledge-form select:focus,
+.support-knowledge-form textarea:focus {
+  border-color: #145a82;
+  outline: 2px solid #9ed5f0;
+  outline-offset: 1px;
+}
+
+.support-knowledge-form .support-knowledge-checkbox {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+
+.support-knowledge-checkbox input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: #173b57;
+}
+
+.support-knowledge-faq {
+  border-top: 1px solid #e0e5e9;
+}
+
+.support-knowledge-faq[data-disabled="true"] {
+  opacity: .7;
+}
+
+.support-knowledge-faq summary {
+  display: flex;
+  min-height: 3.4rem;
+  align-items: center;
+  gap: .6rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.support-knowledge-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.support-knowledge-faq summary > span:first-child {
+  flex: 1;
+  font-weight: 650;
+}
+
+.support-knowledge-badge,
+.support-knowledge-disabled,
+.support-knowledge-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: #edf2f5;
+  color: #33495b;
+  font-size: .76rem;
+  font-weight: 650;
+  padding: .25rem .55rem;
+  white-space: nowrap;
+}
+
+.support-knowledge-disabled,
+.support-knowledge-status.is-new {
+  background: #fff0d4;
+  color: #744700;
+}
+
+.support-knowledge-status.is-reviewed {
+  background: #e4f4eb;
+  color: #17613a;
+}
+
+.support-knowledge-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.support-knowledge-section-heading p {
+  margin-bottom: .75rem;
+}
+
+.support-knowledge-unknown {
+  margin-top: 1.25rem;
+}
+
+.support-knowledge-table-wrap {
+  overflow-x: auto;
+}
+
+.support-knowledge-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.support-knowledge-table th,
+.support-knowledge-table td {
+  border-top: 1px solid #e0e5e9;
+  padding: .8rem .55rem;
+  vertical-align: top;
+}
+
+.support-knowledge-table th {
+  color: #536271;
+  font-size: .8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.support-knowledge-table td p {
+  max-width: 34rem;
+  margin: 0 0 .4rem;
+  overflow-wrap: anywhere;
+}
+
+.support-knowledge-table td a {
+  color: #145a82;
+}
+
+.support-knowledge-table button {
+  min-height: 2.25rem;
+  padding: .4rem .7rem;
+  font-size: .85rem;
+}
+
+.support-knowledge-flashes {
+  display: grid;
+  gap: .5rem;
+  margin-bottom: 1rem;
+}
+
+.support-knowledge-flash {
+  margin: 0;
+  border: 1px solid #cad7e0;
+  border-radius: .35rem;
+  background: #f2f7fa;
+  padding: .75rem 1rem;
+}
+
+.support-knowledge-flash.is-error {
+  border-color: #edb4b4;
+  background: #fff3f3;
+  color: #7a2020;
+}
+
+.support-knowledge-flash.is-success {
+  border-color: #afd2bd;
+  background: #eef8f1;
+  color: #165431;
+}
+
+.support-knowledge-empty {
+  color: #5a6875;
+}
+
+@media (max-width: 900px) {
+  .support-knowledge-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .support-knowledge-page .support-admin-page-heading {
+    flex-direction: column;
+  }
+
+  .support-knowledge-table th:nth-child(3),
+  .support-knowledge-table td:nth-child(3) {
+    display: none;
+  }
+
+  .support-knowledge-faq summary {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: .7rem 0;
+  }
+}

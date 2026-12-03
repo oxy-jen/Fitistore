@@ -17,6 +17,7 @@ from flask import (
     Response,
     abort,
     current_app,
+    flash,
     jsonify,
     redirect,
     render_template,
@@ -43,6 +44,8 @@ from app.models import (
     SupportConversation,
     SupportInternalNote,
     SupportMessage,
+    SupportBotFAQ,
+    SupportBotUnknownQuestion,
 )
 from app.services.customer_mail import deliver_email, queue_email
 from app.services.support_chat import (
@@ -64,7 +67,6 @@ from app.services.support_chat import (
     owns_conversation,
     presence_is_fresh,
     support_bot_opening,
-    support_bot_reply,
     support_order_detail_guidance,
     support_order_detail_prompt,
     support_order_confirmation_replies,
@@ -72,6 +74,10 @@ from app.services.support_chat import (
     support_order_handoff_replies,
     support_order_detail_step,
     support_order_details_help_requested,
+)
+from app.services.support_bot_knowledge import (
+    answer_support_question,
+    update_unknown_question_status,
 )
 from app.services.orders import order_progress_steps
 from app.services.product_images import (
@@ -924,7 +930,13 @@ def create_conversation():
         )
         if not message:
             return jsonify({"error": "Message identifier was already used."}), 409
-        opening = support_bot_opening(topic, first_name, body)
+        opening = support_bot_opening(
+            topic,
+            first_name,
+            body,
+            conversation=conversation,
+            current_message_id=message.id,
+        )
         bot_message, bot_created = _store_bot_message(
             conversation,
             opening["body"],
@@ -1316,7 +1328,12 @@ def customer_send_message(public_id: str):
                     close_conversation,
                 ) = _order_satisfaction_reply(body)
             else:
-                answer, quick_replies = support_bot_reply(conversation.topic, body)
+                answer, quick_replies = answer_support_question(
+                    conversation.topic,
+                    body,
+                    conversation=conversation,
+                    current_message_id=message.id,
+                )
             if close_conversation:
                 conversation.status = "closed"
                 conversation.updated_at = datetime.utcnow()
@@ -1790,6 +1807,121 @@ def dashboard():
         title="Support inbox",
         availability_status=availability_status,
     )
+
+
+@support_admin_bp.get("/knowledge")
+@login_required
+def knowledge():
+    _require_support_manager()
+    return render_template(
+        "admin/support_knowledge.html",
+        title="Support bot knowledge",
+        faqs=SupportBotFAQ.query.order_by(
+            SupportBotFAQ.topic.asc(),
+            SupportBotFAQ.question.asc(),
+        ).all(),
+        unknown_questions=SupportBotUnknownQuestion.query.order_by(
+            SupportBotUnknownQuestion.status.asc(),
+            SupportBotUnknownQuestion.last_seen_at.desc(),
+        ).limit(100).all(),
+        support_topics=SUPPORT_TOPICS,
+    )
+
+
+def _support_bot_faq_form_data():
+    topic = str(request.form.get("topic") or "").strip().lower()
+    question = str(request.form.get("question") or "").strip()
+    answer = str(request.form.get("answer") or "").strip()
+    variations = str(request.form.get("variations") or "").strip()
+    keywords = str(request.form.get("keywords") or "").strip()
+    if topic not in SUPPORT_TOPICS:
+        return None, "Choose a valid FAQ topic."
+    if not question or len(question) > 240:
+        return None, "The FAQ question must contain 1–240 characters."
+    if not answer or len(answer) > 2000:
+        return None, "The FAQ answer must contain 1–2000 characters."
+    if len(variations) > 4000 or len(keywords) > 1000:
+        return None, "Question variations or keywords exceed the allowed length."
+    return {
+        "topic": topic,
+        "question": question,
+        "answer": answer,
+        "variations": variations,
+        "keywords": keywords,
+        "active": request.form.get("active") == "1",
+    }, None
+
+
+@support_admin_bp.post("/knowledge/faq")
+@login_required
+def create_support_bot_faq():
+    admin = _require_support_manager()
+    values, error = _support_bot_faq_form_data()
+    if error:
+        flash(error, "error")
+        return redirect(url_for("support_admin.knowledge"))
+    faq = SupportBotFAQ(**values, updated_by_admin_id=admin.id)
+    db.session.add(faq)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_bot_faq_create_failed admin_id=%s", admin.id)
+        flash("The FAQ could not be saved. Please try again.", "error")
+    else:
+        flash("FAQ added.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/faq/<int:faq_id>")
+@login_required
+def update_support_bot_faq(faq_id: int):
+    admin = _require_support_manager()
+    faq = SupportBotFAQ.query.get_or_404(faq_id)
+    values, error = _support_bot_faq_form_data()
+    if error:
+        flash(error, "error")
+        return redirect(url_for("support_admin.knowledge"))
+    for key, value in values.items():
+        setattr(faq, key, value)
+    faq.updated_by_admin_id = admin.id
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_bot_faq_update_failed faq_id=%s admin_id=%s", faq.id, admin.id)
+        flash("The FAQ could not be updated. Please try again.", "error")
+    else:
+        flash("FAQ updated.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/unknown/<int:unknown_id>")
+@login_required
+def update_support_bot_unknown_question(unknown_id: int):
+    admin = _require_support_manager()
+    unknown = SupportBotUnknownQuestion.query.get_or_404(unknown_id)
+    requested_status = str(request.form.get("status") or "").strip().lower()
+    if requested_status not in {"new", "reviewed"}:
+        abort(400)
+    update_unknown_question_status(
+        unknown,
+        admin_id=admin.id,
+        reviewed=requested_status == "reviewed",
+    )
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_unknown_update_failed unknown_id=%s admin_id=%s",
+            unknown.id,
+            admin.id,
+        )
+        flash("The question status could not be updated. Please try again.", "error")
+    else:
+        flash("Unknown question marked " + requested_status + ".", "success")
+    return redirect(url_for("support_admin.knowledge"))
 
 
 @support_admin_bp.post("/api/agent/presence")

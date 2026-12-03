@@ -42,6 +42,10 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
         <span>Admin</span>
       </a>
+      <a class="support-admin-rail-link" href="{{ url_for('support_admin.knowledge') }}" title="Support bot knowledge" aria-label="Support bot knowledge">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+        <span>Knowledge</span>
+      </a>
       {% endif %}
       {% if current_user.role == 'owner' or (current_user.role == 'admin' and current_user.can_manage_support_agents) %}
       <a class="support-admin-rail-link" href="{{ url_for('support_team.team_dashboard') }}" title="Support team" aria-label="Support team">

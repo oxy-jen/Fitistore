@@ -534,12 +534,14 @@ def register_cli(app: Flask):
     @click.option("--confirmation", default="", help="Type APPLY SUPPORT CHAT MIGRATION.")
     @click.option("--backup-confirmation", default="", help="Type I HAVE A VERIFIED RESTORABLE BACKUP.")
     def migrate_support_chat_schema(confirmation, backup_confirmation):
-        """Create the additive support chat tables after explicit confirmation."""
+        """Create support chat and FAQ knowledge tables after explicit confirmation."""
         from sqlalchemy import inspect, text
         from sqlalchemy.exc import SQLAlchemyError
         from .models import (
             SupportAgentPresence,
             SupportAttachment,
+            SupportBotFAQ,
+            SupportBotUnknownQuestion,
             SupportConversation,
             SupportMessage,
         )
@@ -577,6 +579,15 @@ def register_cli(app: Flask):
                 "id", "message_id", "filename", "content_type", "size_bytes",
                 "data", "created_at",
             },
+            "support_bot_faq": {
+                "id", "topic", "question", "variations", "keywords", "answer",
+                "active", "updated_by_admin_id", "created_at", "updated_at",
+            },
+            "support_bot_unknown_question": {
+                "id", "question_hash", "question", "occurrences", "status",
+                "first_seen_at", "last_seen_at", "last_conversation_id",
+                "reviewed_at", "reviewed_by_admin_id", "created_at", "updated_at",
+            },
         }
         try:
             with db.engine.begin() as connection:
@@ -612,9 +623,15 @@ def register_cli(app: Flask):
                         SupportMessage,
                         SupportAttachment,
                         SupportAgentPresence,
+                        SupportBotFAQ,
+                        SupportBotUnknownQuestion,
                     ):
                         model.__table__.create(bind=connection, checkfirst=True)
 
+                inspector = inspect(connection)
+                table_names = set(inspector.get_table_names())
+                for model in (SupportBotFAQ, SupportBotUnknownQuestion):
+                    model.__table__.create(bind=connection, checkfirst=True)
                 inspector = inspect(connection)
                 table_names = set(inspector.get_table_names())
                 incomplete = []
@@ -673,7 +690,10 @@ def register_cli(app: Flask):
                 f"Support chat migration failed ({type(exc).__name__}); "
                 "the schema transaction was rolled back where supported."
             ) from None
-        click.echo("Support chat schema is ready. Existing customer and order records were not changed.")
+        click.echo(
+            "Support chat and bot knowledge schema is ready. "
+            "Existing customer and order records were not changed."
+        )
 
     @app.cli.command("migrate-support-platform-schema")
     @click.option("--confirmation", default="", help="Type APPLY SUPPORT PLATFORM MIGRATION.")

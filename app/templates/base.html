@@ -44,10 +44,11 @@
   {% if request.endpoint in ['public.checkout', 'public.checkout_ready'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/checkout-experience.css') }}?v=checkout-confirmation-layout-v6">{% endif %}
   {% if request.endpoint == 'admin.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-mpesa-dashboard.css') }}?v=mpesa-analytics-cards-v2">{% endif %}
   {% if request.endpoint in ['public.checkout', 'public.track_order', 'admin.orders', 'customer.address_book'] %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endif %}
-  {% if request.endpoint == 'support_admin.dashboard' or (not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin')) %}
+  {% if (request.endpoint and request.endpoint.startswith('support_admin.')) or (not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin')) %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-order-details-choice-v27">
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
+  {% if request.endpoint == 'support_admin.knowledge' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-v1">{% endif %}
   {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=brand-two-column-login-20261203-v7">{% endif %}
 {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/verification-code-loader.css') }}?v=otp-code-ui-20261127-v1">{% endif %}
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
@@ -84,7 +85,7 @@
   <script defer src="{{ url_for('static', filename='js/support-admin.js') }}?v=support-agent-autogrow-compose-v26"></script>
   {% elif not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin') %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v2"></script>
-  <script defer src="{{ url_for('static', filename='js/support-chat.js') }}?v=support-order-confirmation-v22"></script>
+  <script defer src="{{ url_for('static', filename='js/support-chat.js') }}?v=support-bot-linkified-messages-v23"></script>
   {% endif %}
   {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<script defer src="{{ url_for('static', filename='js/verification-code-loader.js') }}?v=otp-code-ui-20261127-v1"></script>{% endif %}
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261201-quick-add-visibility-v1"></script>{% endif %}

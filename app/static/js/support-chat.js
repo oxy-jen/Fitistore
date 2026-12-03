@@ -324,12 +324,17 @@
     const sender = document.createElement('strong');
     sender.textContent = message.sender_type === 'customer' ? 'You' : (message.sender_name || 'FityStores Agent');
     const body = document.createElement('p');
-    body.textContent = (message.body || '')
+    const bodyText = (message.body || '')
       .replace(
         /^(?:Order details for customer care|Order confirmation prompt|Order confirmation accepted|Order satisfaction prompt|Order support handoff|Order support resolved):\s*/i,
         '',
       )
       .replace(/I[’']ve also shared these details with customer care and am connecting you now\./i, '');
+    if (message.sender_type === 'customer') {
+      body.textContent = bodyText;
+    } else {
+      appendMessageTextWithLinks(body, bodyText);
+    }
     article.append(sender, body);
     if (message.attachment?.url) {
       let attachment = window.FitySupportMedia?.createAttachment(
@@ -371,6 +376,56 @@
     }
     row.append(article);
     return row;
+  }
+
+  function appendMessageTextWithLinks(element, text) {
+    const pattern = /https?:\/\/[^\s<>"']+|\/(?!\/)[^\s<>"']+/gi;
+    let cursor = 0;
+    let match;
+    while ((match = pattern.exec(text))) {
+      let candidate = match[0];
+      let trailing = '';
+      while (/[.,!?;:)\]}]$/.test(candidate)) {
+        trailing = candidate.slice(-1) + trailing;
+        candidate = candidate.slice(0, -1);
+      }
+      if (!candidate) continue;
+
+      const start = match.index;
+      element.append(document.createTextNode(text.slice(cursor, start)));
+      let safeHref = '';
+      if (candidate.startsWith('/') && !candidate.startsWith('//')) {
+        safeHref = candidate;
+      } else {
+        try {
+          const parsed = new URL(candidate);
+          if (
+            ['http:', 'https:'].includes(parsed.protocol)
+            && !parsed.username
+            && !parsed.password
+          ) {
+            safeHref = parsed.href;
+          }
+        } catch {
+          safeHref = '';
+        }
+      }
+      if (safeHref) {
+        const link = document.createElement('a');
+        link.href = safeHref;
+        link.textContent = candidate;
+        if (/^https?:\/\//i.test(candidate)) {
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
+        element.append(link);
+      } else {
+        element.append(document.createTextNode(candidate));
+      }
+      if (trailing) element.append(document.createTextNode(trailing));
+      cursor = start + match[0].length;
+    }
+    element.append(document.createTextNode(text.slice(cursor)));
   }
 
   function clearPendingOrderCodeForms() {

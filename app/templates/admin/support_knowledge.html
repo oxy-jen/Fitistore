@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block content %}
+<main class="support-knowledge-page support-admin-page">
+  <header class="support-admin-page-heading">
+    <div>
+      <p class="eyebrow">CUSTOMER CARE</p>
+      <h1>Support bot knowledge</h1>
+      <p>Manage approved answers and review questions the assistant could not answer.</p>
+    </div>
+    <a class="support-knowledge-back" href="{{ url_for('support_admin.dashboard') }}">Back to inbox</a>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="support-knowledge-flashes" role="status">
+      {% for category, message in messages %}
+      <p class="support-knowledge-flash is-{{ category }}">{{ message }}</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+
+  <div class="support-knowledge-layout">
+    <section class="support-knowledge-card" aria-labelledby="support-faq-create-title">
+      <h2 id="support-faq-create-title">Add an approved FAQ</h2>
+      <p>Use one question per variation and comma-separated keywords. Answers are plain text.</p>
+      <form method="post" action="{{ url_for('support_admin.create_support_bot_faq') }}" class="support-knowledge-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>
+          <span>Topic</span>
+          <select name="topic" required>
+            {% for key, label in support_topics.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Question</span>
+          <input name="question" maxlength="240" required>
+        </label>
+        <label>
+          <span>Question variations</span>
+          <textarea name="variations" maxlength="4000" rows="4" placeholder="How do I ...?&#10;Can you ...?"></textarea>
+        </label>
+        <label>
+          <span>Keywords</span>
+          <input name="keywords" maxlength="1000" placeholder="delivery, shipping, parcel">
+        </label>
+        <label>
+          <span>Approved answer</span>
+          <textarea name="answer" maxlength="2000" rows="5" required></textarea>
+        </label>
+        <label class="support-knowledge-checkbox">
+          <input type="checkbox" name="active" value="1" checked>
+          <span>Enabled for customer replies</span>
+        </label>
+        <button class="support-knowledge-primary" type="submit">Add FAQ</button>
+      </form>
+    </section>
+
+    <section class="support-knowledge-card support-knowledge-faqs" aria-labelledby="support-faq-list-title">
+      <div class="support-knowledge-section-heading">
+        <div>
+          <h2 id="support-faq-list-title">Approved FAQs</h2>
+          <p>{{ faqs|length }} entries · disabled entries are not used in replies</p>
+        </div>
+      </div>
+      {% if faqs %}
+        {% for faq in faqs %}
+        <details class="support-knowledge-faq" {% if not faq.active %}data-disabled="true"{% endif %}>
+          <summary>
+            <span>{{ faq.question }}</span>
+            <span class="support-knowledge-badge">{{ support_topics.get(faq.topic, faq.topic) }}</span>
+            {% if not faq.active %}<span class="support-knowledge-disabled">Disabled</span>{% endif %}
+          </summary>
+          <form method="post" action="{{ url_for('support_admin.update_support_bot_faq', faq_id=faq.id) }}" class="support-knowledge-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>
+              <span>Topic</span>
+              <select name="topic" required>
+                {% for key, label in support_topics.items() %}
+                <option value="{{ key }}" {% if faq.topic == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              <span>Question</span>
+              <input name="question" maxlength="240" value="{{ faq.question }}" required>
+            </label>
+            <label>
+              <span>Question variations</span>
+              <textarea name="variations" maxlength="4000" rows="4">{{ faq.variations }}</textarea>
+            </label>
+            <label>
+              <span>Keywords</span>
+              <input name="keywords" maxlength="1000" value="{{ faq.keywords }}">
+            </label>
+            <label>
+              <span>Approved answer</span>
+              <textarea name="answer" maxlength="2000" rows="5" required>{{ faq.answer }}</textarea>
+            </label>
+            <label class="support-knowledge-checkbox">
+              <input type="checkbox" name="active" value="1" {% if faq.active %}checked{% endif %}>
+              <span>Enabled for customer replies</span>
+            </label>
+            <button class="support-knowledge-primary" type="submit">Save changes</button>
+          </form>
+        </details>
+        {% endfor %}
+      {% else %}
+      <p class="support-knowledge-empty">No FAQs have been added yet.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="support-knowledge-card support-knowledge-unknown" aria-labelledby="support-unknown-title">
+    <div class="support-knowledge-section-heading">
+      <div>
+        <h2 id="support-unknown-title">Questions needing review</h2>
+        <p>Customer details are redacted; repeated versions are grouped together.</p>
+      </div>
+    </div>
+    {% if unknown_questions %}
+    <div class="support-knowledge-table-wrap">
+      <table class="support-knowledge-table">
+        <thead>
+          <tr><th>Question</th><th>Occurrences</th><th>Last received</th><th>Status</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          {% for unknown in unknown_questions %}
+          <tr>
+            <td>
+              <p>{{ unknown.question }}</p>
+              {% if unknown.last_conversation %}
+              <a href="{{ url_for('support_admin.dashboard', conversation=unknown.last_conversation.public_id) }}">Open conversation</a>
+              {% endif %}
+            </td>
+            <td>{{ unknown.occurrences }}</td>
+            <td>{{ unknown.last_seen_at.strftime("%Y-%m-%d %H:%M UTC") }}</td>
+            <td><span class="support-knowledge-status is-{{ unknown.status }}">{{ unknown.status|title }}</span></td>
+            <td>
+              <form method="post" action="{{ url_for('support_admin.update_support_bot_unknown_question', unknown_id=unknown.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if unknown.status == "new" %}
+                <input type="hidden" name="status" value="reviewed">
+                <button type="submit">Mark reviewed</button>
+                {% else %}
+                <input type="hidden" name="status" value="new">
+                <button type="submit">Reopen</button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="support-knowledge-empty">No unanswered questions have been logged.</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

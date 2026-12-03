@@ -1278,6 +1278,58 @@ class SupportMessage(db.Model):
     )
 
 
+class SupportBotFAQ(TimestampMixin, db.Model):
+    __tablename__ = "support_bot_faq"
+    id = db.Column(db.Integer, primary_key=True)
+    topic = db.Column(db.String(24), nullable=False, default="general", index=True)
+    question = db.Column(db.String(240), nullable=False)
+    variations = db.Column(db.Text, nullable=False, default="")
+    keywords = db.Column(db.Text, nullable=False, default="")
+    answer = db.Column(db.String(2000), nullable=False)
+    active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    updated_by_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    updated_by_admin = db.relationship("AdminUser")
+    __table_args__ = (
+        CheckConstraint(
+            "topic IN ('general', 'orders', 'payments', 'delivery', 'returns', 'products')",
+            name="ck_support_bot_faq_topic",
+        ),
+        CheckConstraint("length(trim(question)) BETWEEN 1 AND 240", name="ck_support_bot_faq_question"),
+        CheckConstraint("length(trim(answer)) BETWEEN 1 AND 2000", name="ck_support_bot_faq_answer"),
+        Index("ix_support_bot_faq_active_topic", "active", "topic"),
+    )
+
+
+class SupportBotUnknownQuestion(TimestampMixin, db.Model):
+    __tablename__ = "support_bot_unknown_question"
+    id = db.Column(db.Integer, primary_key=True)
+    question_hash = db.Column(db.String(64), nullable=False, unique=True)
+    question = db.Column(db.String(1000), nullable=False)
+    occurrences = db.Column(db.Integer, nullable=False, default=1)
+    status = db.Column(db.String(16), nullable=False, default="new", index=True)
+    first_seen_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_seen_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_conversation_id = db.Column(
+        db.Integer, db.ForeignKey("support_conversation.id", ondelete="SET NULL")
+    )
+    reviewed_at = db.Column(db.DateTime)
+    reviewed_by_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    last_conversation = db.relationship("SupportConversation")
+    reviewed_by_admin = db.relationship("AdminUser")
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('new', 'reviewed')",
+            name="ck_support_bot_unknown_status",
+        ),
+        CheckConstraint("occurrences >= 1", name="ck_support_bot_unknown_occurrences"),
+        Index("ix_support_bot_unknown_status_seen", "status", "last_seen_at"),
+    )
+
+
 class SupportAttachment(db.Model):
     __tablename__ = "support_attachment"
     id = db.Column(db.Integer, primary_key=True)
