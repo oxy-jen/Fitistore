@@ -286,21 +286,22 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 }
 
 .account-page .fity-login-form .fity-login-email input[type="email"]:focus {
-  outline: 3px solid rgba(8, 123, 61, .14);
-  outline-offset: 1px;
+  outline: none;
 }
 
 .fity-login-email .fity-login-user-label {
+  display: block;
   position: absolute;
-  top: 0;
+  top: 50%;
   left: .9rem;
+  margin: 0;
   padding: 0 .2rem;
   background: #fff;
   color: #737b83;
   font-size: .85rem;
   font-weight: 600;
   pointer-events: none;
-  transform: translateY(1.05rem);
+  transform: translateY(-50%);
   transform-origin: left center;
   transition: transform 150ms cubic-bezier(.4, 0, .2, 1), color 150ms cubic-bezier(.4, 0, .2, 1);
 }
@@ -308,6 +309,7 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 .fity-login-email-field:focus + .fity-login-user-label,
 .fity-login-email-field:valid + .fity-login-user-label,
 .fity-login-email-field:not(:placeholder-shown) + .fity-login-user-label {
+  top: 0;
   color: var(--login-green);
   transform: translateY(-50%) scale(.8);
 }
