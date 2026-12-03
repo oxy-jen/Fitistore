@@ -906,13 +906,13 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .category-thumb-admin-card label{display:grid;gap:.3rem;font-size:.88rem;font-weight:700}
 .category-thumb-admin-card input[type=file]{max-width:100%;font-size:.8rem}
 .home-category-bubbles{margin:0;padding:.35rem 0 .85rem;border:0;background:transparent}
-.home-category-bubble-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(160px,1fr);grid-template-columns:none;grid-template-rows:repeat(2,auto);justify-content:space-evenly;gap:1.1rem 1rem;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin;list-style:none;margin:0;padding:0 0 .65rem}
+.home-category-bubble-grid{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(96px,calc((100% - 4.2rem)/8),150px);grid-template-columns:none;grid-template-rows:auto;justify-content:space-evenly;gap:.75rem .6rem;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin;list-style:none;margin:0;padding:0 0 .65rem}
 .home-category-bubble{min-width:0;scroll-snap-align:start}
-.home-category-bubble-link{display:flex;height:100%;flex-direction:column;align-items:center;gap:.6rem;color:var(--text);text-align:center;text-decoration:none}
-.home-category-bubble-image{position:relative;display:block;width:min(100%,220px);aspect-ratio:1;overflow:visible;border-radius:50%;background:transparent;transition:transform .18s ease}
+.home-category-bubble-link{display:flex;height:100%;flex-direction:column;align-items:center;gap:.4rem;color:var(--text);text-align:center;text-decoration:none}
+.home-category-bubble-image{position:relative;display:block;width:min(100%,150px);aspect-ratio:1;overflow:visible;border-radius:50%;background:transparent;transition:transform .18s ease}
 .home-category-bubble-circle{position:absolute;inset:0;border:1.5px solid #d5d9de;border-radius:50%;background:#fff;transition:border-color .18s ease}
 .home-category-bubble-image img{position:absolute;width:78%;height:78%;max-width:none;object-fit:contain;transform:translate(-50%,-50%);pointer-events:none}
-.home-category-bubble-label{display:block;max-width:17ch;min-height:2.4em;font-size:.96rem;font-weight:650;line-height:1.2}
+.home-category-bubble-label{display:block;max-width:17ch;min-height:2.4em;font-size:.88rem;font-weight:650;line-height:1.2}
 .home-category-bubble-link:hover .home-category-bubble-image{transform:translateY(-2px)}
 .home-category-bubble-link:hover .home-category-bubble-circle{border-color:#aab2bc}
 .home-category-card-admin-grid{display:grid;gap:.75rem}
@@ -957,7 +957,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-category-card-image-scale-value{color:var(--red);font-variant-numeric:tabular-nums}
 .home-category-card-admin-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 @media(max-width:900px){.department-grid{grid-auto-columns:calc((100% - 1.7rem)/3)}}
-@media(max-width:720px){.home-category-bubble-grid{grid-auto-columns:calc((100% - .9rem)/3);gap:.9rem .45rem}.home-category-bubble-image{width:min(100%,170px)}.home-category-bubble-label{font-size:.86rem}}
+@media(max-width:720px){.home-category-bubble-grid{grid-auto-columns:calc((100% - .9rem)/3);grid-template-rows:repeat(2,auto);gap:.9rem .45rem}.home-category-bubble-image{width:min(100%,170px)}.home-category-bubble-label{font-size:.86rem}}
 @media(max-width:600px){.category-showcase .section-title{align-items:flex-start;flex-wrap:wrap}.category-showcase .section-title>div{flex:1 1 100%}.department-scroll{padding-bottom:.7rem}.department-grid{grid-auto-columns:calc((100% - .6rem)/2);gap:.6rem}.department-image-link img{aspect-ratio:1.25}.department-card-copy{align-items:flex-start;padding:.55rem .55rem .65rem}.department-card-copy h3{font-size:.8rem}}
 @media(max-width:600px){.home-category-card-admin{padding:.75rem}.home-category-card-admin-preview{flex-basis:min(112px,36vw);width:min(112px,36vw)}.home-category-card-admin-preview-row{gap:.55rem}.home-category-card-admin-copy h2{font-size:1rem}.home-category-card-drag-handle,.home-category-card-move-buttons button{min-height:34px;padding:.35rem .5rem}}
 @media(max-width:700px){.home-category-card-create-panel{grid-template-columns:1fr}.home-category-card-create-panel form{grid-template-columns:1fr}}

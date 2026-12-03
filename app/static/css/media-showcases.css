@@ -178,3 +178,42 @@
 }
 @media(pointer:coarse){.media-showcase-player[open]{touch-action:none}.media-showcase-player.is-pinch-resizing,.media-showcase-player.is-pinch-resizing *{user-select:none}}
 @media(prefers-reduced-motion:reduce){.media-showcase-image-preview img{transition:none}.media-showcase-player[open]{animation:none}}
+
+#media-showcase-logo.media-showcase-shared{
+  position:relative;
+  isolation:isolate;
+  border:1px solid rgba(255,255,255,.78);
+  background-color:rgba(211,255,232,.16);
+  background-image:
+    radial-gradient(ellipse at 12% 0%,rgba(255,255,255,.78),transparent 44%),
+    linear-gradient(124deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 30%,rgba(255,255,255,.03) 56%,rgba(214,255,234,.3) 68%,rgba(255,255,255,.2) 100%),
+    linear-gradient(135deg,rgba(24,105,73,.1),rgba(205,255,230,.16) 48%,rgba(12,75,54,.16) 100%);
+  box-shadow:0 12px 28px rgba(13,84,59,.18),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(30,104,75,.2);
+  -webkit-backdrop-filter:blur(18px) saturate(165%);
+  backdrop-filter:blur(18px) saturate(165%);
+}
+#media-showcase-logo.media-showcase-shared::before{
+  position:absolute;
+  z-index:0;
+  right:clamp(.65rem,3vw,2rem);
+  bottom:-.08em;
+  color:rgba(17,89,61,.13);
+  content:"AD";
+  font-size:clamp(4rem,9vw,7.5rem);
+  font-weight:900;
+  letter-spacing:-.1em;
+  line-height:.8;
+  pointer-events:none;
+  user-select:none;
+}
+#media-showcase-logo.media-showcase-shared>:not(.media-showcase-player){
+  position:relative;
+  z-index:1;
+}
+#media-showcase-logo.media-showcase-shared .media-showcase-card{
+  border-color:rgba(255,255,255,.72);
+  background:rgba(255,255,255,.42);
+  box-shadow:0 5px 16px rgba(19,80,57,.1),inset 0 1px 0 rgba(255,255,255,.8);
+  -webkit-backdrop-filter:blur(10px);
+  backdrop-filter:blur(10px);
+}
