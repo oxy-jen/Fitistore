@@ -182,30 +182,27 @@
 #media-showcase-logo.media-showcase-shared{
   position:relative;
   isolation:isolate;
-  border:1px solid rgba(255,255,255,.78);
+  border:1px solid rgba(229,35,53,.2);
   background:
-    linear-gradient(112deg,rgba(255,255,255,.58) 0%,rgba(230,255,241,.13) 32%,rgba(255,255,255,.46) 47%,rgba(255,255,255,.09) 53%,rgba(176,243,203,.2) 72%,rgba(255,255,255,.34) 100%),
-    radial-gradient(ellipse at 14% 0%,rgba(255,255,255,.65),transparent 50%),
-    rgba(106,190,143,.12);
-  box-shadow:0 12px 28px rgba(13,84,59,.18),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(30,104,75,.2);
-  -webkit-backdrop-filter:blur(22px) saturate(180%);
-  backdrop-filter:blur(22px) saturate(180%);
+    radial-gradient(ellipse at 88% 100%,rgba(229,35,53,.12),transparent 42%),
+    linear-gradient(135deg,rgba(255,255,255,.82),rgba(255,241,243,.72) 58%,rgba(255,255,255,.58));
+  box-shadow:0 10px 24px rgba(122,18,34,.1),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(150,28,44,.12);
+  -webkit-backdrop-filter:blur(16px) saturate(145%);
+  backdrop-filter:blur(16px) saturate(145%);
 }
 #media-showcase-logo.media-showcase-shared::before{
   position:absolute;
   z-index:0;
-  right:clamp(.6rem,2.4vw,1.5rem);
-  bottom:.08em;
-  color:rgba(17,89,61,.22);
-  content:"AD";
-  font-size:clamp(5rem,12vw,9rem);
-  font-weight:900;
-  letter-spacing:-.1em;
+  right:clamp(.65rem,2vw,1.25rem);
+  bottom:.25rem;
+  color:rgba(0,0,0,.3);
+  content:"Ad";
+  font-size:clamp(1.35rem,3.2vw,2.25rem);
+  font-weight:800;
+  letter-spacing:-.05em;
   line-height:.8;
   pointer-events:none;
-  text-shadow:0 2px 14px rgba(12,75,54,.14);
   user-select:none;
-  -webkit-text-stroke:1px rgba(255,255,255,.24);
 }
 #media-showcase-logo.media-showcase-shared>:not(.media-showcase-player){
   position:relative;
