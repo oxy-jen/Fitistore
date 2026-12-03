@@ -994,6 +994,99 @@
   line-height: 1.2;
 }
 
+.home-scroll-dots {
+  display: flex;
+  width: 100%;
+  min-height: 18px;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  margin: 0;
+  padding: .1rem 0;
+}
+
+.home-scroll-dots[hidden] {
+  display: none !important;
+}
+
+.home-scroll-dot {
+  display: block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #c1c7ce;
+  cursor: pointer;
+  transition: width .18s ease, background-color .18s ease;
+}
+
+.home-scroll-dot[aria-current="true"] {
+  width: 20px;
+  background: #e52335;
+}
+
+.home-scroll-dot:focus-visible {
+  outline: 3px solid rgba(229, 35, 53, .35);
+  outline-offset: 3px;
+}
+
+.manual-carousel {
+  flex-wrap: wrap;
+}
+
+.manual-carousel > [data-home-scroll-track] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.manual-carousel > .home-scroll-dots {
+  flex: 0 0 100%;
+}
+
+.media-showcase-dots {
+  margin-top: .2rem;
+}
+
+/* Preserve swipe/drag scrolling while replacing native horizontal bars with dots or controls. */
+:where(
+  [data-home-scroll-track],
+  .home-market .department-scroll,
+  .home-market .home-category-bubble-grid,
+  .home-market .home-sponsor-rail,
+  .home-market .mamba-filter-row,
+  .home-market .product-marquee,
+  .home-market .product-row,
+  .home-market .category-row,
+  .home-market .media-showcase-items,
+  .manual-carousel-track,
+  .upcoming-products-scroll,
+  .upcoming-sneak-peek-list,
+  .upcoming-dash-nav,
+  .upcoming-dashboard .upcoming-dash-nav,
+  .upcoming-dashboard .upcoming-dash-priority-list,
+  .upcoming-dashboard .upcoming-dash-product-grid,
+  .about-dash-nav,
+  .about-dash-product-rail,
+  .about-dash-category-rail,
+  .shop-category-chips,
+  .policy-tabs,
+  .request-product-row,
+  .product-page .thumbs,
+  .product-page .variant-options,
+  .product-page .product-information-tabs,
+  .product-page .product-related-grid
+) {
+  -ms-overflow-style: none;
+  scrollbar-width: none !important;
+}
+
+*::-webkit-scrollbar:horizontal {
+  display: none !important;
+  height: 0 !important;
+}
+
 .offers-scroll-dots {
   display: flex;
   min-height: 14px;

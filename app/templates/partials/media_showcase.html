@@ -10,6 +10,7 @@
 {% endfor %}
 <section id="media-showcase-{{ showcase.slug }}"
          class="media-showcase media-layout-{{ layout }} media-density-{{ density }} media-count-mobile-{{ showcase.visible_cards_mobile }} media-count-tablet-{{ showcase.visible_cards_tablet }} media-count-desktop-{{ showcase.visible_cards_desktop }}"
+         {% if layout == 'carousel' %}data-home-scroll-rail="{{ showcase.title or showcase.name }}" {% endif %}
          aria-label="{{ showcase.title or showcase.name }}"
          style="--showcase-bg: {{ showcase.background_color or '#fff0f6' }}; --showcase-media-ratio: {{ (showcase.card_aspect_ratio or '16:9').replace(':', ' / ') }};{% if showcase.section_padding_px is not none %} --showcase-padding: {{ showcase.section_padding_px }}px;{% endif %}{% if showcase.card_gap_px is not none %} --showcase-gap: {{ showcase.card_gap_px }}px;{% endif %} --showcase-heading: {{ showcase.heading_color }}; --showcase-description: {{ showcase.description_color }}; --showcase-accent: {{ showcase.accent_color }}; --showcase-card-bg: {{ showcase.card_background_color }}; --showcase-border: {{ showcase.border_color }}; --showcase-button-bg: {{ showcase.button_background_color }}; --showcase-button-text: {{ showcase.button_text_color }};">
   <header class="media-showcase-heading">
@@ -33,7 +34,7 @@
     {% endif %}
   </header>
   <div class="media-showcase-items{% if layout == 'carousel' and active_items|length == 1 %} media-showcase-items-single{% endif %}"
-       id="media-showcase-rail-{{ showcase.id }}" data-showcase-rail data-media-showcase-items
+       id="media-showcase-rail-{{ showcase.id }}" data-showcase-rail data-media-showcase-items{% if layout == 'carousel' %} data-home-scroll-track{% endif %}
        aria-label="{{ showcase.title or showcase.name }}">
     {% for item in active_items %}
     {% set item_ratio = item.aspect_ratio or ((item.media_width|string) ~ ':' ~ (item.media_height|string) if item.media_width and item.media_height else (showcase.card_aspect_ratio or '16:9')) %}
@@ -61,5 +62,6 @@
     </article>
     {% endfor %}
   </div>
+  {% if layout == 'carousel' %}<nav class="home-scroll-dots media-showcase-dots" data-home-scroll-dots aria-label="{{ showcase.title or showcase.name }} scrolling positions"></nav>{% endif %}
   {% include "partials/media_showcase_player.html" %}
 </section>

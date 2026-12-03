@@ -366,13 +366,14 @@ document.addEventListener('DOMContentLoaded',()=>{
   window.addEventListener('resize',()=>carouselStates.forEach(state=>state.update()),{passive:true});
 
   document.querySelectorAll('[data-home-scroll-rail]').forEach(root=>{
-    const track=root.querySelector('[data-home-scroll-track]')||root.querySelector('.department-scroll');
+    const track=root.matches('[data-home-scroll-track],.department-scroll')?root:root.querySelector('[data-home-scroll-track]')||root.querySelector('.department-scroll');
     const dots=root.querySelector('[data-home-scroll-dots]');
     if(!track||!dots)return;
     let dotCount=0;
     let frame=0;
     const update=()=>{
       const maxScroll=Math.max(0,track.scrollWidth-track.clientWidth);
+      dots.hidden=maxScroll<2;
       const nextCount=maxScroll<2?1:Math.ceil(track.scrollWidth/Math.max(track.clientWidth,1));
       if(nextCount!==dotCount){
         dotCount=nextCount;

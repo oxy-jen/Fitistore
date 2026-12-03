@@ -98,7 +98,9 @@ def test_homepage_renders(client):
     assert b"Manage featured products" not in rv.data
     assert b"Manage category images" not in rv.data
     assert rv.data.index(b'id="upcoming-strip"') < rv.data.index(b'id="mamba-collection"')
-    category_start = rv.data.index(b'<section class="category-showcase" id="category-showcase">')
+    category_start = rv.data.index(
+        b'<section class="category-showcase" id="category-showcase" data-home-scroll-rail="shop categories">'
+    )
     category_end = rv.data.index(b"</section>", category_start)
     category_section = rv.data[category_start:category_end]
     assert b"Departments" in category_section
@@ -1945,8 +1947,14 @@ def test_admin_sponsor_logo_upload_renders_after_categories(client, app):
     category_end = homepage.data.index(b'</section>', homepage.data.index(b'id="category-showcase"'))
     sponsor_start = homepage.data.index(b'class="home-sponsor-showcase"')
     assert sponsor_start > category_end
+    assert b'data-home-scroll-rail="shop categories"' in homepage.data
+    assert b'class="department-scroll" data-home-scroll-track' in homepage.data
+    assert b'aria-label="Shop categories scrolling"' in homepage.data
     assert b'id="home-sponsor-title">In partnership with</h2>' in homepage.data
     assert b'aria-label="Partner companies"' in homepage.data
+    assert b'data-home-scroll-rail="Partner companies"' in homepage.data
+    assert b'class="home-sponsor-rail" data-home-scroll-track' in homepage.data
+    assert b'aria-label="Partner companies scrolling"' in homepage.data
     assert b"North Star Partner" in homepage.data
     assert b"North Star makes locally designed everyday essentials." in homepage.data
     assert b'href="https://northstar.example/"' in homepage.data

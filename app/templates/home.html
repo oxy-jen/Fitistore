@@ -86,9 +86,9 @@
   {% endif %}
 
   {% if home_category_cards %}
-  <section class="home-category-bubbles" aria-labelledby="home-category-bubbles-title">
+  <section class="home-category-bubbles" aria-labelledby="home-category-bubbles-title" data-home-scroll-rail="Shop category cards">
     <h2 class="sr-only" id="home-category-bubbles-title">Shop categories and featured picks</h2>
-    <ul class="home-category-bubble-grid">
+    <ul class="home-category-bubble-grid" data-home-scroll-track>
       {% for card in home_category_cards %}
       <li class="home-category-bubble">
         <a class="home-category-bubble-link" href="{{ card.destination_url }}" aria-label="{{ card.link_aria_label }}">
@@ -101,6 +101,7 @@
       </li>
       {% endfor %}
     </ul>
+    <nav class="home-scroll-dots" data-home-scroll-dots aria-label="Shop category cards scrolling"></nav>
   </section>
   {% endif %}
 
@@ -126,17 +127,17 @@
   {% endif %}
 
   {% for showcase_group in media_showcases.home_before_departments %}{% include "partials/media_showcase_group.html" %}{% endfor %}
-  <section class="category-showcase" id="category-showcase">
+  <section class="category-showcase" id="category-showcase" data-home-scroll-rail="shop categories">
     <div class="section-title"><div><p class="eyebrow">Departments</p><h2>Shop by category</h2></div><div class="home-section-actions"><a href="{{ url_for('public.shop') }}">View all products <span aria-hidden="true">→</span></a></div></div>
-    <div class="department-scroll" data-home-scroll-rail="shop categories" tabindex="0" aria-label="Scroll through shop categories"><div class="department-grid">{% for section in category_sections %}<article class="department-card"><a class="department-image-link" href="{{ url_for('public.shop', category_group=section.group.key) }}" aria-label="Shop {{ section.group.name }}"><img src="{{ section.thumbnail_url }}" alt="{{ section.thumbnail_alt }}" loading="lazy"></a><div class="department-card-copy"><div><h3><a href="{{ url_for('public.shop', category_group=section.group.key) }}">{{ section.group.name }}</a></h3><p>{{ section.group.description }}</p></div>{% if section.products %}<a class="department-shop-link" href="{{ url_for('public.shop', category_group=section.group.key) }}">Shop now <span aria-hidden="true">→</span></a>{% else %}<span class="department-coming-soon">Coming soon</span>{% endif %}</div></article>{% endfor %}</div></div><nav class="home-scroll-dots" data-home-scroll-dots aria-label="Shop categories scrolling"></nav>
+    <div class="department-scroll" data-home-scroll-track tabindex="0" aria-label="Scroll through shop categories"><div class="department-grid">{% for section in category_sections %}<article class="department-card"><a class="department-image-link" href="{{ url_for('public.shop', category_group=section.group.key) }}" aria-label="Shop {{ section.group.name }}"><img src="{{ section.thumbnail_url }}" alt="{{ section.thumbnail_alt }}" loading="lazy"></a><div class="department-card-copy"><div><h3><a href="{{ url_for('public.shop', category_group=section.group.key) }}">{{ section.group.name }}</a></h3><p>{{ section.group.description }}</p></div>{% if section.products %}<a class="department-shop-link" href="{{ url_for('public.shop', category_group=section.group.key) }}">Shop now <span aria-hidden="true">→</span></a>{% else %}<span class="department-coming-soon">Coming soon</span>{% endif %}</div></article>{% endfor %}</div></div><nav class="home-scroll-dots" data-home-scroll-dots aria-label="Shop categories scrolling"></nav>
   </section>
 
   {% if sponsor_logos %}
-  <section class="home-sponsor-showcase" aria-labelledby="home-sponsor-title">
+  <section class="home-sponsor-showcase" aria-labelledby="home-sponsor-title" data-home-scroll-rail="Partner companies">
     <div class="home-sponsor-heading">
       <h2 class="home-sponsor-heading__title" id="home-sponsor-title">In partnership with</h2>
     </div>
-    <div class="home-sponsor-rail" role="region" aria-label="Partner companies" tabindex="0" style="--sponsor-vertical-overflow:{{ sponsor_logo_vertical_padding }}px">
+    <div class="home-sponsor-rail" data-home-scroll-track role="region" aria-label="Partner companies" tabindex="0" style="--sponsor-vertical-overflow:{{ sponsor_logo_vertical_padding }}px">
       <ul class="home-sponsor-row">
         {% for sponsor in sponsor_logos %}
         <li class="home-sponsor-item">
@@ -174,6 +175,7 @@
         {% endfor %}
       </ul>
     </div>
+    <nav class="home-scroll-dots" data-home-scroll-dots aria-label="Partner companies scrolling"></nav>
   </section>
   {% endif %}
 
