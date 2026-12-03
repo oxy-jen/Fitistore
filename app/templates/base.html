@@ -36,7 +36,7 @@
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/mainLogo-160.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/pwa/apple-touch-icon.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=homepage-bubble-density-v1-checkout-tracking-code-v1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=image-only-banner-fit-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/cookie-notice.css') }}?v=cookie-notice-20261127-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loading-skeletons.css') }}?v=fity-loading-skeletons-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-gallery-purchase-dock-20261126-v2">
@@ -61,7 +61,7 @@
   {% if request.endpoint == 'admin.email_center' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email.css') }}?v=admin-email-full-width-20261201-v1">{% endif %}
   {% if request.endpoint == 'admin.email_studio_messages' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email-studio-messages.css') }}?v=studio-messages-full-width-20261201-v1">{% endif %}
   {% if request.endpoint == 'admin.products' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-products.css') }}?v=admin-products-table-20261201-v1">{% endif %}
-  {% if request.endpoint in ['admin.storefront_banners', 'admin.storefront_banner_new', 'admin.storefront_banner_edit'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-storefront-banners.css') }}?v=page-banner-manager-v1">{% endif %}
+  {% if request.endpoint in ['admin.storefront_banners', 'admin.storefront_banner_new', 'admin.storefront_banner_edit'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-storefront-banners.css') }}?v=page-banner-manager-v2">{% endif %}
   <script type="application/ld+json">
   {{ {"@context": "https://schema.org", "@type": "Organization", "name": settings.shop_name, "url": "https://fitystore.top/", "logo": url_for('static', filename='images/mainLogo-160.png', _external=True), "owner": {"@type": "Organization", "name": "Oxy-Jen Tech"}, "sameAs": ["https://www.facebook.com/oxy.jen.975729", "https://www.tiktok.com/@official_fitystore"]}|tojson }}
   </script>
@@ -72,11 +72,11 @@
   <script defer src="{{ url_for('static', filename='js/loading-skeletons.js') }}?v=fity-loading-skeletons-v1"></script>
   <script defer src="{{ url_for('static', filename='js/cart.js') }}?v=cart-quick-add-20261126"></script>
   <script defer src="{{ url_for('static', filename='js/nav-overflow.js') }}?v=responsive-nav-overflow-20261125"></script>
-  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=home-scroll-dots-loading-skeletons-v1"></script>
+  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=image-only-banner-fit-v1"></script>
   <script defer src="{{ url_for('static', filename='js/cookie-notice.js') }}?v=cookie-notice-20261127-v1"></script>
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
   {% if request.endpoint == 'admin.sponsor_logos' %}<script defer src="{{ url_for('static', filename='js/sponsor-logo-admin.js') }}?v=sponsor-logo-admin-v3"></script>{% endif %}
-  {% if request.endpoint == 'admin.storefront_banners' %}<script defer src="{{ url_for('static', filename='js/admin-storefront-banners.js') }}?v=page-banner-manager-v1"></script>{% endif %}
+  {% if request.endpoint in ['admin.storefront_banners', 'admin.storefront_banner_new', 'admin.storefront_banner_edit'] %}<script defer src="{{ url_for('static', filename='js/admin-storefront-banners.js') }}?v=page-banner-manager-v2"></script>{% endif %}
   {% if request.endpoint == 'public.contact' %}<script defer src="{{ url_for('static', filename='js/contact-page.js') }}?v=contact-page-chat-v1"></script>{% endif %}
   {% if request.endpoint == 'support_admin.dashboard' %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v2"></script>

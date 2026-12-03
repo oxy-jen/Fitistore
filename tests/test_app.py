@@ -222,6 +222,29 @@ def test_storefront_banner_migration_seeds_legacy_heroes_idempotently(client, ap
     assert b'aria-label="FityStores featured collections"' in fallback_home.data
 
 
+def test_storefront_banner_schema_adds_image_adjustments_to_existing_table():
+    from app.services.storefront_banners import _add_image_adjustment_columns
+
+    engine = create_engine("sqlite:///:memory:")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE storefront_banner (id INTEGER PRIMARY KEY)"
+            )
+            _add_image_adjustment_columns(connection)
+            _add_image_adjustment_columns(connection)
+            connection.exec_driver_sql(
+                "INSERT INTO storefront_banner (id) VALUES (1)"
+            )
+            adjustments = connection.exec_driver_sql(
+                "SELECT image_zoom_percent, image_offset_x, image_offset_y "
+                "FROM storefront_banner WHERE id = 1"
+            ).one()
+        assert adjustments == (100, 0, 0)
+    finally:
+        engine.dispose()
+
+
 def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     from PIL import Image
     from app.models import StorefrontBanner, StorefrontBannerSettings
@@ -234,6 +257,8 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert new_banner_form.status_code == 200
     assert b'name="name" maxlength="120" value="" placeholder=' in new_banner_form.data
     assert b'name="heading" maxlength="180" value="" placeholder=' in new_banner_form.data
+    assert b'name="image_zoom_percent" min="50" max="200"' in new_banner_form.data
+    assert b'name="image_offset_x" min="-50" max="50"' in new_banner_form.data
 
     saved_settings = client.post(
         "/admin/storefront-banners/settings",
@@ -266,6 +291,9 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         "button_url": "/shop",
         "secondary_button_label": "",
         "secondary_button_url": "",
+        "image_zoom_percent": "135",
+        "image_offset_x": "12",
+        "image_offset_y": "-8",
     }
 
     unsafe_destination = client.post(
@@ -279,6 +307,18 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     )
     assert unsafe_destination.status_code == 400
     assert b"Use a local path or a valid HTTP or HTTPS button link." in unsafe_destination.data
+
+    invalid_zoom = client.post(
+        "/admin/storefront-banners/new",
+        data={
+            **form_data,
+            "image_zoom_percent": "201",
+            "image": (io.BytesIO(image_bytes), "banner.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert invalid_zoom.status_code == 400
+    assert b"Image zoom must be between 50 and 200." in invalid_zoom.data
 
     created = client.post(
         "/admin/storefront-banners/new",
@@ -298,6 +338,9 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         assert banner.filename.endswith(".png")
         assert banner.heading == ""
         assert banner.description == ""
+        assert banner.image_zoom_percent == 135
+        assert banner.image_offset_x == 12
+        assert banner.image_offset_y == -8
         banner_id = banner.id
         assert StorefrontBannerSettings.query.filter_by(
             page_identifier="about"
@@ -310,13 +353,32 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert published.status_code == 302
     about = client.get("/about")
     assert about.status_code == 200
-    banner_slide = (
-        about.data.split(b'data-home-banner-slide', 1)[1]
-        .split(b"</article>", 1)[0]
-    )
+    slide_marker = about.data.index(b"data-home-banner-slide")
+    slide_start = about.data.rfind(b"<article", 0, slide_marker)
+    slide_end = about.data.index(b"</article>", slide_marker)
+    banner_slide = about.data[slide_start:slide_end]
     assert b"<h1>" not in banner_slide
     assert b"<h2>" not in banner_slide
+    assert b"home-banner-slide--image-only" in banner_slide
+    assert b"home-banner-slide--dark" not in banner_slide
+    assert b"home-banner-copy" not in banner_slide
+    assert b"home-banner-image-actions" in banner_slide
     assert b"Shop now" in banner_slide
+    assert b"--banner-image-zoom: 1.35" in banner_slide
+
+    with app.app_context():
+        banner = db.session.get(StorefrontBanner, banner_id)
+        banner.heading = "A clear headline"
+        banner.theme = "light"
+        db.session.commit()
+    about_with_copy = client.get("/about")
+    slide_marker = about_with_copy.data.index(b"data-home-banner-slide")
+    slide_start = about_with_copy.data.rfind(b"<article", 0, slide_marker)
+    slide_end = about_with_copy.data.index(b"</article>", slide_marker)
+    text_slide = about_with_copy.data[slide_start:slide_end]
+    assert b"home-banner-slide--light" in text_slide
+    assert b"home-banner-copy" in text_slide
+    assert b"home-banner-image-actions" not in text_slide
     disabled = client.post(
         f"/admin/storefront-banners/{banner_id}/action",
         data={"action": "toggle"},

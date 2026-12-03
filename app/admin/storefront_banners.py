@@ -87,6 +87,20 @@ def _form_values(*, default_name=""):
         return None, "Choose a valid text theme."
     values["theme"] = theme
 
+    for field, minimum, maximum, default, label in (
+        ("image_zoom_percent", 50, 200, 100, "Image zoom"),
+        ("image_offset_x", -50, 50, 0, "Horizontal image position"),
+        ("image_offset_y", -50, 50, 0, "Vertical image position"),
+    ):
+        raw_value = (request.form.get(field) or str(default)).strip()
+        try:
+            value = int(raw_value)
+        except ValueError:
+            return None, f"{label} must be a whole number."
+        if not minimum <= value <= maximum:
+            return None, f"{label} must be between {minimum} and {maximum}."
+        values[field] = value
+
     try:
         values["button_url"] = _safe_destination(request.form.get("button_url"))
         values["secondary_button_url"] = _safe_destination(

@@ -49,12 +49,33 @@
 
     <section class="form-card">
       <h2>Banner image</h2>
-      {% if image_url %}
-      <div class="storefront-banner-form-preview"><img src="{{ image_url }}" alt="{{ banner.image_alt or banner.name }}"></div>
-      {% endif %}
+      <div class="storefront-banner-form-preview" data-banner-preview
+           style="--banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%;">
+        <img data-banner-preview-image alt="{{ banner.image_alt or banner.name if banner else 'Banner preview' }}"
+             {% if image_url %}src="{{ image_url }}"{% else %}hidden{% endif %}>
+      </div>
       <label>{{ 'Replace image' if banner else 'Image' }}
-        <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" {% if not banner %}required{% endif %}>
+        <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" data-banner-image-upload {% if not banner %}required{% endif %}>
         <small>{% if banner %}Leave empty to keep the current image.{% else %}Choose a JPG, PNG, WebP, or GIF image.{% endif %}</small>
+      </label>
+      <label>Image zoom
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="image_zoom_percent" min="50" max="200" step="1" value="{{ values.get('image_zoom_percent', banner.image_zoom_percent if banner else 100) }}" data-banner-zoom>
+          <output data-banner-zoom-value>{{ values.get('image_zoom_percent', banner.image_zoom_percent if banner else 100) }}%</output>
+        </span>
+        <small>100% shows the image at its original fit. Increase to zoom in or reduce to show more space around it.</small>
+      </label>
+      <label>Horizontal position
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="image_offset_x" min="-50" max="50" step="1" value="{{ values.get('image_offset_x', banner.image_offset_x if banner else 0) }}" data-banner-offset-x>
+          <output data-banner-offset-x-value>{{ values.get('image_offset_x', banner.image_offset_x if banner else 0) }}%</output>
+        </span>
+      </label>
+      <label>Vertical position
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="image_offset_y" min="-50" max="50" step="1" value="{{ values.get('image_offset_y', banner.image_offset_y if banner else 0) }}" data-banner-offset-y>
+          <output data-banner-offset-y-value>{{ values.get('image_offset_y', banner.image_offset_y if banner else 0) }}%</output>
+        </span>
       </label>
       <label>Image description
         <input type="text" name="image_alt" maxlength="255" value="{{ values.get('image_alt', banner.image_alt if banner else '') }}" placeholder="Describe the important content in the image">

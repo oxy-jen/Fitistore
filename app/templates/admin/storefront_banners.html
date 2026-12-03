@@ -52,8 +52,10 @@
     {% for row in banners %}
     {% set banner = row.banner %}
     <article class="storefront-banner-card">
-      <div class="storefront-banner-card-image">
-        <img src="{{ row.image_url }}" alt="{{ banner.image_alt or banner.name }}" loading="lazy">
+      {% set banner_has_text = banner.eyebrow or banner.heading or banner.heading_accent or banner.description %}
+      <div class="storefront-banner-card-image{{ ' storefront-banner-card-image--text' if banner_has_text else '' }}">
+        <img src="{{ row.image_url }}" alt="{{ banner.image_alt or banner.name }}" loading="lazy"
+             style="--banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%;">
       </div>
       <div class="storefront-banner-card-copy">
         <div class="storefront-banner-card-state">

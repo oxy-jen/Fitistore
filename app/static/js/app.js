@@ -238,11 +238,17 @@ document.addEventListener('DOMContentLoaded',()=>{
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.querySelectorAll('[data-home-banner]').forEach(banner=>{
     const slides=Array.from(banner.querySelectorAll('[data-home-banner-slide]'));
+    if(!slides.length)return;
     const previous=banner.querySelector('[data-home-banner-previous]');
     const next=banner.querySelector('[data-home-banner-next]');
     const dots=Array.from(banner.querySelectorAll('[data-home-banner-dot]'));
     const toggle=banner.querySelector('[data-home-banner-toggle]');
     const toggleLabel=toggle?.querySelector('[data-home-banner-toggle-label]');
+    const updateBannerMode=()=>{
+      const activeSlide=slides.find(slide=>slide.classList.contains('is-active'));
+      banner.classList.toggle('has-image-only-active',Boolean(activeSlide?.classList.contains('home-banner-slide--image-only')));
+    };
+    updateBannerMode();
     if(slides.length<2||!previous||!next||dots.length!==slides.length||!toggle||!toggleLabel)return;
     const interval=Math.max(5000,Number(banner.dataset.interval)||7500);
     let activeIndex=0;
@@ -265,6 +271,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         slide.classList.toggle('is-active',active);
         slide.setAttribute('aria-hidden',String(!active));
       });
+      updateBannerMode();
       dots.forEach((dot,dotIndex)=>{
         if(dotIndex===activeIndex)dot.setAttribute('aria-current','true');
         else dot.removeAttribute('aria-current');

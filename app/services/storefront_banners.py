@@ -239,8 +239,28 @@ def _create_banner_schema(connection):
         tables=list(STOREFRONT_BANNER_TABLES),
         checkfirst=True,
     )
+    _add_image_adjustment_columns(connection)
     _seed_initial_content(connection)
     _validate_schema(connection)
+
+
+def _add_image_adjustment_columns(connection):
+    columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(StorefrontBanner.__tablename__)
+    }
+    for column_name, default in (
+        ("image_zoom_percent", 100),
+        ("image_offset_x", 0),
+        ("image_offset_y", 0),
+    ):
+        if column_name in columns:
+            continue
+        connection.exec_driver_sql(
+            f"ALTER TABLE {StorefrontBanner.__tablename__} "
+            f"ADD COLUMN {column_name} INTEGER NOT NULL DEFAULT {default}"
+        )
+        columns.add(column_name)
 
 
 def ensure_storefront_banner_schema(engine=None):

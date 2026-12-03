@@ -1,4 +1,6 @@
-<div class="market-banner home-banner storefront-banner-carousel"
+{% set first_banner = storefront_banners[0].banner %}
+{% set first_banner_has_text = first_banner.eyebrow or first_banner.heading or first_banner.heading_accent or first_banner.description %}
+<div class="market-banner home-banner storefront-banner-carousel{% if not first_banner_has_text %} has-image-only-active{% endif %}"
      data-home-banner
      data-interval="{{ storefront_banner_interval }}"
      role="region"
@@ -6,9 +8,11 @@
      aria-label="{{ storefront_banner_page|capitalize }} featured banners">
   {% for row in storefront_banners %}
   {% set banner = row.banner %}
+  {% set banner_has_text = banner.eyebrow or banner.heading or banner.heading_accent or banner.description %}
   {% set banner_label = banner.heading or banner.heading_accent or banner.image_alt or banner.name %}
-  <article class="home-banner-slide home-banner-slide--{{ banner.theme }}{% if loop.first %} is-active{% endif %}"
+  <article class="home-banner-slide{% if banner_has_text %} home-banner-slide--{{ banner.theme }}{% else %} home-banner-slide--image-only{% endif %}{% if loop.first %} is-active{% endif %}"
            data-home-banner-slide
+           style="--banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%;"
            aria-label="{{ loop.index }} of {{ storefront_banners|length }}: {{ banner_label }}"
            aria-hidden="{{ 'false' if loop.first else 'true' }}"
            {% if not loop.first %}hidden inert{% endif %}>
@@ -16,7 +20,7 @@
          src="{{ row.image_url }}"
          alt="{{ banner.image_alt or banner.name }}"
          {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
-    {% if banner.eyebrow or banner.heading or banner.heading_accent or banner.description or banner.button_label or banner.secondary_button_label %}
+    {% if banner_has_text %}
     <div class="home-banner-copy">
       {% if banner.eyebrow %}<p class="eyebrow">{{ banner.eyebrow }}</p>{% endif %}
       {% if banner.heading or banner.heading_accent %}
@@ -37,6 +41,17 @@
         {% endif %}
       </div>
       {% endif %}
+    </div>
+    {% elif banner.button_label or banner.secondary_button_label %}
+    <div class="home-banner-image-actions">
+      <div class="actions">
+        {% if banner.button_label %}
+        <a class="btn primary" href="{{ banner.button_url }}"><span>{{ banner.button_label }}</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+        {% endif %}
+        {% if banner.secondary_button_label %}
+        <a class="btn home-track-button" href="{{ banner.secondary_button_url }}"><span>{{ banner.secondary_button_label }}</span></a>
+        {% endif %}
+      </div>
     </div>
     {% endif %}
   </article>

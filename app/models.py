@@ -166,6 +166,9 @@ class StorefrontBanner(TimestampMixin, db.Model):
     filename = db.Column(db.String(255), nullable=False, default="", server_default="")
     storage_backend = db.Column(db.String(20), nullable=False, default="local", server_default="local")
     cloudinary_public_id = db.Column(db.String(255))
+    image_zoom_percent = db.Column(db.Integer, nullable=False, default=100, server_default="100")
+    image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     theme = db.Column(db.String(8), nullable=False, default="dark", server_default="dark")
     button_label = db.Column(db.String(60), nullable=False, default="", server_default="")
     button_url = db.Column(db.String(1000), nullable=False, default="", server_default="")
@@ -177,6 +180,18 @@ class StorefrontBanner(TimestampMixin, db.Model):
     created_by_id = db.Column(db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL"))
     __table_args__ = (
         CheckConstraint("theme IN ('dark','light')", name="ck_storefront_banner_theme"),
+        CheckConstraint(
+            "image_zoom_percent BETWEEN 50 AND 200",
+            name="ck_storefront_banner_image_zoom",
+        ),
+        CheckConstraint(
+            "image_offset_x BETWEEN -50 AND 50",
+            name="ck_storefront_banner_image_offset_x",
+        ),
+        CheckConstraint(
+            "image_offset_y BETWEEN -50 AND 50",
+            name="ck_storefront_banner_image_offset_y",
+        ),
         CheckConstraint("display_order >= 0", name="ck_storefront_banner_order_nonnegative"),
     )
 
