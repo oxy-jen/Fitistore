@@ -5,7 +5,7 @@ import re
 import warnings
 from io import BytesIO
 from html import escape as escape_html, unescape as unescape_html
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from secrets import token_urlsafe
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -26,7 +26,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
-from sqlalchemy import func, update
+from sqlalchemy import func, inspect, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.utils import secure_filename
@@ -44,7 +44,11 @@ from app.models import (
     SupportConversation,
     SupportInternalNote,
     SupportMessage,
+    SupportBotInteraction,
+    SupportBotConfiguration,
     SupportBotFAQ,
+    SupportBotKnowledgeRelationship,
+    SupportBotMessageFeedback,
     SupportBotUnknownQuestion,
 )
 from app.services.customer_mail import deliver_email, queue_email
@@ -77,12 +81,22 @@ from app.services.support_chat import (
 )
 from app.services.support_bot_knowledge import (
     answer_support_question,
+    current_support_bot_trace,
     support_bot_context_reset_requested,
     support_bot_handover_offered,
     support_human_handover_requested,
     support_bot_retry_quick_replies,
     support_bot_should_close_conversation,
     update_unknown_question_status,
+)
+from app.services.support_bot_engine import (
+    SupportBotProviderError,
+    invalidate_knowledge_cache,
+    provider_status,
+    reindex_active_knowledge,
+    retrieval_diagnostics,
+    safe_configuration,
+    safe_provider_text,
 )
 from app.services.orders import order_progress_steps
 from app.services.product_images import (
@@ -481,13 +495,91 @@ def _store_bot_message(
     triggering_message_id: str,
 ) -> tuple[SupportMessage, bool]:
     bot_message_id = _bot_message_id_for_trigger(conversation, triggering_message_id)
-    return _store_message(
+    message, created = _store_message(
         conversation,
         body,
         bot_message_id,
         sender_type="agent",
         sender_name="FityStores Assistant",
     )
+    if message:
+        _record_support_bot_interaction(
+            conversation,
+            triggering_message_id,
+            message,
+        )
+    return message, created
+
+
+def _record_support_bot_interaction(
+    conversation: SupportConversation,
+    triggering_message_id: str,
+    bot_message: SupportMessage,
+) -> None:
+    try:
+        customer_message = SupportMessage.query.filter_by(
+            conversation_id=conversation.id,
+            client_message_id=triggering_message_id,
+            sender_type="customer",
+        ).first()
+        if not customer_message or SupportBotInteraction.query.filter_by(
+            customer_message_id=customer_message.id
+        ).first():
+            return
+
+        trace = current_support_bot_trace()
+        confidence = float(trace.get("confidence") or 0)
+    except (TypeError, ValueError):
+        confidence = 0.0
+        trace = current_support_bot_trace()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_interaction_lookup_failed conversation_id=%s",
+            conversation.id,
+        )
+        return
+    retrieved_faq_ids = [
+        faq_id
+        for faq_id in trace.get("retrieved_faq_ids", [])
+        if isinstance(faq_id, int) and faq_id > 0
+    ][:10]
+    live_data_sources = [
+        str(source)[:40]
+        for source in trace.get("live_data_sources", [])
+        if isinstance(source, str)
+    ][:10]
+    valid_topics = {
+        "general", "orders", "payments", "delivery", "returns", "products"
+    }
+    interaction = SupportBotInteraction(
+        conversation_id=conversation.id,
+        customer_message_id=customer_message.id,
+        bot_message_id=bot_message.id,
+        topic=(
+            trace.get("topic")
+            if trace.get("topic") in valid_topics
+            else conversation.topic
+        ),
+        detected_intent=str(trace.get("detected_intent") or "general")[:40],
+        language=str(trace.get("language") or "unknown")[:16],
+        confidence=max(0.0, min(1.0, confidence)),
+        retrieved_faq_ids=retrieved_faq_ids,
+        live_data_sources=live_data_sources,
+        response_source=str(trace.get("response_source") or "template")[:32],
+        fallback_reason=str(trace.get("fallback_reason") or "")[:120],
+        latency_ms=max(0, int(trace.get("latency_ms") or 0)),
+        escalated=bool(trace.get("escalated")),
+    )
+    db.session.add(interaction)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_interaction_record_failed conversation_id=%s",
+            conversation.id,
+        )
 
 
 def _bot_message_id_for_trigger(
@@ -1740,6 +1832,39 @@ def _require_support_manager():
     admin = _require_support_admin()
     if admin.role not in {"owner", "admin"}:
         abort(403)
+    inspector = inspect(db.engine)
+    required_tables = {
+        "support_bot_knowledge_relationship",
+        "support_bot_faq_embedding",
+        "support_bot_configuration",
+        "support_bot_interaction",
+        "support_bot_message_feedback",
+    }
+    required_columns = {
+        "support_bot_faq": {"title", "language", "priority", "status", "review_date"},
+        "support_bot_unknown_question": {
+            "admin_notes", "merged_into_id", "linked_faq_id"
+        },
+    }
+    if not required_tables.issubset(set(inspector.get_table_names())):
+        abort(
+            503,
+            description=(
+                "Support bot intelligence schema is not installed. Run the "
+                "backup-confirmed support bot migration before using this page."
+            ),
+        )
+    for table_name, columns in required_columns.items():
+        if not inspector.has_table(table_name) or not columns.issubset(
+            {column["name"] for column in inspector.get_columns(table_name)}
+        ):
+            abort(
+                503,
+                description=(
+                    "Support bot intelligence schema is incomplete. Run the "
+                    "backup-confirmed support bot migration before using this page."
+                ),
+            )
     return admin
 
 
@@ -1926,6 +2051,14 @@ def dashboard():
 @login_required
 def knowledge():
     _require_support_manager()
+    since = datetime.utcnow() - timedelta(days=30)
+    recent_interactions = SupportBotInteraction.query.filter(
+        SupportBotInteraction.created_at >= since
+    )
+    configuration = safe_configuration()
+    average_latency = recent_interactions.with_entities(
+        func.avg(SupportBotInteraction.latency_ms)
+    ).scalar()
     return render_template(
         "admin/support_knowledge.html",
         title="Support bot knowledge",
@@ -1933,10 +2066,52 @@ def knowledge():
             SupportBotFAQ.topic.asc(),
             SupportBotFAQ.question.asc(),
         ).all(),
-        unknown_questions=SupportBotUnknownQuestion.query.order_by(
+        unknown_questions=SupportBotUnknownQuestion.query.options(
+            joinedload(SupportBotUnknownQuestion.last_conversation),
+            joinedload(SupportBotUnknownQuestion.merged_into),
+            joinedload(SupportBotUnknownQuestion.linked_faq),
+        ).order_by(
             SupportBotUnknownQuestion.status.asc(),
             SupportBotUnknownQuestion.last_seen_at.desc(),
         ).limit(100).all(),
+        merge_candidates=SupportBotUnknownQuestion.query.filter(
+            SupportBotUnknownQuestion.merged_into_id.is_(None)
+        ).order_by(SupportBotUnknownQuestion.last_seen_at.desc()).limit(100).all(),
+        relationships=SupportBotKnowledgeRelationship.query.options(
+            joinedload(SupportBotKnowledgeRelationship.source_faq),
+            joinedload(SupportBotKnowledgeRelationship.target_faq),
+        ).order_by(SupportBotKnowledgeRelationship.id.desc()).limit(100).all(),
+        interactions=SupportBotInteraction.query.options(
+            joinedload(SupportBotInteraction.customer_message),
+            joinedload(SupportBotInteraction.bot_message),
+            joinedload(SupportBotInteraction.conversation),
+        ).order_by(SupportBotInteraction.created_at.desc()).limit(100).all(),
+        feedback_by_message={
+            feedback.message_id: feedback
+            for feedback in SupportBotMessageFeedback.query.order_by(
+                SupportBotMessageFeedback.updated_at.desc()
+            ).limit(100).all()
+        },
+        bot_metrics={
+            "interactions": recent_interactions.count(),
+            "fallbacks": recent_interactions.filter_by(
+                response_source="fallback"
+            ).count(),
+            "knowledge_replies": recent_interactions.filter_by(
+                response_source="approved_knowledge"
+            ).count(),
+            "escalations": recent_interactions.filter_by(escalated=True).count(),
+            "average_latency_ms": round(float(average_latency or 0)),
+            "reviewed_answers": SupportBotMessageFeedback.query.filter(
+                SupportBotMessageFeedback.updated_at >= since
+            ).count(),
+            "potential_training": SupportBotMessageFeedback.query.filter(
+                SupportBotMessageFeedback.updated_at >= since,
+                SupportBotMessageFeedback.label == "potential_training",
+            ).count(),
+        },
+        configuration=configuration,
+        provider_status=provider_status(),
         support_topics=SUPPORT_TOPICS,
     )
 
@@ -1945,23 +2120,50 @@ def _support_bot_faq_form_data():
     topic = str(request.form.get("topic") or "").strip().lower()
     question = str(request.form.get("question") or "").strip()
     answer = str(request.form.get("answer") or "").strip()
+    title = str(request.form.get("title") or "").strip() or question
     variations = str(request.form.get("variations") or "").strip()
     keywords = str(request.form.get("keywords") or "").strip()
+    language = str(request.form.get("language") or "multi").strip().lower()
+    status = str(request.form.get("status") or "").strip().lower()
+    try:
+        priority = int(request.form.get("priority") or 0)
+    except (TypeError, ValueError):
+        return None, "Priority must be a whole number between -100 and 100."
+    review_date_raw = str(request.form.get("review_date") or "").strip()
+    try:
+        review_date = date.fromisoformat(review_date_raw) if review_date_raw else None
+    except ValueError:
+        return None, "Enter a valid review date."
+    if not status:
+        status = "active" if request.form.get("active") == "1" else "draft"
     if topic not in SUPPORT_TOPICS:
         return None, "Choose a valid FAQ topic."
     if not question or len(question) > 240:
         return None, "The FAQ question must contain 1–240 characters."
+    if not title or len(title) > 240:
+        return None, "The FAQ title must contain 1–240 characters."
     if not answer or len(answer) > 2000:
         return None, "The FAQ answer must contain 1–2000 characters."
     if len(variations) > 4000 or len(keywords) > 1000:
         return None, "Question variations or keywords exceed the allowed length."
+    if status not in {"draft", "active", "archived"}:
+        return None, "Choose Draft, Active, or Archived."
+    if language not in {"multi", "en", "sw", "sheng", "mixed"}:
+        return None, "Choose a supported FAQ language."
+    if not -100 <= priority <= 100:
+        return None, "Priority must be between -100 and 100."
     return {
+        "title": title,
         "topic": topic,
         "question": question,
         "answer": answer,
         "variations": variations,
         "keywords": keywords,
-        "active": request.form.get("active") == "1",
+        "language": language,
+        "priority": priority,
+        "status": status,
+        "review_date": review_date,
+        "active": status == "active",
     }, None
 
 
@@ -1982,6 +2184,7 @@ def create_support_bot_faq():
         logger.exception("support_bot_faq_create_failed admin_id=%s", admin.id)
         flash("The FAQ could not be saved. Please try again.", "error")
     else:
+        invalidate_knowledge_cache()
         flash("FAQ added.", "success")
     return redirect(url_for("support_admin.knowledge"))
 
@@ -2005,6 +2208,7 @@ def update_support_bot_faq(faq_id: int):
         logger.exception("support_bot_faq_update_failed faq_id=%s admin_id=%s", faq.id, admin.id)
         flash("The FAQ could not be updated. Please try again.", "error")
     else:
+        invalidate_knowledge_cache()
         flash("FAQ updated.", "success")
     return redirect(url_for("support_admin.knowledge"))
 
@@ -2014,14 +2218,26 @@ def update_support_bot_faq(faq_id: int):
 def update_support_bot_unknown_question(unknown_id: int):
     admin = _require_support_manager()
     unknown = SupportBotUnknownQuestion.query.get_or_404(unknown_id)
+    if unknown.merged_into_id is not None:
+        flash("This question was merged into another entry and cannot be reopened.", "error")
+        return redirect(url_for("support_admin.knowledge"))
     requested_status = str(request.form.get("status") or "").strip().lower()
     if requested_status not in {"new", "reviewed"}:
         abort(400)
+    admin_notes = (
+        str(request.form.get("admin_notes") or "").strip()
+        if "admin_notes" in request.form
+        else unknown.admin_notes
+    )
+    if len(admin_notes) > 5000:
+        flash("Admin notes must be 5,000 characters or fewer.", "error")
+        return redirect(url_for("support_admin.knowledge"))
     update_unknown_question_status(
         unknown,
         admin_id=admin.id,
         reviewed=requested_status == "reviewed",
     )
+    unknown.admin_notes = admin_notes
     try:
         db.session.commit()
     except SQLAlchemyError:
@@ -2035,6 +2251,329 @@ def update_support_bot_unknown_question(unknown_id: int):
     else:
         flash("Unknown question marked " + requested_status + ".", "success")
     return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/unknown/<int:unknown_id>/convert")
+@login_required
+def convert_support_bot_unknown_question(unknown_id: int):
+    admin = _require_support_manager()
+    unknown = SupportBotUnknownQuestion.query.filter_by(
+        id=unknown_id
+    ).with_for_update().first_or_404()
+    if unknown.linked_faq_id or unknown.merged_into_id:
+        flash("This question has already been converted or merged.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    topic = str(request.form.get("topic") or "general").strip().lower()
+    answer = str(request.form.get("answer") or "").strip()
+    title = str(request.form.get("title") or unknown.question).strip()
+    variations = str(request.form.get("variations") or "").strip()
+    keywords = str(request.form.get("keywords") or "").strip()
+    if topic not in SUPPORT_TOPICS:
+        flash("Choose a valid FAQ topic.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if not answer or len(answer) > 2000 or len(title) > 240:
+        flash("Enter a title and an approved answer of 1–2,000 characters.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if len(variations) > 4000 or len(keywords) > 1000:
+        flash("Question variations or keywords exceed the allowed length.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+
+    faq = SupportBotFAQ(
+        title=title or unknown.question,
+        topic=topic,
+        question=unknown.question[:240],
+        variations=variations,
+        keywords=keywords,
+        answer=answer,
+        language="multi",
+        status="draft",
+        active=False,
+        updated_by_admin_id=admin.id,
+    )
+    db.session.add(faq)
+    db.session.flush()
+    unknown.linked_faq_id = faq.id
+    update_unknown_question_status(unknown, admin_id=admin.id, reviewed=True)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_unknown_convert_failed unknown_id=%s admin_id=%s",
+            unknown.id,
+            admin.id,
+        )
+        flash("The draft FAQ could not be created. Please try again.", "error")
+    else:
+        invalidate_knowledge_cache()
+        flash("Draft FAQ created from the redacted question. Review and activate it when ready.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/unknown/<int:unknown_id>/merge")
+@login_required
+def merge_support_bot_unknown_question(unknown_id: int):
+    admin = _require_support_manager()
+    source = SupportBotUnknownQuestion.query.filter_by(
+        id=unknown_id
+    ).with_for_update().first_or_404()
+    try:
+        target_id = int(request.form.get("target_id") or 0)
+    except (TypeError, ValueError):
+        abort(400)
+    target = SupportBotUnknownQuestion.query.filter_by(
+        id=target_id
+    ).with_for_update().first_or_404()
+    if (
+        source.id == target.id
+        or source.merged_into_id is not None
+        or target.merged_into_id is not None
+    ):
+        flash("Choose a different unanswered question that has not already been merged.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+
+    target.occurrences += source.occurrences
+    target.last_seen_at = max(target.last_seen_at, source.last_seen_at)
+    source.merged_into_id = target.id
+    source.admin_notes = str(request.form.get("admin_notes") or "").strip()[:5000]
+    update_unknown_question_status(source, admin_id=admin.id, reviewed=True)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_unknown_merge_failed source_id=%s target_id=%s admin_id=%s",
+            source.id,
+            target.id,
+            admin.id,
+        )
+        flash("The unanswered questions could not be merged. Please try again.", "error")
+    else:
+        flash("Unanswered questions merged; occurrence counts were combined.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/feedback/<int:message_id>")
+@login_required
+def label_support_bot_response(message_id: int):
+    admin = _require_support_manager()
+    interaction = SupportBotInteraction.query.filter_by(
+        bot_message_id=message_id
+    ).first_or_404()
+    label = str(request.form.get("label") or "").strip().lower()
+    allowed_labels = {
+        "good_answer", "incorrect_answer", "missing_information",
+        "needs_clarification", "human_only", "potential_training",
+    }
+    notes = str(request.form.get("notes") or "").strip()
+    if label not in allowed_labels or len(notes) > 500:
+        flash("Choose a valid feedback label and keep notes to 500 characters.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    feedback = SupportBotMessageFeedback.query.filter_by(
+        message_id=message_id
+    ).first()
+    if feedback is None:
+        feedback = SupportBotMessageFeedback(
+            conversation_id=interaction.conversation_id,
+            message_id=message_id,
+        )
+        db.session.add(feedback)
+    feedback.reviewer_admin_id = admin.id
+    feedback.label = label
+    feedback.notes = notes
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_feedback_save_failed message_id=%s admin_id=%s",
+            message_id,
+            admin.id,
+        )
+        flash("The response feedback could not be saved.", "error")
+    else:
+        flash("Response feedback saved.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/interaction/<int:interaction_id>/train")
+@login_required
+def train_support_bot_from_interaction(interaction_id: int):
+    admin = _require_support_manager()
+    interaction = SupportBotInteraction.query.options(
+        joinedload(SupportBotInteraction.customer_message),
+        joinedload(SupportBotInteraction.bot_message),
+    ).get_or_404(interaction_id)
+    topic = str(request.form.get("topic") or interaction.topic).strip().lower()
+    question = safe_provider_text(
+        str(request.form.get("question") or interaction.customer_message.body)
+    )[:240]
+    answer = safe_provider_text(
+        str(request.form.get("answer") or interaction.bot_message.body)
+    )[:2000]
+    title = str(request.form.get("title") or question).strip()[:240]
+    if topic not in SUPPORT_TOPICS or not question or not answer:
+        flash("Enter a valid topic, question, and answer to create training content.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    faq = SupportBotFAQ(
+        title=title or question,
+        topic=topic,
+        question=question,
+        variations="",
+        keywords="",
+        answer=answer,
+        language=interaction.language
+        if interaction.language in {"en", "sw", "sheng", "mixed"}
+        else "multi",
+        status="draft",
+        active=False,
+        updated_by_admin_id=admin.id,
+    )
+    db.session.add(faq)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_interaction_training_failed interaction_id=%s admin_id=%s",
+            interaction.id,
+            admin.id,
+        )
+        flash("The training draft could not be saved.", "error")
+    else:
+        invalidate_knowledge_cache()
+        flash("Training draft created. Review and activate it in the FAQ library.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/relationships")
+@login_required
+def create_support_bot_relationship():
+    admin = _require_support_manager()
+    try:
+        source_id = int(request.form.get("source_faq_id") or 0)
+        target_id = int(request.form.get("target_faq_id") or 0)
+    except (TypeError, ValueError):
+        abort(400)
+    relationship_type = str(request.form.get("relationship_type") or "").strip().lower()
+    allowed_types = {"related", "depends_on", "follow_up", "alternative", "contradicts"}
+    if source_id == target_id or relationship_type not in allowed_types:
+        flash("Choose two different FAQs and a valid relationship type.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    source = SupportBotFAQ.query.get_or_404(source_id)
+    target = SupportBotFAQ.query.get_or_404(target_id)
+    relationship = SupportBotKnowledgeRelationship.query.filter_by(
+        source_faq_id=source.id,
+        target_faq_id=target.id,
+        relationship_type=relationship_type,
+    ).first()
+    if relationship:
+        flash("That knowledge relationship already exists.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    db.session.add(
+        SupportBotKnowledgeRelationship(
+            source_faq_id=source.id,
+            target_faq_id=target.id,
+            relationship_type=relationship_type,
+            created_by_admin_id=admin.id,
+        )
+    )
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_bot_relationship_create_failed admin_id=%s", admin.id)
+        flash("The knowledge relationship could not be saved.", "error")
+    else:
+        invalidate_knowledge_cache()
+        flash("Knowledge relationship added.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/relationships/<int:relationship_id>/delete")
+@login_required
+def delete_support_bot_relationship(relationship_id: int):
+    _require_support_manager()
+    relationship = SupportBotKnowledgeRelationship.query.get_or_404(relationship_id)
+    db.session.delete(relationship)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_relationship_delete_failed relationship_id=%s",
+            relationship_id,
+        )
+        flash("The knowledge relationship could not be removed.", "error")
+    else:
+        invalidate_knowledge_cache()
+        flash("Knowledge relationship removed.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/settings")
+@login_required
+def update_support_bot_settings():
+    admin = _require_support_manager()
+    try:
+        threshold = float(request.form.get("confidence_threshold") or "")
+        max_results = int(request.form.get("max_results") or "")
+    except (TypeError, ValueError):
+        flash("Enter a valid confidence threshold and result limit.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if not 0 <= threshold <= 1 or not 1 <= max_results <= 10:
+        flash("Confidence must be 0–1 and results must be 1–10.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    configuration = db.session.get(SupportBotConfiguration, 1)
+    if configuration is None:
+        configuration = SupportBotConfiguration(id=1)
+        db.session.add(configuration)
+    configuration.confidence_threshold = threshold
+    configuration.max_results = max_results
+    configuration.generation_enabled = request.form.get("generation_enabled") == "1"
+    configuration.updated_by_admin_id = admin.id
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_bot_settings_save_failed admin_id=%s", admin.id)
+        flash("The bot settings could not be saved.", "error")
+    else:
+        invalidate_knowledge_cache()
+        flash("Support bot settings saved.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/reindex")
+@login_required
+def reindex_support_bot_knowledge():
+    _require_support_manager()
+    try:
+        indexed, failed = reindex_active_knowledge()
+    except SupportBotProviderError as exc:
+        flash(str(exc), "error")
+    else:
+        flash(f"Embedding reindex complete: {indexed} indexed, {failed} failed.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/playground")
+@login_required
+def run_support_bot_playground():
+    admin = _require_support_manager()
+    payload = request.get_json(silent=True) or request.form
+    question = str(payload.get("question") or "").strip()
+    topic = str(payload.get("topic") or "general").strip().lower()
+    if not question or len(question) > 1000:
+        return jsonify({"error": "Enter a question of 1–1,000 characters."}), 400
+    if topic not in SUPPORT_TOPICS:
+        return jsonify({"error": "Choose a valid topic."}), 400
+    try:
+        result = retrieval_diagnostics(question, topic)
+    except (SQLAlchemyError, SupportBotProviderError):
+        logger.exception("support_bot_playground_failed admin_id=%s", admin.id)
+        return jsonify({"error": "The playground could not evaluate this question."}), 503
+    return jsonify(result)
 
 
 @support_admin_bp.post("/api/agent/presence")

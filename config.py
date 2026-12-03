@@ -86,6 +86,16 @@ class Config:
         "DARAJA_TRANSACTION_TYPE",
         "CustomerPayBillOnline",
     ).strip()
+    SUPPORT_BOT_EMBEDDING_URL = os.environ.get("SUPPORT_BOT_EMBEDDING_URL", "").strip()
+    SUPPORT_BOT_EMBEDDING_MODEL = os.environ.get("SUPPORT_BOT_EMBEDDING_MODEL", "").strip()
+    SUPPORT_BOT_EMBEDDING_API_KEY = os.environ.get("SUPPORT_BOT_EMBEDDING_API_KEY", "").strip()
+    SUPPORT_BOT_RESPONSE_URL = os.environ.get("SUPPORT_BOT_RESPONSE_URL", "").strip()
+    SUPPORT_BOT_RESPONSE_MODEL = os.environ.get("SUPPORT_BOT_RESPONSE_MODEL", "").strip()
+    SUPPORT_BOT_RESPONSE_API_KEY = os.environ.get("SUPPORT_BOT_RESPONSE_API_KEY", "").strip()
+    SUPPORT_BOT_PROVIDER_TIMEOUT_SECONDS = min(
+        15.0,
+        max(1.0, float(os.environ.get("SUPPORT_BOT_PROVIDER_TIMEOUT_SECONDS", "5"))),
+    )
     ANDROID_ASSETLINKS_SHA256_CERT_FINGERPRINTS = os.environ.get(
         "ANDROID_ASSETLINKS_SHA256_CERT_FINGERPRINTS", ""
     )

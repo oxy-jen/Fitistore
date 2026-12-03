@@ -217,6 +217,35 @@ Re-run the same command after deploying later support-chat schema additions;
 it adds any missing chat-name or agent-escalation columns and the private
 attachment table without replacing existing conversations.
 
+### Support bot training centre
+
+Support managers can open **Support inbox → Knowledge** to manage draft,
+active, and archived FAQs; review redacted unanswered questions; convert them
+to draft FAQs; merge duplicates; label assistant answers; create redacted
+training drafts; link related or conflicting knowledge; test retrieval; and
+review interaction metrics. Only active FAQs are used for answers. Product
+prices, variants, stock, delivery settings, and order/payment status continue
+to use the store's live records and existing verification rules.
+
+The intelligence schema is a separate additive migration. Back up the target
+database, verify the target and that the backup can be restored, then run:
+
+```bash
+python -m flask --app manage:app migrate-support-bot-intelligence-schema \
+  --confirmation "APPLY SUPPORT BOT INTELLIGENCE MIGRATION" \
+  --backup-confirmation "I HAVE A VERIFIED RESTORABLE BACKUP"
+```
+
+The command refuses to proceed without both exact confirmations, checks that
+the established support-chat tables exist, and does not recreate or replace
+them. Embeddings and response generation are optional, disabled by default,
+and use the `SUPPORT_BOT_*` environment settings shown in `.env.example`.
+Lexical retrieval and approved answer templates work without an external
+provider. Configure only trusted HTTPS endpoints and set response generation
+on in the Knowledge settings after testing it in the retrieval playground.
+Generated text is accepted only when it exactly matches a retrieved approved
+answer; unapproved paraphrases fall back to the stored response.
+
 The multi-agent support extension has a separate additive migration. Run it
 after the support-chat schema is ready, only after confirming the target
 database and a verified restorable backup:

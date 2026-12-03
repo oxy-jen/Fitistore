@@ -695,6 +695,215 @@ def register_cli(app: Flask):
             "Existing customer and order records were not changed."
         )
 
+    @app.cli.command("migrate-support-bot-intelligence-schema")
+    @click.option(
+        "--confirmation",
+        default="",
+        help="Type APPLY SUPPORT BOT INTELLIGENCE MIGRATION.",
+    )
+    @click.option(
+        "--backup-confirmation",
+        default="",
+        help="Type I HAVE A VERIFIED RESTORABLE BACKUP.",
+    )
+    def migrate_support_bot_intelligence_schema(confirmation, backup_confirmation):
+        """Additive Bot Intelligence schema upgrade; never creates legacy bot tables."""
+        from sqlalchemy import inspect, text
+        from sqlalchemy.exc import SQLAlchemyError
+        from .models import (
+            SupportBotConfiguration,
+            SupportBotFAQ,
+            SupportBotFAQEmbedding,
+            SupportBotInteraction,
+            SupportBotKnowledgeRelationship,
+            SupportBotMessageFeedback,
+            SupportBotUnknownQuestion,
+        )
+
+        if (
+            confirmation != "APPLY SUPPORT BOT INTELLIGENCE MIGRATION"
+            or backup_confirmation != "I HAVE A VERIFIED RESTORABLE BACKUP"
+        ):
+            raise click.ClickException(
+                "Exact migration and verified-backup confirmations are required; "
+                "no schema changes were made."
+            )
+
+        dialect = database_dialect_name()
+        if dialect not in {"sqlite", "postgresql", "postgres"}:
+            raise click.ClickException(
+                f"Unsupported database dialect for Bot Intelligence migration: {dialect}."
+            )
+        if (
+            os.environ.get("RENDER", "").lower() == "true"
+            and dialect not in {"postgresql", "postgres"}
+        ):
+            raise click.ClickException(
+                "Render Bot Intelligence migration requires configured PostgreSQL; "
+                "no schema changes were made."
+            )
+
+        required_tables = {
+            "admin_user",
+            "support_conversation",
+            "support_message",
+            "support_bot_faq",
+            "support_bot_unknown_question",
+        }
+        added_columns = {
+            "support_bot_faq": {
+                "title": "VARCHAR(240) NOT NULL DEFAULT ''",
+                "language": "VARCHAR(24) NOT NULL DEFAULT 'multi'",
+                "priority": "INTEGER NOT NULL DEFAULT 0",
+                "status": "VARCHAR(16) NOT NULL DEFAULT 'draft'",
+                "review_date": "DATE",
+            },
+            "support_bot_unknown_question": {
+                "admin_notes": "TEXT NOT NULL DEFAULT ''",
+                "merged_into_id": (
+                    "INTEGER REFERENCES support_bot_unknown_question(id) "
+                    "ON DELETE SET NULL"
+                ),
+                "linked_faq_id": (
+                    "INTEGER REFERENCES support_bot_faq(id) ON DELETE SET NULL"
+                ),
+            },
+        }
+        new_models = (
+            SupportBotKnowledgeRelationship,
+            SupportBotFAQEmbedding,
+            SupportBotConfiguration,
+            SupportBotInteraction,
+            SupportBotMessageFeedback,
+        )
+
+        try:
+            with db.engine.begin() as connection:
+                inspector = inspect(connection)
+                existing_tables = set(inspector.get_table_names())
+                missing_tables = required_tables - existing_tables
+                if missing_tables:
+                    raise click.ClickException(
+                        "Existing support tables are missing: "
+                        + ", ".join(sorted(missing_tables))
+                        + ". Run the established support-chat migration first; "
+                        "this command will not recreate them."
+                    )
+
+                if dialect in {"postgresql", "postgres"}:
+                    locked = connection.execute(
+                        text("SELECT pg_try_advisory_xact_lock(724930121)")
+                    ).scalar_one()
+                    if not locked:
+                        raise click.ClickException(
+                            "Another Bot Intelligence migration is running; "
+                            "no schema changes were made."
+                        )
+                    migration_path = (
+                        Path(__file__).resolve().parent.parent
+                        / "migrations"
+                        / "20261203_support_bot_intelligence.sql"
+                    )
+                    statements = [
+                        statement.strip()
+                        for statement in migration_path.read_text(encoding="utf-8").split(";")
+                        if statement.strip()
+                    ]
+                    for statement in statements:
+                        connection.execute(text(statement))
+                else:
+                    for table_name, columns in added_columns.items():
+                        existing_columns = {
+                            column["name"]
+                            for column in inspect(connection).get_columns(table_name)
+                        }
+                        for column_name, declaration in columns.items():
+                            if column_name not in existing_columns:
+                                connection.execute(
+                                    text(
+                                        f"ALTER TABLE {table_name} ADD COLUMN "
+                                        f"{column_name} {declaration}"
+                                    )
+                                )
+                    connection.execute(
+                        text(
+                            "UPDATE support_bot_faq SET title = question "
+                            "WHERE title = ''"
+                        )
+                    )
+                    connection.execute(
+                        text(
+                            "UPDATE support_bot_faq SET status = CASE "
+                            "WHEN active THEN 'active' ELSE 'draft' END "
+                            "WHERE status = 'draft'"
+                        )
+                    )
+                    for model in new_models:
+                        model.__table__.create(bind=connection, checkfirst=True)
+                    for statement in (
+                        "CREATE INDEX IF NOT EXISTS ix_support_bot_faq_status "
+                        "ON support_bot_faq(status)",
+                        "CREATE INDEX IF NOT EXISTS ix_support_bot_unknown_merged_into_id "
+                        "ON support_bot_unknown_question(merged_into_id)",
+                        "CREATE INDEX IF NOT EXISTS ix_support_bot_unknown_linked_faq_id "
+                        "ON support_bot_unknown_question(linked_faq_id)",
+                    ):
+                        connection.execute(text(statement))
+
+                if dialect in {"postgresql", "postgres"}:
+                    connection.execute(
+                        text(
+                            "INSERT INTO support_bot_configuration "
+                            "(id, confidence_threshold, max_results, generation_enabled, "
+                            "created_at, updated_at) "
+                            "VALUES (1, 0.58, 5, FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) "
+                            "ON CONFLICT (id) DO NOTHING"
+                        )
+                    )
+                else:
+                    connection.execute(
+                        text(
+                            "INSERT OR IGNORE INTO support_bot_configuration "
+                            "(id, confidence_threshold, max_results, generation_enabled, "
+                            "created_at, updated_at) "
+                            "VALUES (1, 0.58, 5, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                        )
+                    )
+
+                final_inspector = inspect(connection)
+                absent_tables = {
+                    model.__tablename__ for model in new_models
+                } - set(final_inspector.get_table_names())
+                if absent_tables:
+                    raise click.ClickException(
+                        "Bot Intelligence schema is incomplete; missing table(s): "
+                        + ", ".join(sorted(absent_tables))
+                    )
+                for table_name, columns in added_columns.items():
+                    actual_columns = {
+                        column["name"]
+                        for column in final_inspector.get_columns(table_name)
+                    }
+                    missing_columns = set(columns) - actual_columns
+                    if missing_columns:
+                        raise click.ClickException(
+                            f"Bot Intelligence schema is incomplete for {table_name}: "
+                            + ", ".join(sorted(missing_columns))
+                        )
+        except click.ClickException:
+            raise
+        except (SQLAlchemyError, OSError) as exc:
+            app.logger.exception("Bot Intelligence schema migration failed.")
+            raise click.ClickException(
+                f"Bot Intelligence migration failed ({type(exc).__name__}); "
+                "the schema transaction was rolled back where supported."
+            ) from None
+
+        click.echo(
+            "Bot Intelligence schema is ready. Existing FAQ and unanswered-question "
+            "records were preserved."
+        )
+
     @app.cli.command("migrate-support-platform-schema")
     @click.option("--confirmation", default="", help="Type APPLY SUPPORT PLATFORM MIGRATION.")
     @click.option("--backup-confirmation", default="", help="Type I HAVE A VERIFIED RESTORABLE BACKUP.")

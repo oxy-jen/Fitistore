@@ -1,0 +1,71 @@
+(() => {
+  const form = document.querySelector("[data-support-knowledge-playground]");
+  const output = document.querySelector("[data-support-knowledge-playground-result]");
+  if (!form || !output) return;
+
+  const addTextBlock = (parent, label, value) => {
+    const block = document.createElement("p");
+    const heading = document.createElement("strong");
+    heading.textContent = `${label}: `;
+    block.append(heading, document.createTextNode(value || "None"));
+    parent.append(block);
+  };
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector('button[type="submit"]');
+    const data = new FormData(form);
+    output.replaceChildren();
+    output.textContent = "Testing approved knowledge…";
+    form.setAttribute("aria-busy", "true");
+    if (submit) submit.disabled = true;
+
+    try {
+      const response = await fetch(form.dataset.endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": String(data.get("csrf_token") || ""),
+        },
+        body: JSON.stringify({
+          topic: data.get("topic"),
+          question: data.get("question"),
+        }),
+      });
+      const result = await response.json();
+      output.replaceChildren();
+      if (!response.ok) {
+        output.textContent = result.error || "The playground could not evaluate this question.";
+        return;
+      }
+
+      addTextBlock(output, "Intent", result.intent);
+      addTextBlock(output, "Language", result.language);
+      addTextBlock(output, "Confidence", `${Math.round((result.confidence || 0) * 100)}%`);
+      addTextBlock(output, "Fallback reason", result.fallback_reason);
+      addTextBlock(output, "Preview answer", result.answer);
+
+      const matches = document.createElement("ul");
+      for (const match of result.matches || []) {
+        const item = document.createElement("li");
+        item.textContent = `${match.title} — ${Math.round(match.score * 100)}% (${match.match_method})`;
+        matches.append(item);
+      }
+      if (!matches.childElementCount) {
+        const item = document.createElement("li");
+        item.textContent = "No matching approved entries.";
+        matches.append(item);
+      }
+      output.append(matches);
+      if ((result.conflicts || []).length) {
+        addTextBlock(output, "Conflicts", result.conflicts.map((pair) => pair.join(" <-> ")).join(", "));
+      }
+    } catch (error) {
+      output.replaceChildren();
+      output.textContent = "The playground request failed. Please try again.";
+    } finally {
+      form.removeAttribute("aria-busy");
+      if (submit) submit.disabled = false;
+    }
+  });
+})();

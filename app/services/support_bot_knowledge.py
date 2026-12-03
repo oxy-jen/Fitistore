@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
+import time
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
-from flask import url_for
+from flask import g, has_request_context, url_for
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
 from app.models import (
     Product,
     ShopSettings,
-    SupportBotFAQ,
     SupportBotUnknownQuestion,
     SupportConversation,
     SupportMessage,
@@ -23,7 +27,15 @@ from app.services.support_chat import (
     support_order_detail_prompt,
     support_order_detail_step,
 )
+from app.services.support_bot_engine import (
+    KnowledgeRetrieval,
+    compose_knowledge_answer,
+    detect_intent,
+    detect_language,
+    retrieve_knowledge,
+)
 
+logger = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"[^a-z0-9]+")
 _PII_EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
@@ -138,6 +150,10 @@ _FALLBACK_PREFIXES = (
     "I’m still not sure what you mean.",
     "I’m having trouble understanding.",
     "I’m still not understanding this question.",
+)
+_ACTIVE_TRACE: ContextVar[dict[str, Any] | None] = ContextVar(
+    "support_bot_active_trace",
+    default=None,
 )
 
 
@@ -893,47 +909,65 @@ def _variant_details(product: Product, question: str, currency: str) -> str:
     return prefix + f"Options recorded for {product.name}: " + "; ".join(options) + "."
 
 
-def _faq_score(question: str, faq: SupportBotFAQ) -> float:
-    query = _normalize(question)
-    phrases = [faq.question, *(faq.variations or "").splitlines()]
-    best = 0.0
-    query_tokens = set(query.split())
-    for phrase in phrases:
-        normalized = _normalize(phrase)
-        if not normalized:
-            continue
-        if normalized == query:
-            return 1.0
-        if len(normalized) >= 5 and _contains_phrase(query, normalized):
-            best = max(best, 0.92)
-            continue
-        tokens = set(normalized.split())
-        if len(tokens) >= 2:
-            overlap = len(tokens & query_tokens) / len(tokens)
-            best = max(best, overlap * 0.78)
-    keywords = [
-        _normalize(value)
-        for value in re.split(r"[,;\n]+", faq.keywords or "")
-        if _normalize(value)
-    ]
-    if keywords:
-        matched = sum(
-            1 for keyword in keywords
-            if _contains_phrase(query, keyword)
-        )
-        best = max(best, min(0.82, matched / len(keywords) * 0.82))
-    return best
+def _record_retrieval_trace(retrieval: KnowledgeRetrieval) -> None:
+    trace = _ACTIVE_TRACE.get()
+    if trace is None:
+        return
+    trace["retrieved_faq_ids"] = [match.faq_id for match in retrieval.matches]
+    trace["matches"] = [match.as_dict() for match in retrieval.matches]
+    trace["confidence"] = (
+        retrieval.matches[0].score if retrieval.matches else 0.0
+    )
+    trace["conflicts"] = [list(pair) for pair in retrieval.conflicts]
+    if retrieval.conflicts:
+        trace["fallback_reason"] = "conflicting_approved_knowledge"
+        trace["response_source"] = "fallback"
 
 
-def _matched_faq(topic: str, question: str) -> SupportBotFAQ | None:
-    faqs = SupportBotFAQ.query.filter_by(active=True).all()
-    scored = [
-        (_faq_score(question, faq), faq)
-        for faq in faqs
-        if faq.topic in {topic, "general"}
-    ]
-    scored.sort(key=lambda result: (result[0], result[1].id), reverse=True)
-    return scored[0][1] if scored and scored[0][0] >= 0.72 else None
+def _mark_live_data_source(source: str) -> None:
+    trace = _ACTIVE_TRACE.get()
+    if trace is None:
+        return
+    trace["response_source"] = "live_data"
+    sources = trace.setdefault("live_data_sources", [])
+    if source not in sources:
+        sources.append(source)
+
+
+def _matched_faq_response(
+    topic: str,
+    question: str,
+) -> tuple[str, list[dict]] | None:
+    try:
+        retrieval = retrieve_knowledge(question, topic)
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_bot_knowledge_retrieval_failed")
+        trace = _ACTIVE_TRACE.get()
+        if trace is not None:
+            trace["fallback_reason"] = "knowledge_schema_unavailable"
+            trace["response_source"] = "fallback"
+        return None
+    _record_retrieval_trace(retrieval)
+    answer = compose_knowledge_answer(question, retrieval)
+    if not answer:
+        return None
+    trace = _ACTIVE_TRACE.get()
+    if (
+        trace is not None
+        and not retrieval.conflicts
+        and trace.get("response_source") != "live_data"
+    ):
+        trace["response_source"] = "approved_knowledge"
+    if retrieval.conflicts:
+        return answer, [_HUMAN_REPLY]
+    return answer, list(_TOPIC_REPLIES)
+
+
+def current_support_bot_trace() -> dict:
+    if has_request_context():
+        return dict(getattr(g, "support_bot_trace", {}) or {})
+    return {}
 
 
 def _record_unknown(question: str, conversation: SupportConversation | None) -> None:
@@ -948,27 +982,32 @@ def _record_unknown(question: str, conversation: SupportConversation | None) -> 
         return
     question_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
     now = datetime.utcnow()
-    existing = SupportBotUnknownQuestion.query.filter_by(
-        question_hash=question_hash
-    ).with_for_update().first()
-    if existing:
-        existing.question = safe_question
-        existing.occurrences += 1
-        existing.status = "new"
-        existing.last_seen_at = now
-        existing.last_conversation_id = conversation.id if conversation else None
-        existing.reviewed_at = None
-        existing.reviewed_by_admin_id = None
-        return
-    unknown = SupportBotUnknownQuestion()
-    unknown.question_hash = question_hash
-    unknown.question = safe_question
-    unknown.occurrences = 1
-    unknown.status = "new"
-    unknown.first_seen_at = now
-    unknown.last_seen_at = now
-    unknown.last_conversation_id = conversation.id if conversation else None
-    db.session.add(unknown)
+    try:
+        existing = SupportBotUnknownQuestion.query.filter_by(
+            question_hash=question_hash
+        ).with_for_update().first()
+        if existing:
+            existing.question = safe_question
+            existing.occurrences += 1
+            existing.status = "new"
+            existing.last_seen_at = now
+            existing.last_conversation_id = conversation.id if conversation else None
+            existing.reviewed_at = None
+            existing.reviewed_by_admin_id = None
+            return
+        unknown = SupportBotUnknownQuestion()
+        unknown.question_hash = question_hash
+        unknown.question = safe_question
+        unknown.occurrences = 1
+        unknown.status = "new"
+        unknown.first_seen_at = now
+        unknown.last_seen_at = now
+        unknown.last_conversation_id = conversation.id if conversation else None
+        db.session.add(unknown)
+        db.session.flush()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_bot_unknown_question_record_failed")
 
 
 def _current_store_settings() -> ShopSettings | None:
@@ -1434,12 +1473,13 @@ def _payment_answer(question: str):
             "If cash is not listed there, contact customer care to confirm before ordering.",
             [_HUMAN_REPLY],
         )
-    faq = _matched_faq("payments", question)
-    if faq:
-        return faq.answer.strip(), list(_TOPIC_REPLIES)
+    faq_answer = _matched_faq_response("payments", question)
+    if faq_answer:
+        return faq_answer
     settings = _current_store_settings()
     instructions = (settings.payment_instructions or "").strip() if settings else ""
     if instructions:
+        _mark_live_data_source("payment_settings")
         return (
             "Payment instructions currently saved by FityStores:\n"
             + instructions
@@ -1470,18 +1510,18 @@ def _delivery_answer(question: str):
             [],
         )
     if _has_any(normalized, ("how long", "today", "when will", "delivery time", "how soon")):
-        faq = _matched_faq("delivery", question)
-        if faq:
-            return faq.answer.strip(), list(_TOPIC_REPLIES)
+        faq_answer = _matched_faq_response("delivery", question)
+        if faq_answer:
+            return faq_answer
         return (
             "I don’t have a confirmed delivery timeline for your address recorded in the "
             "store settings. Please ask customer care to confirm before placing the order.",
             [_HUMAN_REPLY],
         )
     if _has_any(normalized, ("will the delivery person call", "will they call", "call me before delivery")):
-        faq = _matched_faq("delivery", question)
-        if faq:
-            return faq.answer.strip(), list(_TOPIC_REPLIES)
+        faq_answer = _matched_faq_response("delivery", question)
+        if faq_answer:
+            return faq_answer
         return (
             "The store settings don’t specify whether the delivery person will call. "
             "Please confirm this with customer care before the delivery.",
@@ -1506,7 +1546,16 @@ def _delivery_answer(question: str):
             details.append("Collection location: " + settings.public_location.strip())
         if settings.collection_instructions:
             details.append("Collection instructions: " + settings.collection_instructions.strip())
-    return "\n".join(details), list(_TOPIC_REPLIES)
+    _mark_live_data_source("delivery_settings")
+    answer = "\n".join(details)
+    faq_answer = _matched_faq_response("delivery", question)
+    if faq_answer:
+        if faq_answer[0].startswith("I found conflicting approved information"):
+            return faq_answer
+        if faq_answer[0] not in answer:
+            answer += "\n" + faq_answer[0]
+        return answer, faq_answer[1]
+    return answer, list(_TOPIC_REPLIES)
 
 
 def _account_answer(question: str):
@@ -1912,7 +1961,7 @@ def _contextual_answer(
     return None
 
 
-def answer_support_question(
+def _answer_support_question(
     topic: str,
     question: str,
     *,
@@ -1927,6 +1976,9 @@ def answer_support_question(
         conversation=conversation,
         current_message_id=current_message_id,
     ):
+        trace = _ACTIVE_TRACE.get()
+        if trace is not None:
+            trace["escalated"] = True
         return (
             "I’m sorry you need extra help. I’ll connect you with customer care so a "
             "person can assist.",
@@ -1934,6 +1986,15 @@ def answer_support_question(
         )
 
     resolved_topic = _topic_for_question(topic, normalized)
+    if resolved_topic == "general":
+        inferred_topic = detect_intent(question, topic)
+        if inferred_topic != "general":
+            resolved_topic = inferred_topic
+    trace = _ACTIVE_TRACE.get()
+    if trace is not None:
+        trace["topic"] = resolved_topic
+        trace["detected_intent"] = detect_intent(question, resolved_topic)
+        trace["language"] = detect_language(question)
     order_status_question = (
         resolved_topic == "orders"
         and _has_any(normalized, _ORDER_STATUS_TERMS)
@@ -1988,10 +2049,16 @@ def answer_support_question(
             current_message_id,
         )
         if product_answer:
+            if product_answer[0].startswith("Tell me the product name"):
+                faq_answer = _matched_faq_response("products", question)
+                if faq_answer:
+                    return faq_answer
+            _mark_live_data_source("product_catalogue")
+            _mark_live_data_source("inventory")
             return product_answer
-        faq = _matched_faq("products", question)
-        if faq:
-            return faq.answer.strip(), list(_TOPIC_REPLIES)
+        faq_answer = _matched_faq_response("products", question)
+        if faq_answer:
+            return faq_answer
 
     if resolved_topic == "payments":
         return _payment_answer(question)
@@ -2015,17 +2082,61 @@ def answer_support_question(
             return contact_answer
 
     if resolved_topic in {"orders", "returns", "general"}:
-        faq = _matched_faq(resolved_topic, question)
-        if faq:
-            return faq.answer.strip(), list(_TOPIC_REPLIES)
+        faq_answer = _matched_faq_response(resolved_topic, question)
+        if faq_answer:
+            return faq_answer
 
     static_answer = _known_static_answer(resolved_topic, question)
     if static_answer:
         return static_answer
 
     context = _conversation_context(conversation, current_message_id)
+    if trace is not None:
+        trace["response_source"] = "fallback"
+        trace["fallback_reason"] = "unknown_question"
     _record_unknown(question, conversation)
     return _unknown_fallback(context.fallback_count)
+
+
+def answer_support_question(
+    topic: str,
+    question: str,
+    *,
+    conversation: SupportConversation | None = None,
+    current_message_id: int | None = None,
+) -> tuple[str, list[dict]]:
+    started_at = time.perf_counter()
+    trace: dict[str, Any] = {
+        "topic": topic if topic in {
+            "general", "orders", "payments", "delivery", "returns", "products"
+        } else "general",
+        "detected_intent": "general",
+        "language": detect_language(question),
+        "confidence": 0.0,
+        "retrieved_faq_ids": [],
+        "live_data_sources": [],
+        "response_source": "template",
+        "fallback_reason": "",
+        "escalated": False,
+    }
+    token = _ACTIVE_TRACE.set(trace)
+    try:
+        answer = _answer_support_question(
+            topic,
+            question,
+            conversation=conversation,
+            current_message_id=current_message_id,
+        )
+    except Exception:
+        trace["response_source"] = "fallback"
+        trace["fallback_reason"] = "response_error"
+        raise
+    finally:
+        _ACTIVE_TRACE.reset(token)
+    trace["latency_ms"] = max(0, round((time.perf_counter() - started_at) * 1000))
+    if has_request_context():
+        g.support_bot_trace = trace
+    return answer
 
 
 def update_unknown_question_status(

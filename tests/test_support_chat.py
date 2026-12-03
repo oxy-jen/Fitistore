@@ -2398,6 +2398,385 @@ def test_support_bot_faq_manager_adds_and_matches_approved_answers(support_app):
     assert "Please follow the approved return policy." not in default_answer.json["bot_message"]["body"]
 
 
+def test_support_bot_retrieves_multilingual_faq_and_records_interaction(support_app):
+    from app.models import SupportBotFAQ, SupportBotInteraction
+    from app.services.support_bot_engine import invalidate_knowledge_cache
+
+    with support_app.app_context():
+        faq = SupportBotFAQ(
+            title="Store location",
+            topic="general",
+            question="Where is the store located?",
+            variations="Mko wapi?\nWhere can I find the store?",
+            keywords="location, shop",
+            answer="Customer care can confirm the current store location.",
+            language="sheng",
+            status="active",
+            active=True,
+        )
+        db.session.add(faq)
+        db.session.commit()
+        faq_id = faq.id
+        invalidate_knowledge_cache()
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(client, topic="general", body="Mko wapi?")
+    assert started.status_code == 201
+    assert "Customer care can confirm the current store location." in (
+        started.json["bot_message"]["body"]
+    )
+
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        assert interaction.retrieved_faq_ids == [faq_id]
+        assert interaction.response_source == "approved_knowledge"
+        assert interaction.language == "sheng"
+        assert 0 <= interaction.confidence <= 1
+        assert interaction.latency_ms >= 0
+
+
+def test_support_bot_multilingual_evaluation_cases(support_app):
+    from app.models import SupportBotFAQ
+    from app.services.support_bot_engine import (
+        invalidate_knowledge_cache,
+        retrieval_diagnostics,
+    )
+
+    cases = (
+        {
+            "topic": "payments",
+            "language": "en",
+            "question": "Can I pay using M-Pesa?",
+            "faq_question": "Do you accept M-Pesa?",
+        },
+        {
+            "topic": "products",
+            "language": "sw",
+            "question": "Bei gani ya socks?",
+            "faq_question": "How much are the socks?",
+        },
+        {
+            "topic": "delivery",
+            "language": "sheng",
+            "question": "Mna deliver?",
+            "faq_question": "Do you offer delivery?",
+        },
+    )
+    with support_app.app_context():
+        db.session.add_all(
+            [
+                SupportBotFAQ(
+                    title=case["faq_question"],
+                    topic=case["topic"],
+                    question=case["faq_question"],
+                    variations=case["question"],
+                    keywords=case["topic"],
+                    answer=f"Approved answer for {case['topic']}.",
+                    language=case["language"],
+                    status="active",
+                    active=True,
+                )
+                for case in cases
+            ]
+        )
+        db.session.commit()
+        invalidate_knowledge_cache()
+
+        for case in cases:
+            result = retrieval_diagnostics(case["question"], case["topic"])
+            assert result["language"] == case["language"]
+            assert result["matches"][0]["question"] == case["faq_question"]
+            assert result["intent"] == case["topic"]
+            assert result["answer"] == f"Approved answer for {case['topic']}."
+
+
+def test_support_bot_unknown_questions_can_be_converted_and_merged(support_app):
+    import hashlib
+
+    from app.models import SupportBotFAQ, SupportBotUnknownQuestion
+
+    with support_app.app_context():
+        first = SupportBotUnknownQuestion(
+            question_hash=hashlib.sha256(b"local sponsorship").hexdigest(),
+            question="Do you sponsor local events?",
+            occurrences=2,
+        )
+        second = SupportBotUnknownQuestion(
+            question_hash=hashlib.sha256(b"community events").hexdigest(),
+            question="Do you support community events?",
+            occurrences=3,
+        )
+        db.session.add_all([first, second])
+        db.session.commit()
+        first_id, second_id = first.id, second.id
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    converted = admin.post(
+        f"/admin/support/knowledge/unknown/{first_id}/convert",
+        data={
+            "topic": "general",
+            "title": "Community sponsorship",
+            "answer": "Contact customer care to discuss sponsorship requests.",
+        },
+    )
+    assert converted.status_code == 302
+    merged = admin.post(
+        f"/admin/support/knowledge/unknown/{second_id}/merge",
+        data={"target_id": first_id, "admin_notes": "Same subject"},
+    )
+    assert merged.status_code == 302
+
+    with support_app.app_context():
+        target = db.session.get(SupportBotUnknownQuestion, first_id)
+        source = db.session.get(SupportBotUnknownQuestion, second_id)
+        faq = db.session.get(SupportBotFAQ, target.linked_faq_id)
+        assert target.occurrences == 5
+        assert source.merged_into_id == target.id
+        assert source.status == "reviewed"
+        assert target.status == "reviewed"
+        assert faq.status == "draft"
+        assert faq.active is False
+
+
+def test_support_bot_playground_previews_approved_knowledge(support_app):
+    from app.models import SupportBotFAQ
+    from app.services.support_bot_engine import invalidate_knowledge_cache
+
+    with support_app.app_context():
+        db.session.add(
+            SupportBotFAQ(
+                title="Contact support",
+                topic="general",
+                question="How can I contact support?",
+                variations="How do I reach customer care?",
+                answer="Use the contact page to reach customer care.",
+                status="active",
+                active=True,
+            )
+        )
+        db.session.commit()
+        invalidate_knowledge_cache()
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    response = admin.post(
+        "/admin/support/knowledge/playground",
+        json={"topic": "general", "question": "How do I reach customer care?"},
+    )
+    assert response.status_code == 200
+    assert "Use the contact page to reach customer care." in response.json["answer"]
+    assert response.json["matches"][0]["question"] == "How can I contact support?"
+
+
+def test_support_bot_rejects_unapproved_generated_text(support_app, monkeypatch):
+    from app.models import SupportBotConfiguration
+    from app.services import support_bot_engine
+
+    class FakeResponseProvider:
+        def generate(self, question, knowledge):
+            return "Your refund will arrive tomorrow."
+
+    with support_app.app_context():
+        db.session.add(SupportBotConfiguration(id=1, generation_enabled=True))
+        db.session.commit()
+        monkeypatch.setattr(
+            support_bot_engine,
+            "get_response_provider",
+            lambda: FakeResponseProvider(),
+        )
+        retrieval = support_bot_engine.KnowledgeRetrieval(
+            matches=(
+                support_bot_engine.KnowledgeMatch(
+                    faq_id=1,
+                    title="Refund policy",
+                    topic="returns",
+                    question="How long does a refund take?",
+                    answer="Customer care will confirm the refund timeline.",
+                    language="en",
+                    priority=0,
+                    score=1.0,
+                    match_method="exact",
+                ),
+            ),
+            conflicts=(),
+            threshold=0.58,
+        )
+        assert support_bot_engine.compose_knowledge_answer(
+            "How long does a refund take?",
+            retrieval,
+        ) == "Customer care will confirm the refund timeline."
+
+
+def test_support_bot_feedback_creates_redacted_training_draft(support_app):
+    from app.models import (
+        SupportBotFAQ,
+        SupportBotInteraction,
+        SupportBotMessageFeedback,
+    )
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=(
+            "Do you sponsor community events? "
+            "email me at private@example.test and call 0712345678"
+        ),
+    )
+    assert started.status_code == 201
+
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        interaction_id = interaction.id
+        bot_message_id = interaction.bot_message_id
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    reviewed = admin.post(
+        f"/admin/support/knowledge/feedback/{bot_message_id}",
+        data={"label": "potential_training", "notes": "Check store policy"},
+    )
+    assert reviewed.status_code == 302
+    trained = admin.post(
+        f"/admin/support/knowledge/interaction/{interaction_id}/train",
+        data={},
+    )
+    assert trained.status_code == 302
+
+    with support_app.app_context():
+        feedback = SupportBotMessageFeedback.query.one()
+        faq = SupportBotFAQ.query.one()
+        assert feedback.label == "potential_training"
+        assert faq.status == "draft"
+        assert faq.active is False
+        assert "private@example.test" not in faq.question
+        assert "0712345678" not in faq.question
+
+
+def test_support_bot_settings_are_validated_and_persisted(support_app):
+    from app.models import SupportBotConfiguration
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    saved = admin.post(
+        "/admin/support/knowledge/settings",
+        data={
+            "confidence_threshold": "0.72",
+            "max_results": "7",
+            "generation_enabled": "1",
+        },
+    )
+    assert saved.status_code == 302
+    invalid = admin.post(
+        "/admin/support/knowledge/settings",
+        data={"confidence_threshold": "1.5", "max_results": "0"},
+    )
+    assert invalid.status_code == 302
+    with support_app.app_context():
+        configuration = db.session.get(SupportBotConfiguration, 1)
+        assert configuration.confidence_threshold == 0.72
+        assert configuration.max_results == 7
+        assert configuration.generation_enabled is True
+
+
+def test_support_bot_intelligence_migration_is_backup_gated_and_additive(support_app):
+    from sqlalchemy import inspect, text
+
+    with support_app.app_context():
+        db.drop_all()
+        with db.engine.begin() as connection:
+            connection.exec_driver_sql("CREATE TABLE admin_user (id INTEGER PRIMARY KEY)")
+            connection.exec_driver_sql(
+                "CREATE TABLE support_conversation (id INTEGER PRIMARY KEY)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE support_message (id INTEGER PRIMARY KEY)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE support_bot_faq ("
+                "id INTEGER PRIMARY KEY, question VARCHAR(240) NOT NULL, "
+                "active BOOLEAN NOT NULL DEFAULT 1)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO support_bot_faq (id, question, active) "
+                "VALUES (1, 'Legacy FAQ', 1)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE support_bot_unknown_question ("
+                "id INTEGER PRIMARY KEY, question_hash VARCHAR(64) NOT NULL UNIQUE, "
+                "question VARCHAR(1000) NOT NULL, occurrences INTEGER NOT NULL DEFAULT 1, "
+                "status VARCHAR(16) NOT NULL DEFAULT 'new', "
+                "first_seen_at TIMESTAMP NOT NULL, last_seen_at TIMESTAMP NOT NULL, "
+                "last_conversation_id INTEGER, reviewed_at TIMESTAMP, "
+                "reviewed_by_admin_id INTEGER)"
+            )
+
+    runner = support_app.test_cli_runner()
+    refused = runner.invoke(
+        args=["migrate-support-bot-intelligence-schema"],
+    )
+    assert refused.exit_code != 0
+    with support_app.app_context():
+        assert not inspect(db.engine).has_table("support_bot_configuration")
+
+    applied = runner.invoke(
+        args=[
+            "migrate-support-bot-intelligence-schema",
+            "--confirmation",
+            "APPLY SUPPORT BOT INTELLIGENCE MIGRATION",
+            "--backup-confirmation",
+            "I HAVE A VERIFIED RESTORABLE BACKUP",
+        ],
+    )
+    assert applied.exit_code == 0, applied.output
+    with support_app.app_context():
+        inspector = inspect(db.engine)
+        assert inspector.has_table("support_bot_configuration")
+        faq_columns = {column["name"] for column in inspector.get_columns("support_bot_faq")}
+        assert {"title", "language", "priority", "status", "review_date"} <= faq_columns
+        migrated_faq = db.session.execute(
+            text("SELECT question, title, status FROM support_bot_faq WHERE id = 1")
+        ).one()
+        assert tuple(migrated_faq) == ("Legacy FAQ", "Legacy FAQ", "active")
+
+
+def test_support_chat_degrades_gracefully_before_intelligence_migration(support_app):
+    from app.models import (
+        SupportBotConfiguration,
+        SupportBotFAQEmbedding,
+        SupportBotInteraction,
+        SupportBotKnowledgeRelationship,
+        SupportBotMessageFeedback,
+    )
+
+    with support_app.app_context():
+        for model in (
+            SupportBotMessageFeedback,
+            SupportBotInteraction,
+            SupportBotKnowledgeRelationship,
+            SupportBotFAQEmbedding,
+            SupportBotConfiguration,
+        ):
+            model.__table__.drop(bind=db.engine, checkfirst=True)
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body="Do you sponsor community events?",
+    )
+    assert started.status_code == 201
+    assert "didn’t quite understand" in started.json["bot_message"]["body"]
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    assert admin.get("/admin/support/knowledge").status_code == 503
+
+
 def test_support_bot_logs_unknown_questions_with_pii_redacted_and_reviewable(support_app):
     from app.models import SupportBotUnknownQuestion
 

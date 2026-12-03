@@ -24,9 +24,13 @@
   <div class="support-knowledge-layout">
     <section class="support-knowledge-card" aria-labelledby="support-faq-create-title">
       <h2 id="support-faq-create-title">Add an approved FAQ</h2>
-      <p>Use one question per variation and comma-separated keywords. Answers are plain text.</p>
+      <p>Draft entries stay out of customer replies until approved and activated.</p>
       <form method="post" action="{{ url_for('support_admin.create_support_bot_faq') }}" class="support-knowledge-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>
+          <span>Entry title</span>
+          <input name="title" maxlength="240" placeholder="Short searchable label">
+        </label>
         <label>
           <span>Topic</span>
           <select name="topic" required>
@@ -51,11 +55,33 @@
           <span>Approved answer</span>
           <textarea name="answer" maxlength="2000" rows="5" required></textarea>
         </label>
-        <label class="support-knowledge-checkbox">
-          <input type="checkbox" name="active" value="1" checked>
-          <span>Enabled for customer replies</span>
+        <label>
+          <span>Language</span>
+          <select name="language">
+            <option value="multi">Multiple / not specified</option>
+            <option value="en">English</option>
+            <option value="sw">Kiswahili</option>
+            <option value="sheng">Sheng</option>
+            <option value="mixed">Mixed</option>
+          </select>
         </label>
-        <button class="support-knowledge-primary" type="submit">Add FAQ</button>
+        <label>
+          <span>Priority (-100 to 100)</span>
+          <input type="number" name="priority" min="-100" max="100" value="0">
+        </label>
+        <label>
+          <span>Review date</span>
+          <input type="date" name="review_date">
+        </label>
+        <label>
+          <span>Lifecycle status</span>
+          <select name="status">
+            <option value="draft" selected>Draft — not used in replies</option>
+            <option value="active">Active — approved for replies</option>
+            <option value="archived">Archived — retained, not used</option>
+          </select>
+        </label>
+        <button class="support-knowledge-primary" type="submit">Save knowledge entry</button>
       </form>
     </section>
 
@@ -63,7 +89,7 @@
       <div class="support-knowledge-section-heading">
         <div>
           <h2 id="support-faq-list-title">Approved FAQs</h2>
-          <p>{{ faqs|length }} entries · disabled entries are not used in replies</p>
+          <p>{{ faqs|length }} entries · only active entries are used in customer replies</p>
         </div>
       </div>
       {% if faqs %}
@@ -72,10 +98,14 @@
           <summary>
             <span>{{ faq.question }}</span>
             <span class="support-knowledge-badge">{{ support_topics.get(faq.topic, faq.topic) }}</span>
-            {% if not faq.active %}<span class="support-knowledge-disabled">Disabled</span>{% endif %}
+            <span class="support-knowledge-disabled">{{ faq.status|title }}</span>
           </summary>
           <form method="post" action="{{ url_for('support_admin.update_support_bot_faq', faq_id=faq.id) }}" class="support-knowledge-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>
+              <span>Entry title</span>
+              <input name="title" maxlength="240" value="{{ faq.title or faq.question }}">
+            </label>
             <label>
               <span>Topic</span>
               <select name="topic" required>
@@ -100,9 +130,31 @@
               <span>Approved answer</span>
               <textarea name="answer" maxlength="2000" rows="5" required>{{ faq.answer }}</textarea>
             </label>
-            <label class="support-knowledge-checkbox">
-              <input type="checkbox" name="active" value="1" {% if faq.active %}checked{% endif %}>
-              <span>Enabled for customer replies</span>
+            <label>
+              <span>Language</span>
+              <select name="language">
+                <option value="multi" {% if faq.language == "multi" %}selected{% endif %}>Multiple / not specified</option>
+                <option value="en" {% if faq.language == "en" %}selected{% endif %}>English</option>
+                <option value="sw" {% if faq.language == "sw" %}selected{% endif %}>Kiswahili</option>
+                <option value="sheng" {% if faq.language == "sheng" %}selected{% endif %}>Sheng</option>
+                <option value="mixed" {% if faq.language == "mixed" %}selected{% endif %}>Mixed</option>
+              </select>
+            </label>
+            <label>
+              <span>Priority (-100 to 100)</span>
+              <input type="number" name="priority" min="-100" max="100" value="{{ faq.priority }}">
+            </label>
+            <label>
+              <span>Review date</span>
+              <input type="date" name="review_date" value="{{ faq.review_date.isoformat() if faq.review_date else '' }}">
+            </label>
+            <label>
+              <span>Lifecycle status</span>
+              <select name="status">
+                <option value="draft" {% if faq.status == "draft" %}selected{% endif %}>Draft — not used in replies</option>
+                <option value="active" {% if faq.status == "active" %}selected{% endif %}>Active — approved for replies</option>
+                <option value="archived" {% if faq.status == "archived" %}selected{% endif %}>Archived — retained, not used</option>
+              </select>
             </label>
             <button class="support-knowledge-primary" type="submit">Save changes</button>
           </form>
@@ -135,21 +187,58 @@
               {% if unknown.last_conversation %}
               <a href="{{ url_for('support_admin.dashboard', conversation=unknown.last_conversation.public_id) }}">Open conversation</a>
               {% endif %}
+              {% if unknown.admin_notes %}<p class="support-knowledge-note">{{ unknown.admin_notes }}</p>{% endif %}
+              {% if unknown.linked_faq %}<p>Draft FAQ: {{ unknown.linked_faq.title or unknown.linked_faq.question }}</p>{% endif %}
+              {% if unknown.merged_into %}<p class="support-knowledge-note">Merged into: {{ unknown.merged_into.question }}</p>{% endif %}
             </td>
             <td>{{ unknown.occurrences }}</td>
             <td>{{ unknown.last_seen_at.strftime("%Y-%m-%d %H:%M UTC") }}</td>
-            <td><span class="support-knowledge-status is-{{ unknown.status }}">{{ unknown.status|title }}</span></td>
+            <td><span class="support-knowledge-status is-{{ unknown.status }}">{{ "Merged" if unknown.merged_into_id else unknown.status|title }}</span></td>
             <td>
-              <form method="post" action="{{ url_for('support_admin.update_support_bot_unknown_question', unknown_id=unknown.id) }}">
+              {% if not unknown.merged_into_id %}
+              <form method="post" action="{{ url_for('support_admin.update_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form support-knowledge-inline-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label><span>Admin notes</span><textarea name="admin_notes" maxlength="5000" rows="2">{{ unknown.admin_notes }}</textarea></label>
                 {% if unknown.status == "new" %}
                 <input type="hidden" name="status" value="reviewed">
-                <button type="submit">Mark reviewed</button>
+                <button type="submit">Save notes &amp; review</button>
                 {% else %}
                 <input type="hidden" name="status" value="new">
-                <button type="submit">Reopen</button>
+                <button type="submit">Save notes &amp; reopen</button>
                 {% endif %}
               </form>
+              {% if not unknown.linked_faq_id %}
+              <details class="support-knowledge-action">
+                <summary>Convert to FAQ draft</summary>
+                <form method="post" action="{{ url_for('support_admin.convert_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <label><span>Title</span><input name="title" maxlength="240" value="{{ unknown.question[:240] }}" required></label>
+                  <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+                  <label><span>Approved answer</span><textarea name="answer" maxlength="2000" rows="3" required></textarea></label>
+                  <label><span>Variations</span><textarea name="variations" maxlength="4000" rows="2"></textarea></label>
+                  <label><span>Keywords</span><input name="keywords" maxlength="1000"></label>
+                  <button type="submit">Save as draft</button>
+                </form>
+              </details>
+              {% endif %}
+              {% if merge_candidates|length > 1 %}
+              <details class="support-knowledge-action">
+                <summary>Merge duplicate</summary>
+                <form method="post" action="{{ url_for('support_admin.merge_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <label><span>Merge into</span>
+                    <select name="target_id" required>
+                      {% for candidate in merge_candidates if candidate.id != unknown.id %}
+                      <option value="{{ candidate.id }}">{{ candidate.question[:100] }} ({{ candidate.occurrences }})</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label><span>Merge note</span><input name="admin_notes" maxlength="5000"></label>
+                  <button type="submit">Merge occurrence counts</button>
+                </form>
+              </details>
+              {% endif %}
+              {% endif %}
             </td>
           </tr>
           {% endfor %}
@@ -159,6 +248,146 @@
     {% else %}
     <p class="support-knowledge-empty">No unanswered questions have been logged.</p>
     {% endif %}
+  </section>
+
+  <section class="support-knowledge-card support-knowledge-analytics" aria-labelledby="support-analytics-title">
+    <div class="support-knowledge-section-heading">
+      <div>
+        <h2 id="support-analytics-title">Bot performance · last 30 days</h2>
+        <p>Message text is not included in these aggregate metrics.</p>
+      </div>
+    </div>
+    <dl class="support-knowledge-metrics">
+      <div><dt>Bot interactions</dt><dd>{{ bot_metrics.interactions }}</dd></div>
+      <div><dt>Fallback responses</dt><dd>{{ bot_metrics.fallbacks }}</dd></div>
+      <div><dt>Approved knowledge replies</dt><dd>{{ bot_metrics.knowledge_replies }}</dd></div>
+      <div><dt>Handover requests</dt><dd>{{ bot_metrics.escalations }}</dd></div>
+      <div><dt>Average response time</dt><dd>{{ bot_metrics.average_latency_ms }} ms</dd></div>
+      <div><dt>Reviewed answers</dt><dd>{{ bot_metrics.reviewed_answers }}</dd></div>
+      <div><dt>Potential training examples</dt><dd>{{ bot_metrics.potential_training }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="support-knowledge-card" aria-labelledby="support-relationship-title">
+    <div class="support-knowledge-section-heading">
+      <div>
+        <h2 id="support-relationship-title">Knowledge relationships</h2>
+        <p>Link active entries for follow-ups, dependencies, alternatives, or verified conflicts.</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('support_admin.create_support_bot_relationship') }}" class="support-knowledge-form support-knowledge-relationship-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label><span>From</span><select name="source_faq_id" required>{% for faq in faqs %}<option value="{{ faq.id }}">{{ faq.title or faq.question }}</option>{% endfor %}</select></label>
+      <label><span>Relationship</span>
+        <select name="relationship_type">
+          <option value="related">Related</option><option value="depends_on">Depends on</option>
+          <option value="follow_up">Follow-up</option><option value="alternative">Alternative</option>
+          <option value="contradicts">Contradicts</option>
+        </select>
+      </label>
+      <label><span>To</span><select name="target_faq_id" required>{% for faq in faqs %}<option value="{{ faq.id }}">{{ faq.title or faq.question }}</option>{% endfor %}</select></label>
+      <button class="support-knowledge-primary" type="submit">Add relationship</button>
+    </form>
+    {% if relationships %}
+    <div class="support-knowledge-table-wrap">
+      <table class="support-knowledge-table">
+        <thead><tr><th>Source</th><th>Relationship</th><th>Target</th><th></th></tr></thead>
+        <tbody>{% for relationship in relationships %}
+          <tr>
+            <td>{{ relationship.source_faq.title or relationship.source_faq.question }}</td>
+            <td>{{ relationship.relationship_type|replace("_", " ")|title }}</td>
+            <td>{{ relationship.target_faq.title or relationship.target_faq.question }}</td>
+            <td><form method="post" action="{{ url_for('support_admin.delete_support_bot_relationship', relationship_id=relationship.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Remove</button></form></td>
+          </tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}<p class="support-knowledge-empty">No knowledge relationships yet.</p>{% endif %}
+  </section>
+
+  <section class="support-knowledge-card" aria-labelledby="support-conversation-training-title">
+    <div class="support-knowledge-section-heading">
+      <div>
+        <h2 id="support-conversation-training-title">Conversation review &amp; training</h2>
+        <p>Review recent assistant replies, label quality, and prepare redacted training drafts.</p>
+      </div>
+    </div>
+    {% if interactions %}
+    <div class="support-knowledge-interactions">
+      {% for interaction in interactions %}
+      {% set feedback = feedback_by_message.get(interaction.bot_message_id) %}
+      <details class="support-knowledge-interaction">
+        <summary>
+          <span>{{ interaction.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</span>
+          <span class="support-knowledge-badge">{{ interaction.topic|title }} · {{ interaction.language|upper }}</span>
+          <span class="support-knowledge-badge">{{ (interaction.confidence * 100)|round|int }}% confidence</span>
+          {% if feedback %}<span class="support-knowledge-status is-reviewed">{{ feedback.label|replace("_", " ")|title }}</span>{% endif %}
+        </summary>
+        <div class="support-knowledge-interaction-body">
+          <p><strong>Customer</strong><br>{{ interaction.customer_message.body }}</p>
+          <p><strong>Assistant</strong><br>{{ interaction.bot_message.body }}</p>
+          <p class="support-knowledge-meta">Source: {{ interaction.response_source }}{% if interaction.fallback_reason %} · {{ interaction.fallback_reason|replace("_", " ") }}{% endif %} · {{ interaction.latency_ms }} ms</p>
+          <form method="post" action="{{ url_for('support_admin.label_support_bot_response', message_id=interaction.bot_message_id) }}" class="support-knowledge-form support-knowledge-feedback-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label><span>Review label</span>
+              <select name="label">
+                {% for value, label in [("good_answer", "Good answer"), ("incorrect_answer", "Incorrect"), ("missing_information", "Missing information"), ("needs_clarification", "Needs clarification"), ("human_only", "Human only"), ("potential_training", "Potential training")] %}
+                <option value="{{ value }}" {% if feedback and feedback.label == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label><span>Reviewer notes</span><input name="notes" maxlength="500" value="{{ feedback.notes if feedback else '' }}"></label>
+            <button type="submit">Save review</button>
+          </form>
+          <details class="support-knowledge-action">
+            <summary>Create redacted training draft</summary>
+            <form method="post" action="{{ url_for('support_admin.train_support_bot_from_interaction', interaction_id=interaction.id) }}" class="support-knowledge-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label><span>Title</span><input name="title" maxlength="240" value="{{ interaction.customer_message.body[:240] }}" required></label>
+              <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}" {% if interaction.topic == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+              <label><span>Question</span><textarea name="question" maxlength="240" rows="2" required>{{ interaction.customer_message.body[:240] }}</textarea></label>
+              <label><span>Proposed answer</span><textarea name="answer" maxlength="2000" rows="3" required>{{ interaction.bot_message.body[:2000] }}</textarea></label>
+              <button type="submit">Save draft for approval</button>
+            </form>
+          </details>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}<p class="support-knowledge-empty">No bot interactions have been recorded yet.</p>{% endif %}
+  </section>
+
+  <section class="support-knowledge-card" aria-labelledby="support-playground-title">
+    <h2 id="support-playground-title">Retrieval playground</h2>
+    <p>Try a question against approved knowledge and inspect its matches. This preview does not read live customer orders.</p>
+    <form data-support-knowledge-playground data-endpoint="{{ url_for('support_admin.run_support_bot_playground') }}" class="support-knowledge-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <label><span>Customer question</span><textarea name="question" maxlength="1000" rows="3" required></textarea></label>
+      <button class="support-knowledge-primary" type="submit">Test retrieval</button>
+    </form>
+    <div data-support-knowledge-playground-result class="support-knowledge-playground-result" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="support-knowledge-card" aria-labelledby="support-settings-title">
+    <h2 id="support-settings-title">Retrieval settings</h2>
+    <p>External model providers are optional and configured only through server environment variables.</p>
+    <ul class="support-knowledge-provider-status">
+      <li>Embeddings: {{ "configured" if provider_status.embedding_configured else "not configured (lexical retrieval remains enabled)" }}</li>
+      <li>Response generation: {{ "configured" if provider_status.response_configured else "not configured (approved answers are used verbatim)" }}</li>
+    </ul>
+    <form method="post" action="{{ url_for('support_admin.update_support_bot_settings') }}" class="support-knowledge-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label><span>Confidence threshold (0–1)</span><input type="number" name="confidence_threshold" min="0" max="1" step="0.01" value="{{ configuration.confidence_threshold }}" required></label>
+      <label><span>Maximum retrieval results (1–10)</span><input type="number" name="max_results" min="1" max="10" value="{{ configuration.max_results }}" required></label>
+      <label class="support-knowledge-checkbox"><input type="checkbox" name="generation_enabled" value="1" {% if configuration.generation_enabled %}checked{% endif %}><span>Allow a configured provider to select an exact approved FAQ answer; unapproved paraphrases are discarded</span></label>
+      <button class="support-knowledge-primary" type="submit">Save settings</button>
+    </form>
+    <form method="post" action="{{ url_for('support_admin.reindex_support_bot_knowledge') }}" class="support-knowledge-reindex">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">Reindex active FAQ embeddings</button>
+      <span>Requires a configured embedding provider; no provider call occurs unless requested here or by a customer query.</span>
+    </form>
   </section>
 </main>
 {% endblock %}

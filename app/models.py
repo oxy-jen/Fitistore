@@ -1286,11 +1286,16 @@ class SupportMessage(db.Model):
 class SupportBotFAQ(TimestampMixin, db.Model):
     __tablename__ = "support_bot_faq"
     id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(240), nullable=False, default="")
     topic = db.Column(db.String(24), nullable=False, default="general", index=True)
     question = db.Column(db.String(240), nullable=False)
     variations = db.Column(db.Text, nullable=False, default="")
     keywords = db.Column(db.Text, nullable=False, default="")
     answer = db.Column(db.String(2000), nullable=False)
+    language = db.Column(db.String(24), nullable=False, default="multi")
+    priority = db.Column(db.Integer, nullable=False, default=0)
+    status = db.Column(db.String(16), nullable=False, default="active", index=True)
+    review_date = db.Column(db.Date)
     active = db.Column(db.Boolean, nullable=False, default=True, index=True)
     updated_by_admin_id = db.Column(
         db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
@@ -1303,6 +1308,11 @@ class SupportBotFAQ(TimestampMixin, db.Model):
         ),
         CheckConstraint("length(trim(question)) BETWEEN 1 AND 240", name="ck_support_bot_faq_question"),
         CheckConstraint("length(trim(answer)) BETWEEN 1 AND 2000", name="ck_support_bot_faq_answer"),
+        CheckConstraint(
+            "status IN ('draft', 'active', 'archived')",
+            name="ck_support_bot_faq_status",
+        ),
+        CheckConstraint("priority BETWEEN -100 AND 100", name="ck_support_bot_faq_priority"),
         Index("ix_support_bot_faq_active_topic", "active", "topic"),
     )
 
@@ -1320,11 +1330,26 @@ class SupportBotUnknownQuestion(TimestampMixin, db.Model):
         db.Integer, db.ForeignKey("support_conversation.id", ondelete="SET NULL")
     )
     reviewed_at = db.Column(db.DateTime)
+    admin_notes = db.Column(db.Text, nullable=False, default="")
+    merged_into_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_unknown_question.id", ondelete="SET NULL"),
+        index=True,
+    )
+    linked_faq_id = db.Column(
+        db.Integer, db.ForeignKey("support_bot_faq.id", ondelete="SET NULL"), index=True
+    )
     reviewed_by_admin_id = db.Column(
         db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
     )
     last_conversation = db.relationship("SupportConversation")
     reviewed_by_admin = db.relationship("AdminUser")
+    merged_into = db.relationship(
+        "SupportBotUnknownQuestion",
+        remote_side="SupportBotUnknownQuestion.id",
+        foreign_keys=[merged_into_id],
+    )
+    linked_faq = db.relationship("SupportBotFAQ")
     __table_args__ = (
         CheckConstraint(
             "status IN ('new', 'reviewed')",
@@ -1332,6 +1357,157 @@ class SupportBotUnknownQuestion(TimestampMixin, db.Model):
         ),
         CheckConstraint("occurrences >= 1", name="ck_support_bot_unknown_occurrences"),
         Index("ix_support_bot_unknown_status_seen", "status", "last_seen_at"),
+    )
+
+
+class SupportBotKnowledgeRelationship(TimestampMixin, db.Model):
+    __tablename__ = "support_bot_knowledge_relationship"
+    id = db.Column(db.Integer, primary_key=True)
+    source_faq_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_faq.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    target_faq_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_faq.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    relationship_type = db.Column(db.String(24), nullable=False)
+    created_by_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    source_faq = db.relationship(
+        "SupportBotFAQ", foreign_keys=[source_faq_id], backref="outgoing_knowledge_links"
+    )
+    target_faq = db.relationship(
+        "SupportBotFAQ", foreign_keys=[target_faq_id], backref="incoming_knowledge_links"
+    )
+    created_by_admin = db.relationship("AdminUser")
+    __table_args__ = (
+        CheckConstraint(
+            "relationship_type IN ('related', 'depends_on', 'follow_up', "
+            "'alternative', 'contradicts')",
+            name="ck_support_bot_relationship_type",
+        ),
+        CheckConstraint("source_faq_id <> target_faq_id", name="ck_support_bot_relationship_distinct"),
+        UniqueConstraint(
+            "source_faq_id",
+            "target_faq_id",
+            "relationship_type",
+            name="uq_support_bot_knowledge_relationship",
+        ),
+    )
+
+
+class SupportBotFAQEmbedding(db.Model):
+    __tablename__ = "support_bot_faq_embedding"
+    faq_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_faq.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    provider = db.Column(db.String(40), nullable=False)
+    model = db.Column(db.String(120), nullable=False)
+    source_hash = db.Column(db.String(64), nullable=False)
+    embedding = db.Column(db.JSON, nullable=False)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    faq = db.relationship("SupportBotFAQ", backref=db.backref("embedding_record", uselist=False, cascade="all, delete-orphan"))
+
+
+class SupportBotConfiguration(TimestampMixin, db.Model):
+    __tablename__ = "support_bot_configuration"
+    id = db.Column(db.Integer, primary_key=True, default=1)
+    confidence_threshold = db.Column(db.Float, nullable=False, default=0.58)
+    max_results = db.Column(db.Integer, nullable=False, default=5)
+    generation_enabled = db.Column(db.Boolean, nullable=False, default=False)
+    updated_by_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    updated_by_admin = db.relationship("AdminUser")
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_support_bot_configuration_singleton"),
+        CheckConstraint(
+            "confidence_threshold >= 0 AND confidence_threshold <= 1",
+            name="ck_support_bot_configuration_threshold",
+        ),
+        CheckConstraint("max_results BETWEEN 1 AND 10", name="ck_support_bot_configuration_max_results"),
+    )
+
+
+class SupportBotInteraction(db.Model):
+    __tablename__ = "support_bot_interaction"
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_conversation.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    customer_message_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_message.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    bot_message_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_message.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    topic = db.Column(db.String(24), nullable=False, default="general")
+    detected_intent = db.Column(db.String(40), nullable=False, default="general")
+    language = db.Column(db.String(16), nullable=False, default="unknown")
+    confidence = db.Column(db.Float, nullable=False, default=0)
+    retrieved_faq_ids = db.Column(db.JSON, nullable=False, default=list)
+    live_data_sources = db.Column(db.JSON, nullable=False, default=list)
+    response_source = db.Column(db.String(32), nullable=False, default="template")
+    fallback_reason = db.Column(db.String(120), nullable=False, default="")
+    latency_ms = db.Column(db.Integer, nullable=False, default=0)
+    escalated = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    conversation = db.relationship("SupportConversation")
+    customer_message = db.relationship("SupportMessage", foreign_keys=[customer_message_id])
+    bot_message = db.relationship("SupportMessage", foreign_keys=[bot_message_id])
+    __table_args__ = (
+        CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_support_bot_interaction_confidence"),
+        CheckConstraint("latency_ms >= 0", name="ck_support_bot_interaction_latency"),
+        Index("ix_support_bot_interaction_created_source", "created_at", "response_source"),
+    )
+
+
+class SupportBotMessageFeedback(TimestampMixin, db.Model):
+    __tablename__ = "support_bot_message_feedback"
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_conversation.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    message_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_message.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    reviewer_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    label = db.Column(db.String(32), nullable=False)
+    notes = db.Column(db.String(500), nullable=False, default="")
+    conversation = db.relationship("SupportConversation")
+    message = db.relationship("SupportMessage")
+    reviewer_admin = db.relationship("AdminUser")
+    __table_args__ = (
+        CheckConstraint(
+            "label IN ('good_answer', 'incorrect_answer', 'missing_information', "
+            "'needs_clarification', 'human_only', 'potential_training')",
+            name="ck_support_bot_feedback_label",
+        ),
     )
 
 
