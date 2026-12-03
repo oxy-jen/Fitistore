@@ -1751,10 +1751,25 @@ def test_media_showcase_schedule_and_sqlite_migration_command(client, app):
 def test_homepage_most_added_carousel_keeps_popularity_order_and_pagination_controls(client, app):
     with app.app_context():
         products = Product.query.order_by(Product.name).all()
-        db.session.add_all([
+        extras = [
+            Product(
+                name=f"Most Added Extra {index}",
+                slug=f"most-added-extra-{index}",
+                category=products[0].category,
+                price_cents=10000,
+                stock_quantity=3,
+                active=True,
+            )
+            for index in range(7)
+        ]
+        db.session.add_all(extras)
+        db.session.flush()
+        counts = [
             CartAddCount(product_id=products[0].id, add_count=3),
             CartAddCount(product_id=products[1].id, add_count=9),
-        ])
+        ]
+        counts.extend(CartAddCount(product_id=product.id, add_count=1) for product in extras)
+        db.session.add_all(counts)
         db.session.commit()
 
     rv = client.get("/")
@@ -1764,10 +1779,11 @@ def test_homepage_most_added_carousel_keeps_popularity_order_and_pagination_cont
     assert b'data-most-added-track' in section
     assert b'data-most-added-prev' in section
     assert b'data-most-added-next' in section
-    assert b'Popular picks' in section
+    assert b'Popular picks' not in section
     assert b'Most added to cart' in section
-    assert b'Discover the products shoppers love.' in section
-    assert b'View all products' in section
+    assert b'Discover the products shoppers love.' not in section
+    assert b'View all products' not in section
+    assert section.count(b'class="marquee-item"') == 9
     assert b'Manage products' not in section
     assert b'most-added-product-name' in section
     assert b'most-added-price-row' in section

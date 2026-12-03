@@ -297,7 +297,7 @@ def home():
         .filter(CartAddCount.product_id.in_([product.id for product in top_added_candidates])).all()
     } if top_added_candidates else {}
     top_added_candidates.sort(key=lambda product: (-product_like_counts.get(product.id, 0), -cart_add_counts.get(product.id, 0), product.name.casefold()))
-    top_added = top_added_candidates[:8]
+    top_added = top_added_candidates
 
     category_product_counts = dict(
         db.session.query(Product.category_id, func.count(Product.id))

@@ -439,7 +439,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       let pageSize=0;
       let currentPage=0;
       let pages=[];
-      const getPageSize=()=>window.matchMedia('(max-width: 480px)').matches?2:4;
+      const getPageSize=()=>window.matchMedia('(max-width: 380px)').matches?3:window.matchMedia('(max-width: 720px)').matches?4:8;
       const showPage=(index,{announce=false}={})=>{
         currentPage=Math.max(0,Math.min(index,pages.length-1));
         track.style.transform=`translate3d(${-currentPage*100}%,0,0)`;
@@ -465,7 +465,9 @@ document.addEventListener('DOMContentLoaded',()=>{
         for(let offset=0;offset<cards.length;offset+=pageSize){
           const page=document.createElement('div');
           page.className='most-added-page';
-          cards.slice(offset,offset+pageSize).forEach(card=>page.appendChild(card));
+          const pageCards=cards.slice(offset,offset+pageSize);
+          page.style.setProperty('--most-added-columns',String(pageCards.length));
+          pageCards.forEach(card=>page.appendChild(card));
           track.appendChild(page);
           pages.push(page);
         }
