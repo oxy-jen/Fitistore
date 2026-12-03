@@ -279,7 +279,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         "/admin/storefront-banners/new",
         data={
             **form_data,
-            "image": (io.BytesIO(image_bytes), "banner.png"),
+            "image": (io.BytesIO(image_bytes), "banner.jpg"),
         },
         content_type="multipart/form-data",
     )
@@ -290,6 +290,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         ).one()
         assert banner.is_published is False
         assert banner.is_enabled is True
+        assert banner.filename.endswith(".png")
         banner_id = banner.id
         assert StorefrontBannerSettings.query.filter_by(
             page_identifier="about"

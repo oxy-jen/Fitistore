@@ -1221,6 +1221,7 @@ IMAGE_SIGNATURES = {
     "gif": (b"GIF87a", b"GIF89a"),
     "svg": (b"<svg", b"<?xml"),
 }
+IMAGE_CONTENT_MISMATCH_ERROR = "The file contents do not match a supported image type."
 
 def submitted_variant_form_rows(form):
     fields = ("size", "color", "style", "material", "pack_size", "sku", "price", "previous_price", "unit_cost", "stock_quantity", "active", "image_id", "description_override_html")
@@ -1502,6 +1503,15 @@ def looks_like_image(data, ext):
     probe = data.lstrip()[:16].lower() if ext == "svg" else data[:16]
     return any(probe.startswith(sig.lower() if ext == "svg" else sig) for sig in signatures)
 
+def detect_image_extension_from_bytes(data):
+    for extension in ("jpg", "png", "webp", "gif"):
+        if (
+            extension in current_app.config["ALLOWED_IMAGE_EXTENSIONS"]
+            and looks_like_image(data, extension)
+        ):
+            return extension
+    return None
+
 def validate_image_bytes(filename, data):
     ext = image_extension(filename)
     allowed = current_app.config["ALLOWED_IMAGE_EXTENSIONS"]
@@ -1512,8 +1522,17 @@ def validate_image_bytes(filename, data):
     if len(data) > current_app.config["MAX_CONTENT_LENGTH"]:
         return None, "Image is too large."
     if not looks_like_image(data, ext):
-        return None, "The file contents do not match a supported image type."
+        return None, IMAGE_CONTENT_MISMATCH_ERROR
     return ext, None
+
+
+def validate_storefront_banner_image_bytes(filename, data):
+    extension, error = validate_image_bytes(filename, data)
+    if error == IMAGE_CONTENT_MISMATCH_ERROR:
+        detected_extension = detect_image_extension_from_bytes(data)
+        if detected_extension:
+            return detected_extension, None
+    return extension, error
 
 
 def store_admin_image_upload(data, original_filename, storage_prefix, fallback_filename):
@@ -3948,7 +3967,7 @@ from app.admin.storefront_banners import register_storefront_banner_routes
 
 register_storefront_banner_routes(
     admin_bp,
-    validate_image_bytes=validate_image_bytes,
+    validate_image_bytes=validate_storefront_banner_image_bytes,
     store_admin_image_upload=store_admin_image_upload,
     cleanup_admin_image_upload=cleanup_admin_image_upload,
 )

@@ -147,10 +147,23 @@ def register_storefront_banner_routes(
         extension, error = validate_image_bytes(image_file.filename, data)
         if error:
             return None, error
+        filename_extension = (
+            image_file.filename.rsplit(".", 1)[-1].lower()
+            if "." in image_file.filename
+            else ""
+        )
+        upload_filename = image_file.filename
+        if filename_extension != extension:
+            stem = (
+                image_file.filename.rsplit(".", 1)[0]
+                if "." in image_file.filename
+                else image_file.filename
+            )
+            upload_filename = f"{stem}.{extension}"
         try:
             uploaded = store_admin_image_upload(
                 data,
-                image_file.filename,
+                upload_filename,
                 "storefront-banners",
                 f"banner-{uuid4().hex}.{extension}",
             )
