@@ -99,6 +99,11 @@ _HUMAN_TERMS = (
     "manager", "owner", "real person", "supervisor", "support team",
     "speak to someone", "talk to someone", "talk to a person", "talk to a human",
     "talk to an agent", "speak to a person", "speak to a human",
+    "connect me to an agent", "connect me with an agent",
+    "connect me to a human", "connect me with a human",
+    "connect me to a person", "connect me with a person",
+    "connect me to customer care", "connect me with customer care",
+    "i need an agent", "i need a person",
 )
 _HUMAN_REPLY = {"label": "Connect me to customer care", "action": "escalate"}
 _TOPIC_REPLIES = (
@@ -106,8 +111,42 @@ _TOPIC_REPLIES = (
     {"label": "Orders", "message": "I need help with an order", "action": "reply"},
     {"label": "Payments", "message": "I have a payment question", "action": "reply"},
     {"label": "Delivery", "message": "I have a delivery question", "action": "reply"},
-    _HUMAN_REPLY,
 )
+_HELP_MENU_REPLIES = (
+    *_TOPIC_REPLIES,
+    {"label": "Returns", "message": "I need help with a return or refund", "action": "reply"},
+)
+_HELP_MENU_MARKER = "pick a topic below or type your question"
+_HELP_MENU_ANSWER = (
+    "I can help with products and availability, orders, payments, delivery and "
+    "collection, returns and refunds, accounts, and general store questions. "
+    "Pick a topic below or type your question."
+)
+_BROAD_HELP_REQUESTS = {
+    "help",
+    "help me",
+    "help please",
+    "please help",
+    "i need help",
+    "i need some help",
+    "can you help",
+    "can you help me",
+    "can someone help me",
+    "i need assistance",
+    "i need some assistance",
+    "how can you help",
+    "how can you help me",
+    "what can you help with",
+    "what can you help me with",
+    "what do you help with",
+    "what can i ask",
+    "what can i ask you",
+    "what topics can you help with",
+    "i have a question",
+    "nahitaji msaada",
+    "naomba msaada",
+    "nisaidie",
+}
 _RESOLUTION_REPLIES = (
     {"label": "That answered my question", "action": "resolve"},
     {"label": "Connect me to customer care", "action": "escalate"},
@@ -176,6 +215,15 @@ def _contains_phrase(text: str, phrase: str) -> bool:
 
 def _has_any(text: str, phrases) -> bool:
     return any(_contains_phrase(text, phrase) for phrase in phrases)
+
+
+def _is_broad_help_request(question: str) -> bool:
+    normalized = _normalize(question)
+    for greeting in ("hello", "hi", "hey", "sasa", "habari"):
+        if normalized.startswith(greeting + " "):
+            normalized = normalized[len(greeting) + 1:]
+            break
+    return normalized in _BROAD_HELP_REQUESTS
 
 
 _GREETING_RESPONSES = {
@@ -273,6 +321,12 @@ _CONVERSATIONAL_RESPONSES = {
         "current catalogue here: {shop_url}."
     ),
     _normalize("Help me choose"): (
+        "Of course! Tell me what type of product, colour, size or budget you have in mind."
+    ),
+    _normalize("Can you help me choose?"): (
+        "Of course! Tell me what type of product, colour, size or budget you have in mind."
+    ),
+    _normalize("Could you help me choose?"): (
         "Of course! Tell me what type of product, colour, size or budget you have in mind."
     ),
     _normalize("I'm just browsing"): (
@@ -591,9 +645,11 @@ def support_bot_retry_quick_replies(
 ) -> list[dict]:
     if conversation.status != "waiting" or conversation.escalation_requested_at:
         return []
-    if any(prefix.casefold() in answer.casefold() for prefix in _FALLBACK_PREFIXES[:2]):
-        return [reply for reply in _TOPIC_REPLIES if reply["action"] != "escalate"]
-    return list(_TOPIC_REPLIES)
+    if _HELP_MENU_MARKER in answer.casefold():
+        return list(_HELP_MENU_REPLIES)
+    if support_bot_handover_offered(answer):
+        return [_HUMAN_REPLY]
+    return []
 
 
 def _has_previous_assistant_reply(
@@ -1716,12 +1772,14 @@ def _unknown_fallback(
     if attempt == 1:
         body = (
             "Sorry, I didn’t quite understand that. I won’t guess—could you rephrase "
-            "it or tell me if it’s about a product, order, payment or delivery?"
+            "it or tell me if it’s about a product, order, payment or delivery? If "
+            "you’d prefer a person, I can connect you with customer care."
         )
     elif attempt == 2:
         body = (
             "I’m still not sure what you mean. Could you add one detail, or choose "
-            "Products, Orders, Payments or Delivery?"
+            "a little more detail about what you need? If you’d prefer a person, I "
+            "can connect you with customer care."
         )
     elif attempt == 3:
         body = (
@@ -1732,13 +1790,10 @@ def _unknown_fallback(
     else:
         body = (
             "I’m still not understanding this question. Try different wording or "
-            "choose a topic below. If you’d rather speak with a person, select "
-            "Connect me to customer care."
+            "tell me one more detail. If you’d rather speak with a person, I can "
+            "connect you with customer care."
         )
-    replies = list(_TOPIC_REPLIES)
-    if attempt < 3:
-        replies = [reply for reply in replies if reply["action"] != "escalate"]
-    return body, replies
+    return body, [_HUMAN_REPLY]
 
 
 def _contextual_answer(
@@ -1790,8 +1845,8 @@ def _contextual_answer(
 
     if normalized in _NEGATIVE_RESPONSES:
         return (
-            "No problem. You can rephrase your question or choose a topic whenever "
-            "you’re ready.",
+            "No problem. You can rephrase your question or type “I need help” to see "
+            "the support topics whenever you’re ready.",
             list(_TOPIC_REPLIES),
         )
 
@@ -1816,8 +1871,8 @@ def _contextual_answer(
     }:
         if context.fallback_count:
             return (
-                "Let’s try a different approach. Please name the product or choose "
-                "Products, Orders, Payments or Delivery below.",
+                "Let’s try a different approach. Please name the product, or type "
+                "“I need help” to see the support topics.",
                 list(_TOPIC_REPLIES),
             )
         if context.last_assistant:
@@ -1970,7 +2025,7 @@ def _answer_support_question(
 ) -> tuple[str, list[dict]]:
     normalized = _normalize(question)
     if not normalized:
-        return "Tell me what you would like help with.", list(_TOPIC_REPLIES)
+        return "Tell me what you would like help with.", []
     if support_human_handover_requested(
         question,
         conversation=conversation,
@@ -1984,6 +2039,8 @@ def _answer_support_question(
             "person can assist.",
             [_HUMAN_REPLY],
         )
+    if _is_broad_help_request(question):
+        return _HELP_MENU_ANSWER, list(_HELP_MENU_REPLIES)
 
     resolved_topic = _topic_for_question(topic, normalized)
     if resolved_topic == "general":
@@ -2127,6 +2184,11 @@ def answer_support_question(
             conversation=conversation,
             current_message_id=current_message_id,
         )
+        if not _is_broad_help_request(question):
+            answer = (
+                answer[0],
+                [reply for reply in answer[1] if reply not in _TOPIC_REPLIES],
+            )
     except Exception:
         trace["response_source"] = "fallback"
         trace["fallback_reason"] = "response_error"

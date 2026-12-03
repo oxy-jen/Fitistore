@@ -160,6 +160,32 @@ def test_customer_chat_collects_names_and_first_message_only_for_chat(support_ap
         ).count() == 1
 
 
+def test_support_quick_replies_only_show_topics_for_explicit_general_help(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(client, topic="general", body="Hello")
+    conversation_id = started.json["conversation"]["id"]
+    assert started.json["quick_replies"] == []
+
+    help_reply = _reply_to_chat(client, conversation_id, "Hi, I need help.")
+    assert "I can help with products and availability" in help_reply.json["bot_message"]["body"]
+    assert [reply["label"] for reply in help_reply.json["quick_replies"]] == [
+        "Products",
+        "Orders",
+        "Payments",
+        "Delivery",
+        "Returns",
+    ]
+
+    normal_reply = _reply_to_chat(
+        client,
+        conversation_id,
+        "How do I reset my password?",
+    )
+    assert "reset your password" in normal_reply.json["bot_message"]["body"]
+    assert normal_reply.json["quick_replies"] == []
+
+
 def test_customer_chat_is_linked_to_account_and_not_exposed_to_guests(support_app):
     customer = support_app.test_client()
     guest = support_app.test_client()
@@ -183,7 +209,7 @@ def test_retried_customer_message_is_idempotent(support_app):
         "topic": "general",
         "first_name": "Amina",
         "last_name": "Wanjiku",
-        "body": "Hello, I need help.",
+        "body": "Do you sponsor community events?",
         "client_message_id": client_message_id,
     }
     conversation = client.post("/support/conversations", json=payload)
@@ -2923,10 +2949,9 @@ def test_support_bot_fallback_progression_is_idempotent_and_contextual(support_a
     )
     assert started.status_code == 201
     assert "didn’t quite understand" in started.json["bot_message"]["body"]
-    assert not any(
-        reply["action"] == "escalate"
-        for reply in started.json["quick_replies"]
-    )
+    assert started.json["quick_replies"] == [
+        {"label": "Connect me to customer care", "action": "escalate"}
+    ]
     conversation_id = started.json["conversation"]["id"]
 
     retry = _reply_to_chat(
@@ -2942,10 +2967,9 @@ def test_support_bot_fallback_progression_is_idempotent_and_contextual(support_a
 
     second = _reply_to_chat(client, conversation_id, "What is the weather on Jupiter?")
     assert "still not sure" in second.json["bot_message"]["body"]
-    assert not any(
-        reply["action"] == "escalate"
-        for reply in second.json["quick_replies"]
-    )
+    assert second.json["quick_replies"] == [
+        {"label": "Connect me to customer care", "action": "escalate"}
+    ]
 
     understood = _reply_to_chat(client, conversation_id, "How do I reset my password?")
     assert "reset your password" in understood.json["bot_message"]["body"]
@@ -3080,6 +3104,41 @@ def test_support_bot_fallback_handover_quick_reply_is_accepted(support_app):
     escalated = client.post(
         f"/support/conversations/{conversation_id}/escalate",
         json={"prior_customer_message_id": third_message_id},
+    )
+    assert escalated.status_code == 200
+    assert escalated.json["conversation"]["escalation_requested"] is True
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    (
+        "Connect me to an agent",
+        "I need a human",
+        "Connect me with a person",
+    ),
+)
+def test_typed_handover_phrases_start_customer_care_search(support_app, phrase):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(client, topic="general", body="Hello")
+    conversation_id = started.json["conversation"]["id"]
+    message_id = str(uuid4())
+
+    handover = _reply_to_chat(
+        client,
+        conversation_id,
+        phrase,
+        client_message_id=message_id,
+    )
+
+    assert handover.status_code == 201
+    assert handover.json["connect_to_agent"] is True
+    assert "connect you with customer care" in (
+        handover.json["bot_message"]["body"].lower()
+    )
+    escalated = client.post(
+        f"/support/conversations/{conversation_id}/escalate",
+        json={"prior_customer_message_id": message_id},
     )
     assert escalated.status_code == 200
     assert escalated.json["conversation"]["escalation_requested"] is True

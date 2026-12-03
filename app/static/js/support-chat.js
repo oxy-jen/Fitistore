@@ -1030,7 +1030,7 @@
     ).pop()?.textContent?.toLowerCase() || '';
   }
 
-  function resumedQuickReplies(topic) {
+  function resumedQuickReplies() {
     const latestAssistantMessage = latestAssistantMessageText();
     if (
       conversation?.status === 'waiting'
@@ -1055,12 +1055,21 @@
         { label: 'I’m satisfied', action: 'resolve' },
       ];
     }
+    if (latestAssistantMessage.includes('pick a topic below or type your question')) {
+      return [
+        { label: 'Products', message: 'I have a product question', action: 'reply' },
+        { label: 'Orders', message: 'I need help with an order', action: 'reply' },
+        { label: 'Payments', message: 'I have a payment question', action: 'reply' },
+        { label: 'Delivery', message: 'I have a delivery question', action: 'reply' },
+        { label: 'Returns', message: 'I need help with a return or refund', action: 'reply' },
+      ];
+    }
     if (
       conversation?.status === 'waiting'
       && !conversation.escalation_requested
       && (
-        latestAssistantMessage.includes('connect you with customer care now')
-        || latestAssistantMessage.includes('connect you with customer care to verify it')
+        latestAssistantMessage.includes('connect you with customer care')
+        || latestAssistantMessage.includes('would you like me to connect')
       )
     ) {
       return [{ label: 'Connect me to customer care', action: 'escalate' }];
@@ -1071,23 +1080,7 @@
     ) {
       return [];
     }
-
-    const messagesByTopic = {
-      general: ['I need help with an order', 'I have a payment question', 'I have a delivery question'],
-      orders: ['I need an order confirmation', 'I need to track my order', 'I have a payment issue'],
-      payments: ['I have already paid', 'What payment methods can I use?'],
-      delivery: ['I have an existing delivery', 'What delivery options are available?'],
-      returns: ['I need help with a return', 'I have a question about a refund'],
-      products: ['Is this product available?', 'I have a product question'],
-    };
-    return [
-      ...(messagesByTopic[topic] || messagesByTopic.general).map((message) => ({
-        label: message,
-        message,
-        action: 'reply',
-      })),
-      { label: 'Connect me to customer care', action: 'escalate' },
-    ];
+    return [];
   }
 
   function newMessageId() {
@@ -1207,7 +1200,7 @@
       joinConversation();
       await refreshMessages();
       if (!conversation.escalation_requested && conversation.status !== 'closed') {
-        renderQuickReplies(resumedQuickReplies(conversation.topic));
+        renderQuickReplies(resumedQuickReplies());
       }
       return true;
     } catch {
@@ -1358,7 +1351,7 @@
             action: 'escalate',
             priorCustomerMessageId,
           }]
-          : resumedQuickReplies(conversation.topic),
+          : resumedQuickReplies(),
       );
     } finally {
       customerCareRequestInProgress = false;
