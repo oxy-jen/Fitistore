@@ -319,6 +319,7 @@
 
 .storefront-banner-live-preview .home-banner-photo {
   background: var(--banner-background-color, #fff);
+  object-fit: fill;
 }
 
 .storefront-banner-live-preview img[hidden] {
