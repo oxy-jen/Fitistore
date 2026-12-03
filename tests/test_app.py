@@ -67,17 +67,17 @@ def _confirmed_customer_email_migration_args():
 def test_homepage_renders(client):
     rv = client.get("/")
     assert rv.status_code == 200
-    header_start = rv.data.index(b'<header class="site-header neu-navigation home-header">')
-    search_start = rv.data.index(b'<form class="home-header-search"', header_start)
+    header_start = rv.data.index(b'<header class="site-header neu-navigation storefront-header home-header">')
+    search_start = rv.data.index(b'<form class="header-shop-search header-store-search"', header_start)
     header_end = rv.data.index(b"</header>", search_start)
     home_header = rv.data[header_start:header_end]
     assert home_header.rindex(b"</nav>") < search_start - header_start
     assert b'action="/shop"' in home_header
-    assert b'name="q"' in home_header
-    assert b'type="search"' in home_header
-    assert b'<button class="home-header-search__submit" type="submit"' in home_header
+    assert b'name="q" type="search"' in home_header
+    assert b'name="category_group"' in home_header
+    assert b'<button class="header-shop-search-submit" type="submit"' in home_header
     assert b'<form class="market-search"' not in rv.data
-    assert b"home-header-search.css?v=home-header-search-uiverse-v1" in rv.data
+    assert b"storefront-header.css?v=two-row-storefront-header-20261203-v1" in rv.data
     assert b"Shop Smart." in rv.data
     assert b"Black Friday" in rv.data
     assert rv.data.count(b"data-home-banner-slide") == 4
@@ -97,6 +97,184 @@ def test_homepage_renders(client):
     assert b"Manage products" not in rv.data
     assert b"Manage featured products" not in rv.data
     assert b"Manage category images" not in rv.data
+
+
+@pytest.mark.parametrize("path", ["/account/login", "/admin/login"])
+def test_shared_header_renders_on_non_public_pages(client, path):
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert b'class="site-header neu-navigation storefront-header"' in response.data
+    assert b'href="/shop?category_group=socks-essentials"' in response.data
+    assert b'href="/shop?category_group=other-products"' in response.data
+    assert b'class="header-shop-search header-store-search"' in response.data
+    assert b'>Contact</a>' in response.data
+
+
+def test_shared_header_search_preserves_shop_filters_and_sort(client):
+    response = client.get(
+        "/shop",
+        query_string={
+            "q": "socks",
+            "category_group": "socks-essentials",
+            "sort": "price-high",
+        },
+    )
+
+    assert response.status_code == 200
+    assert b'name="q" type="search" value="socks"' in response.data
+    assert b'<option value="socks-essentials" selected>' in response.data
+    assert b'<input type="hidden" name="sort" value="price-high">' in response.data
+
+
+def test_homepage_most_added_uses_compact_cards_with_buy_action(client, app):
+    with app.app_context():
+        socks = Product.query.filter_by(slug="plain-socks").one()
+        db.session.add(CartAddCount(product_id=socks.id, add_count=4))
+        db.session.commit()
+
+    rv = client.get("/")
+
+    assert rv.status_code == 200
+    assert b'class="deal-strip top-added-showcase"' in rv.data
+    assert b"home-most-added-product-card" in rv.data
+    assert b'class="btn primary add-cart most-added-buy-now"' in rv.data
+    assert b">Buy Now</span></button>" in rv.data
+
+
+def test_storefront_banner_migration_seeds_legacy_heroes_idempotently(client, app):
+    from app.models import StorefrontBanner, StorefrontBannerSettings
+
+    runner = app.test_cli_runner()
+    first_run = runner.invoke(args=["migrate-storefront-banners"])
+    assert first_run.exit_code == 0, first_run.output
+    second_run = runner.invoke(args=["migrate-storefront-banners"])
+    assert second_run.exit_code == 0, second_run.output
+
+    with app.app_context():
+        settings = {
+            setting.page_identifier: setting
+            for setting in StorefrontBannerSettings.query.all()
+        }
+        assert settings["home"].is_managed is True
+        assert settings["shop"].is_managed is True
+        assert settings["upcoming"].is_managed is True
+        assert StorefrontBanner.query.filter_by(page_identifier="home").count() == 4
+        assert StorefrontBanner.query.filter_by(page_identifier="shop").count() == 1
+        assert StorefrontBanner.query.filter_by(page_identifier="upcoming").count() == 1
+
+    homepage = client.get("/")
+    assert homepage.status_code == 200
+    assert homepage.data.count(b"data-home-banner-slide") == 4
+    assert b"Black Friday" in homepage.data
+
+    shop = client.get("/shop")
+    assert shop.status_code == 200
+    assert b"Good finds. Fair prices." in shop.data
+    assert b"data-home-banner-slide" in shop.data
+
+    upcoming = client.get("/upcoming")
+    assert upcoming.status_code == 200
+    assert b"Something Good Is Coming" in upcoming.data
+    assert b"data-home-banner-slide" in upcoming.data
+
+    with app.app_context():
+        for banner in StorefrontBanner.query.filter_by(page_identifier="home"):
+            banner.is_enabled = False
+        db.session.commit()
+    fallback_home = client.get("/")
+    assert fallback_home.status_code == 200
+    assert b'aria-label="FityStores featured collections"' in fallback_home.data
+
+
+def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
+    from PIL import Image
+    from app.models import StorefrontBanner, StorefrontBannerSettings
+
+    _sign_in_admin(client, app)
+    migration = app.test_cli_runner().invoke(args=["migrate-storefront-banners"])
+    assert migration.exit_code == 0, migration.output
+
+    saved_settings = client.post(
+        "/admin/storefront-banners/settings",
+        data={
+            "page_identifier": "about",
+            "interval_seconds": "12",
+            "is_managed": "1",
+        },
+    )
+    assert saved_settings.status_code == 302
+    with app.app_context():
+        setting = StorefrontBannerSettings.query.filter_by(
+            page_identifier="about"
+        ).one()
+        assert setting.interval_ms == 12000
+
+    image = io.BytesIO()
+    Image.new("RGB", (2, 2), (25, 80, 140)).save(image, format="PNG")
+    image_bytes = image.getvalue()
+    form_data = {
+        "name": "About page feature",
+        "page_identifier": "about",
+        "eyebrow": "About FityStores",
+        "heading": "Everyday style",
+        "heading_accent": "made simple",
+        "description": "Discover the FityStores story.",
+        "image_alt": "FityStores product collection",
+        "theme": "dark",
+        "button_label": "Shop now",
+        "button_url": "/shop",
+        "secondary_button_label": "",
+        "secondary_button_url": "",
+    }
+
+    unsafe_destination = client.post(
+        "/admin/storefront-banners/new",
+        data={
+            **form_data,
+            "button_url": "javascript:alert(1)",
+            "image": (io.BytesIO(image_bytes), "banner.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert unsafe_destination.status_code == 400
+    assert b"Use a local path or a valid HTTP or HTTPS button link." in unsafe_destination.data
+
+    created = client.post(
+        "/admin/storefront-banners/new",
+        data={
+            **form_data,
+            "image": (io.BytesIO(image_bytes), "banner.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert created.status_code == 302
+    with app.app_context():
+        banner = StorefrontBanner.query.filter_by(
+            page_identifier="about", name="About page feature"
+        ).one()
+        assert banner.is_published is False
+        assert banner.is_enabled is True
+        banner_id = banner.id
+        assert StorefrontBannerSettings.query.filter_by(
+            page_identifier="about"
+        ).one().is_managed is True
+
+    published = client.post(
+        f"/admin/storefront-banners/{banner_id}/action",
+        data={"action": "publish"},
+    )
+    assert published.status_code == 302
+    disabled = client.post(
+        f"/admin/storefront-banners/{banner_id}/action",
+        data={"action": "toggle"},
+    )
+    assert disabled.status_code == 302
+
+    with app.app_context():
+        banner = db.session.get(StorefrontBanner, banner_id)
+        assert banner.is_published is True
+        assert banner.is_enabled is False
 
 
 def test_contact_page_shows_all_contact_channels_and_uses_othaya_location(client, app):
@@ -1596,11 +1774,13 @@ def test_homepage_most_added_carousel_keeps_popularity_order_and_pagination_cont
     assert b'class="stock' not in section
     assert b'most-added-like' not in section
     assert b'most-added-view-detail' not in section
-    assert b'data-cart-count-toggle' in section
+    assert b'data-cart-count-toggle' not in section
+    assert b'most-added-cart-count' not in section
     assert b'data-product-id=' in section
     assert b'data-compact-add' in section
-    assert b'class="home-card-quick-add" href="/product/unpriced-cap"' in section
-    assert b'aria-label="Add Plain Socks to cart"' in section
+    assert b'class="btn primary most-added-buy-now" href="/product/unpriced-cap"' in section
+    assert b'aria-label="Buy Plain Socks now"' in section
+    assert b'>Buy Now</span>' in section
     assert b'Add to Cart' not in section
     assert b'<span>Choose options</span>' not in section
     assert b'href="/product/plain-socks"' in section
@@ -1970,10 +2150,10 @@ def test_homepage_most_added_ranks_likes_before_cart_counts(client, app):
     section = response.data[response.data.index(b'id="most-added"'):response.data.index(b'id="category-showcase"')]
     assert section.index(b"Unpriced Cap") < section.index(b"Plain Socks")
     assert b"data-cart-count=\"20\"" in section
-    assert b"data-cart-count-toggle" in section
+    assert b"data-cart-count-toggle" not in section
     assert b"data-like-count=" in section
     assert b"data-product-like" not in section
-    assert b"items added to carts" in section
+    assert b"items added to carts" not in section
 
 
 def test_product_like_endpoint_toggles_one_persistent_vote(client, app):

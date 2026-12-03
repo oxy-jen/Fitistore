@@ -1,0 +1,236 @@
+.storefront-banner-manager,
+.storefront-banner-edit-form {
+  width: min(1240px, 94%);
+  margin: 0 auto 2.5rem;
+}
+
+.storefront-banner-page-picker,
+.storefront-banner-settings {
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid #e1e4e8;
+  background: #fff;
+}
+
+.storefront-banner-page-picker label,
+.storefront-banner-settings label,
+.storefront-banner-edit-form label {
+  display: grid;
+  gap: .4rem;
+  min-width: min(100%, 220px);
+  color: #252a32;
+  font-size: .86rem;
+  font-weight: 700;
+}
+
+.storefront-banner-page-picker select,
+.storefront-banner-settings input[type="number"],
+.storefront-banner-edit-form input:not([type="file"]),
+.storefront-banner-edit-form select,
+.storefront-banner-edit-form textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: .6rem .7rem;
+  border: 1px solid #cfd4db;
+  background: #fff;
+  color: #252a32;
+  font: inherit;
+}
+
+.storefront-banner-page-picker .btn {
+  margin-left: auto;
+}
+
+.storefront-banner-inline-field {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+
+.storefront-banner-inline-field input {
+  max-width: 100px;
+}
+
+.storefront-banner-managed-toggle {
+  flex: 1 1 280px;
+}
+
+.storefront-banner-managed-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #e52335;
+}
+
+.storefront-banner-managed-toggle small,
+.storefront-banner-edit-form label small {
+  color: #636b75;
+  font-size: .76rem;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+.storefront-banner-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.storefront-banner-card {
+  display: grid;
+  grid-template-columns: minmax(190px, 30%) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #e1e4e8;
+  background: #fff;
+}
+
+.storefront-banner-card-image {
+  min-height: 190px;
+  background: #f0f1f3;
+}
+
+.storefront-banner-card-image img,
+.storefront-banner-form-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  object-fit: cover;
+}
+
+.storefront-banner-card-copy {
+  min-width: 0;
+  padding: 1rem 1.2rem;
+}
+
+.storefront-banner-card-copy h2 {
+  margin: .55rem 0 .35rem;
+  font-size: 1.2rem;
+}
+
+.storefront-banner-card-copy p {
+  margin: .3rem 0;
+  color: #4c535d;
+  line-height: 1.5;
+}
+
+.storefront-banner-card-state,
+.storefront-banner-card-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+.storefront-banner-card-state span {
+  padding: .2rem .45rem;
+  background: #f0f2f4;
+  color: #3d4650;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.storefront-banner-card-state .is-published,
+.storefront-banner-card-state .is-enabled {
+  background: #e9f6ec;
+  color: #176638;
+}
+
+.storefront-banner-card-state .is-draft,
+.storefront-banner-card-state .is-disabled {
+  background: #fff4df;
+  color: #7a4d05;
+}
+
+.storefront-banner-card-actions {
+  margin-top: .9rem;
+}
+
+.storefront-banner-card-actions form {
+  margin: 0;
+}
+
+.storefront-banner-delete {
+  color: #9c1f2c;
+}
+
+.storefront-banner-empty {
+  display: grid;
+  justify-items: start;
+  gap: .4rem;
+  padding: 1.5rem;
+  border: 1px dashed #cbd0d7;
+  background: #fff;
+}
+
+.storefront-banner-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.storefront-banner-edit-grid .form-card {
+  display: grid;
+  gap: .9rem;
+}
+
+.storefront-banner-edit-grid .form-card h2 {
+  margin: .15rem 0;
+  font-size: 1.05rem;
+}
+
+.storefront-banner-edit-grid .form-card h2 small {
+  color: #67717c;
+  font-size: .75rem;
+  font-weight: 500;
+}
+
+.storefront-banner-edit-form textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.storefront-banner-edit-form input[type="file"] {
+  max-width: 100%;
+  font: inherit;
+}
+
+.storefront-banner-edit-form hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #e5e7ea;
+}
+
+.storefront-banner-form-preview {
+  height: 230px;
+  overflow: hidden;
+  background: #f0f1f3;
+}
+
+.storefront-banner-form-actions {
+  display: flex;
+  gap: .65rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 720px) {
+  .storefront-banner-card {
+    grid-template-columns: 1fr;
+  }
+
+  .storefront-banner-card-image {
+    height: 190px;
+  }
+
+  .storefront-banner-edit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .storefront-banner-page-picker .btn {
+    margin-left: 0;
+  }
+}

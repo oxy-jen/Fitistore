@@ -36,7 +36,7 @@
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/mainLogo-160.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/pwa/apple-touch-icon.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=home-search-header-layout-v1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=most-added-reference-cards-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/cookie-notice.css') }}?v=cookie-notice-20261127-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-gallery-purchase-dock-20261126-v2">
   {% if request.endpoint in ['public.checkout', 'public.track_order', 'admin.orders', 'customer.address_book'] %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endif %}
@@ -49,8 +49,8 @@
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=media-showcase-player-close-v4">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=home-header-search-v1">
-  {% if request.endpoint == 'public.home' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/home-header-search.css') }}?v=home-header-search-uiverse-v1">{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=most-added-reference-cards-v1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=two-row-storefront-header-20261203-v1">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-logos-sponsored-holo-v8">{% endif %}
   {% if request.endpoint == 'public.contact' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/contact-page.css') }}?v=contact-uiverse-chat-v3"><link rel="stylesheet" href="{{ url_for('static', filename='css/contact-live-chat-card.css') }}?v=contact-uiverse-chat-v1">{% endif %}
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio.css') }}?v=20261127-live-catalogue-v3">{% endif %}
@@ -58,6 +58,7 @@
   {% if request.endpoint == 'admin.email_center' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email.css') }}?v=admin-email-full-width-20261201-v1">{% endif %}
   {% if request.endpoint == 'admin.email_studio_messages' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email-studio-messages.css') }}?v=studio-messages-full-width-20261201-v1">{% endif %}
   {% if request.endpoint == 'admin.products' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-products.css') }}?v=admin-products-table-20261201-v1">{% endif %}
+  {% if request.endpoint in ['admin.storefront_banners', 'admin.storefront_banner_new', 'admin.storefront_banner_edit'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-storefront-banners.css') }}?v=page-banner-manager-v1">{% endif %}
   <script type="application/ld+json">
   {{ {"@context": "https://schema.org", "@type": "Organization", "name": settings.shop_name, "url": "https://fitystore.top/", "logo": url_for('static', filename='images/mainLogo-160.png', _external=True), "owner": {"@type": "Organization", "name": "Oxy-Jen Tech"}, "sameAs": ["https://www.facebook.com/oxy.jen.975729", "https://www.tiktok.com/@official_fitystore"]}|tojson }}
   </script>
@@ -67,10 +68,11 @@
   <meta name="google-site-verification" content="ZfoAom6cq3cfHBQw4NOz6s2TA8_1rBkte9rLF7owC8c" />
   <script defer src="{{ url_for('static', filename='js/cart.js') }}?v=cart-quick-add-20261126"></script>
   <script defer src="{{ url_for('static', filename='js/nav-overflow.js') }}?v=responsive-nav-overflow-20261125"></script>
-  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=media-showcase-player-dismiss-v1"></script>
+  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=most-added-reference-cards-v1"></script>
   <script defer src="{{ url_for('static', filename='js/cookie-notice.js') }}?v=cookie-notice-20261127-v1"></script>
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
   {% if request.endpoint == 'admin.sponsor_logos' %}<script defer src="{{ url_for('static', filename='js/sponsor-logo-admin.js') }}?v=sponsor-logo-admin-v3"></script>{% endif %}
+  {% if request.endpoint == 'admin.storefront_banners' %}<script defer src="{{ url_for('static', filename='js/admin-storefront-banners.js') }}?v=page-banner-manager-v1"></script>{% endif %}
   {% if request.endpoint == 'public.contact' %}<script defer src="{{ url_for('static', filename='js/contact-page.js') }}?v=contact-page-chat-v1"></script>{% endif %}
   {% if request.endpoint == 'support_admin.dashboard' %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v2"></script>
@@ -84,6 +86,7 @@
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<script defer src="{{ url_for('static', filename='js/design-studio-storefront.js') }}?v=20261126"></script>{% endif %}
 </head>
 <body{% if request.endpoint == 'public.upcoming' %} class="upcoming-page-body{% if focused_support_agent %} focused-support-agent{% endif %}"{% elif focused_support_agent %} class="focused-support-agent"{% endif %}>
+<a class="skip-to-content" href="#main-content">Skip to content</a>
 <svg class="icon-sprite" aria-hidden="true" focusable="false">
   <symbol id="icon-shop" viewBox="0 0 24 24"><path d="M4 10h16l-1 10H5L4 10Z"/><path d="M7 10V8a5 5 0 0 1 10 0v2"/></symbol>
   <symbol id="icon-calendar" viewBox="0 0 24 24"><path d="M7 3v4M17 3v4M4 9h16"/><rect x="4" y="5" width="16" height="16" rx="2"/></symbol>
@@ -113,46 +116,133 @@
   <symbol id="icon-headset" viewBox="0 0 24 24"><path d="M3 13v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M19 19a3 3 0 0 1-3 3h-3"/></symbol>
 </svg>
 {% if not focused_support_agent %}
-<header class="site-header neu-navigation{% if request.endpoint == 'public.shop' %} shop-header{% elif request.endpoint == 'public.home' %} home-header{% endif %}">
-  <a class="brand" href="{{ url_for('public.home') }}"><img src="{{ url_for('static', filename='images/mainLogo-160.png') }}" alt="FityStores logo">{% if request.endpoint == 'public.shop' %}<span class="brand-copy"><strong>{{ settings.shop_name }}</strong><small>{{ settings.tagline }}</small></span>{% else %}<span>{{ settings.shop_name }}</span>{% endif %}</a>
+<header class="site-header neu-navigation storefront-header{% if request.endpoint == 'public.shop' %} shop-header{% elif request.endpoint == 'public.home' %} home-header{% endif %}">
+  <a class="brand" href="{{ url_for('public.home') }}">
+    <img src="{{ url_for('static', filename='images/mainLogo-160.png') }}" alt="FityStores logo" width="58" height="58">
+    <span class="brand-copy"><strong>{{ settings.shop_name }}</strong><small>{{ settings.tagline }}</small></span>
+  </a>
 
-  <div class="header-account-slot">
-    {% if current_user.is_authenticated and current_user.is_admin %}
-      <div class="nav-profile nav-profile-group nav-profile-admin nav-item"><a class="nav-profile-account-link" aria-label="Admin dashboard" href="{{ url_for('admin.dashboard') }}"><span class="nav-profile-avatar" aria-hidden="true">{{ (current_user.username or 'A')[0]|upper }}</span><span class="nav-profile-label">{{ current_user.username or 'Admin' }}</span></a><details class="nav-profile-options"><summary aria-label="Admin options"><svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg></summary><div class="nav-profile-menu"><a href="{{ url_for('admin.dashboard') }}">Admin dashboard</a><a href="{{ url_for('support_admin.dashboard') }}">Support inbox</a><a href="{{ url_for('design_studio.index') }}">Design Studio</a><a href="{{ url_for('admin.upcoming_products') }}">Upcoming products</a><a href="{{ url_for('admin.media_showcases') }}">Media Showcases</a><a href="{{ url_for('admin.sponsor_logos') }}">Sponsor logos</a><a href="{{ url_for('admin.email_center') }}">Customer email</a><a href="{{ url_for('admin.email_studio_messages') }}">Studio messages</a><a href="{{ url_for('admin.email_studio') }}">Email Studio</a><form method="post" action="{{ url_for('admin.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form></div></details></div>
-    {% elif current_user.is_authenticated %}
-      <div class="nav-profile nav-profile-group nav-item"><a class="nav-profile-account-link" aria-label="My account" href="{{ url_for('customer.dashboard') }}"><span class="nav-profile-avatar" aria-hidden="true">{{ (current_user.display_name or current_user.email or 'C').strip()[0]|upper }}</span><span class="nav-profile-label">{{ current_user.display_name or 'My account' }}</span></a><details class="nav-profile-options"><summary aria-label="Account options"><svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg></summary><div class="nav-profile-menu"><p class="nav-profile-email">{{ current_user.email }}</p><a href="{{ url_for('customer.dashboard') }}">Account overview</a><a href="{{ url_for('customer.dashboard') }}#account-orders">My orders</a><a href="{{ url_for('customer.dashboard') }}#account-activity">Recent activity</a><a href="{{ url_for('customer.dashboard') }}#account-details">Profile and security</a><form method="post" action="{{ url_for('customer.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form></div></details></div>
-    {% else %}
-      <a class="nav-profile nav-profile-guest nav-item" aria-label="Sign in to your account" href="{{ url_for('customer.login') }}"><svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span>Sign in</span></a>
-    {% endif %}
+  <div class="header-utility-bar">
+    <nav class="header-utility-links" aria-label="Store information">
+      <a href="{{ url_for('public.about') }}">About</a>
+      <a href="{{ url_for('public.contact') }}">Help</a>
+      <a href="{{ whatsapp_text_link(settings, build_general_message(settings)) }}" target="_blank" rel="noopener noreferrer">Contact</a>
+      <a class="header-contact-phone" href="tel:{{ local_contact_number }}" aria-label="Call FityStores at {{ local_contact_number }}">
+        <svg class="icon" aria-hidden="true"><use href="#icon-phone"></use></svg>
+        <span>{{ local_contact_number[:4] }} {{ local_contact_number[4:7] }} {{ local_contact_number[7:] }}</span>
+      </a>
+    </nav>
+
+    <div class="header-utility-tools">
+      <span class="header-context-item" aria-label="Store currency">{{ settings.currency }}</span>
+      <span class="header-context-item" lang="en">English</span>
+      <div class="header-account-slot">
+        {% if current_user.is_authenticated and current_user.is_admin %}
+          <div class="nav-profile nav-profile-group nav-profile-admin">
+            <a class="nav-profile-account-link" aria-label="Admin dashboard" href="{{ url_for('admin.dashboard') }}">
+              <span class="nav-profile-avatar" aria-hidden="true">{{ (current_user.username or 'A')[0]|upper }}</span>
+              <span class="nav-profile-label">{{ current_user.username or 'Admin' }}</span>
+            </a>
+            <details class="nav-profile-options">
+              <summary aria-label="Admin options"><svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg></summary>
+              <div class="nav-profile-menu">
+                <a href="{{ url_for('admin.dashboard') }}">Admin dashboard</a>
+                <a href="{{ url_for('support_admin.dashboard') }}">Support inbox</a>
+                <a href="{{ url_for('design_studio.index') }}">Design Studio</a>
+                <a href="{{ url_for('admin.storefront_banners') }}">Page banners</a>
+                <a href="{{ url_for('admin.upcoming_products') }}">Upcoming products</a>
+                <a href="{{ url_for('admin.media_showcases') }}">Media Showcases</a>
+                <a href="{{ url_for('admin.sponsor_logos') }}">Sponsor logos</a>
+                <a href="{{ url_for('admin.email_center') }}">Customer email</a>
+                <a href="{{ url_for('admin.email_studio_messages') }}">Studio messages</a>
+                <a href="{{ url_for('admin.email_studio') }}">Email Studio</a>
+                <form method="post" action="{{ url_for('admin.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+              </div>
+            </details>
+          </div>
+        {% elif current_user.is_authenticated %}
+          <div class="nav-profile nav-profile-group">
+            <a class="nav-profile-account-link" aria-label="My account" href="{{ url_for('customer.dashboard') }}">
+              <span class="nav-profile-avatar" aria-hidden="true">{{ (current_user.display_name or current_user.email or 'C').strip()[0]|upper }}</span>
+              <span class="nav-profile-label">{{ current_user.display_name or 'My account' }}</span>
+            </a>
+            <details class="nav-profile-options">
+              <summary aria-label="Account options"><svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg></summary>
+              <div class="nav-profile-menu">
+                <p class="nav-profile-email">{{ current_user.email }}</p>
+                <a href="{{ url_for('customer.dashboard') }}">Account overview</a>
+                <a href="{{ url_for('customer.dashboard') }}#account-orders">My orders</a>
+                <a href="{{ url_for('customer.dashboard') }}#account-activity">Recent activity</a>
+                <a href="{{ url_for('customer.dashboard') }}#account-details">Profile and security</a>
+                <form method="post" action="{{ url_for('customer.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+              </div>
+            </details>
+          </div>
+        {% else %}
+          <a class="nav-profile nav-profile-guest" aria-label="Sign in to your account" href="{{ url_for('customer.login') }}">
+            <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span>Login</span>
+          </a>
+        {% endif %}
+      </div>
+    </div>
   </div>
-<nav id="nav" class="nav" aria-label="Primary navigation">
-    <a class="nav-item" data-nav-overflow-item data-nav-pinned data-nav-priority="90" href="{{ url_for('public.shop') }}" {% if request.endpoint == 'public.shop' %}aria-current="page"{% endif %}><svg class="icon"><use href="#icon-shop"></use></svg><span>Shop</span></a>
-    <a class="nav-upcoming-link nav-item{% if request.endpoint == 'public.cart' %} nav-cart-page-upcoming{% endif %}" data-nav-overflow-item data-nav-pinned data-nav-priority="85" href="{{ url_for('public.upcoming') }}" {% if request.endpoint == 'public.upcoming' %}aria-current="page"{% endif %}><svg class="icon"><use href="#icon-calendar"></use></svg><span>Upcoming</span></a>
-    <a class="cart-link nav-item{% if request.endpoint == 'public.shop' %} is-next-step{% endif %}" data-nav-pinned href="{{ url_for('public.cart') }}" aria-label="Shopping cart" {% if request.endpoint == 'public.cart' %}aria-current="page"{% endif %}><svg class="icon"><use href="#icon-cart"></use></svg><span data-cart-label>Cart</span><span data-cart-count aria-hidden="true">0</span></a>
-    <a class="nav-item" data-nav-overflow-item data-nav-priority="10" href="{{ url_for('public.about') }}"><svg class="icon"><use href="#icon-info"></use></svg><span>About</span></a>
-    <a class="nav-item" data-nav-overflow-item data-nav-priority="10" href="{{ url_for('public.contact') }}"><svg class="icon"><use href="#icon-phone"></use></svg><span>Contact</span></a>
-    <a class="nav-item" data-nav-overflow-item data-nav-priority="20" href="{{ url_for('public.reviews') }}"><svg class="icon"><use href="#icon-star"></use></svg><span>Reviews</span></a>
-    <a class="nav-item nav-track-order-link{% if request.endpoint == 'public.cart' %} nav-cart-context-track{% endif %}" data-nav-overflow-item{% if request.endpoint == 'public.cart' %} data-nav-pinned{% endif %} data-nav-priority="30" href="{{ url_for('public.track_order') }}"><svg class="icon"><use href="#icon-truck"></use></svg><span>Track order</span></a>
-    <a class="nav-item" data-nav-overflow-item data-nav-priority="20" href="{{ url_for('public.referrals') }}"><svg class="icon"><use href="#icon-star"></use></svg><span>Rewards</span></a>
-    <details class="nav-more" data-nav-more hidden>
-      <summary><svg class="icon"><use href="#icon-menu"></use></svg><span>More</span></summary>
-      <button class="nav-mobile-backdrop" type="button" data-nav-menu-backdrop aria-label="Close navigation menu" hidden></button>
-      <section class="nav-mobile-sheet" data-nav-mobile-sheet aria-label="All site navigation" hidden>
-        <header class="nav-mobile-sheet-header"><strong>Explore FityStores</strong><button type="button" data-nav-menu-close>Close</button></header>
-        <nav class="nav-mobile-sheet-links" data-nav-mobile-links aria-label="All pages"></nav>
-      </section>
-      <div class="nav-more-menu" data-nav-overflow-menu>{% if request.endpoint == 'public.cart' %}<a class="nav-cart-upcoming-more-link" href="{{ url_for('public.upcoming') }}"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg><span>Upcoming</span></a>{% endif %}</div>
-    </details>
-  </nav>
-  {% if request.endpoint == 'public.home' %}<form class="home-header-search" action="{{ url_for('public.shop') }}" method="get" role="search"><input class="home-header-search__input" id="home-product-search" name="q" type="search" placeholder="Search..." aria-label="Search products"><button class="home-header-search__submit" type="submit" aria-label="Search products"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" stroke-linejoin="round" stroke-linecap="round"></path></svg></button></form>{% endif %}
-  {% if request.endpoint == 'public.shop' %}<form class="header-shop-search" action="{{ url_for('public.shop') }}" data-search-autocomplete data-suggestions-url="{{ url_for('public.api_search_suggestions') }}"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg><input id="header-product-search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search for products..." aria-label="Search all products" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="header-product-search-suggestions" autocomplete="off"><input type="hidden" name="sort" value="{{ request.args.get('sort', 'newest') }}"><button class="header-shop-search-submit" type="submit">Search</button><div class="shop-search-suggestions" id="header-product-search-suggestions" role="listbox" data-search-suggestions hidden></div></form>{% endif %}
+
+  <div class="header-shopping-row">
+    {% set header_category_labels = {
+      'socks-essentials': 'Essentials',
+      'clothing-apparel': 'Clothing',
+      'shoes-footwear': 'Shoes',
+      'beauty-accessories': 'Accessories',
+      'bags-lifestyle': 'Lifestyle',
+      'other-products': 'Other'
+    } %}
+    <nav id="nav" class="nav" aria-label="Product categories and store pages">
+      {% for group in header_category_groups %}
+        <a class="nav-item nav-category-link" data-nav-overflow-item data-nav-priority="{{ 90 - loop.index0 * 5 }}" href="{{ url_for('public.shop', category_group=group.key) }}" {% if request.args.get('category_group', '') == group.key %}aria-current="page"{% endif %}><span>{{ header_category_labels.get(group.key, group.name) }}</span></a>
+      {% endfor %}
+      <a class="nav-upcoming-link nav-item{% if request.endpoint == 'public.cart' %} nav-cart-page-upcoming{% endif %}" data-nav-overflow-item data-nav-priority="45" href="{{ url_for('public.upcoming') }}" {% if request.endpoint == 'public.upcoming' %}aria-current="page"{% endif %}><span>Upcoming</span></a>
+      <a class="nav-item" data-nav-overflow-item data-nav-priority="25" href="{{ url_for('public.reviews') }}"><span>Reviews</span></a>
+      <a class="nav-item nav-track-order-link{% if request.endpoint == 'public.cart' %} nav-cart-context-track{% endif %}" data-nav-overflow-item{% if request.endpoint == 'public.cart' %} data-nav-pinned{% endif %} data-nav-priority="35" href="{{ url_for('public.track_order') }}"><span>Track order</span></a>
+      <a class="nav-item" data-nav-overflow-item data-nav-priority="20" href="{{ url_for('public.referrals') }}"><span>Rewards</span></a>
+      <details class="nav-more" data-nav-more hidden>
+        <summary><span>More</span></summary>
+        <button class="nav-mobile-backdrop" type="button" data-nav-menu-backdrop aria-label="Close navigation menu" hidden></button>
+        <section class="nav-mobile-sheet" data-nav-mobile-sheet aria-label="All site navigation" hidden>
+          <header class="nav-mobile-sheet-header"><strong>Explore FityStores</strong><button type="button" data-nav-menu-close>Close</button></header>
+          <nav class="nav-mobile-sheet-links" data-nav-mobile-links aria-label="All pages"></nav>
+        </section>
+        <div class="nav-more-menu" data-nav-overflow-menu>{% if request.endpoint == 'public.cart' %}<a class="nav-cart-upcoming-more-link" href="{{ url_for('public.upcoming') }}"><span>Upcoming</span></a>{% endif %}</div>
+      </details>
+    </nav>
+
+    <form class="header-shop-search header-store-search" action="{{ url_for('public.shop') }}" method="get" data-search-autocomplete data-suggestions-url="{{ url_for('public.api_search_suggestions') }}" role="search">
+      <label class="sr-only" for="header-product-category">Filter by product category</label>
+      <select id="header-product-category" name="category_group" aria-label="Filter by product category">
+        <option value="" {% if not request.args.get('category_group') %}selected{% endif %}>All</option>
+        {% for group in header_category_groups %}
+          <option value="{{ group.key }}" {% if request.args.get('category_group', '') == group.key %}selected{% endif %}>{{ group.name }}</option>
+        {% endfor %}
+      </select>
+      <label class="sr-only" for="header-product-search">Search products</label>
+      <input id="header-product-search" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="Search…" aria-label="Search all products" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="header-product-search-suggestions" autocomplete="off">
+      <input type="hidden" name="sort" value="{{ request.args.get('sort', 'newest') }}">
+      <button class="header-shop-search-submit" type="submit" aria-label="Search products"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg></button>
+      <div class="shop-search-suggestions" id="header-product-search-suggestions" role="listbox" data-search-suggestions hidden></div>
+    </form>
+
+    <a class="cart-link header-cart" href="{{ url_for('public.cart') }}" aria-label="Shopping cart" {% if request.endpoint == 'public.cart' %}aria-current="page"{% endif %}>
+      <svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg>
+      <span data-cart-label>Cart</span><span data-cart-count aria-hidden="true">0</span>
+    </a>
+  </div>
 </header>
 {% endif %}
-<main>
+<main id="main-content" tabindex="-1">
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}<div class="flash-wrap">{% for category, message in messages %}{% if category in ['otp-success', 'otp-error'] %}{% include "partials/otp_feedback.html" %}{% else %}<p class="flash {{ category }}">{{ message }}</p>{% endif %}{% endfor %}</div>{% endif %}
   {% endwith %}
   {% if not focused_support_agent and design_studio_designs.storefront_banner %}<div class="ds-storefront-placements ds-storefront-top" aria-label="Store promotions">{% for design in design_studio_designs.storefront_banner %}<iframe title="{{ design.title or design.name }}" sandbox="allow-scripts" src="{{ url_for('design_public.public_frame', design_id=design.id) }}" data-fity-studio-frame data-products="{{ product_api_data(design)|tojson|forceescape }}" loading="lazy"></iframe>{% endfor %}</div>{% endif %}
+  {% if storefront_banner_managed and storefront_banners and storefront_banner_page not in ['home', 'shop', 'upcoming'] %}{% include "partials/storefront_banner_carousel.html" %}{% endif %}
   {% block content %}{% endblock %}
 </main>
 {% if not focused_support_agent and design_studio_designs.storefront_section %}<div class="ds-storefront-placements ds-storefront-bottom" aria-label="More from FityStores">{% for design in design_studio_designs.storefront_section %}<iframe title="{{ design.title or design.name }}" sandbox="allow-scripts" src="{{ url_for('design_public.public_frame', design_id=design.id) }}" data-fity-studio-frame data-products="{{ product_api_data(design)|tojson|forceescape }}" loading="lazy"></iframe>{% endfor %}</div>{% endif %}

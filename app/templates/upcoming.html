@@ -2,6 +2,9 @@
 <div class="upcoming-dashboard">
   <div class="upcoming-page-layout">
     <main class="upcoming-main-column">
+      {% if storefront_banner_managed and storefront_banners %}
+      {% include "partials/storefront_banner_carousel.html" %}
+      {% else %}
       <section class="upcoming-landing-hero" aria-labelledby="upcoming-page-title">
         <div class="upcoming-landing-copy">
           <span class="upcoming-dash-kicker">FityStores Upcoming</span>
@@ -11,6 +14,7 @@
         </div>
         <div class="upcoming-hero-note"><span aria-hidden="true">✦</span><strong>Product sneak peek</strong><small>New arrivals appear here after the FityStores team adds them.</small></div>
       </section>
+      {% endif %}
 
       <section class="upcoming-light-panel upcoming-featured-section" aria-labelledby="upcoming-featured-title">
         <div class="upcoming-light-heading"><div><span class="upcoming-dash-kicker">New, not in the shop yet</span><h2 id="upcoming-featured-title">Featured collections</h2></div>{% if current_user.is_authenticated and current_user.is_admin %}<a class="upcoming-dash-text-link" href="{{ url_for('admin.upcoming_products') }}">Manage upcoming products &rarr;</a>{% endif %}</div>

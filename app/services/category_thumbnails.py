@@ -44,6 +44,10 @@ CATEGORY_GROUPS = (
     },
 )
 
+OTHER_SHOP_CATEGORY_GROUP = {"key": "other-products", "name": "Other products", "description": "More products from the FityStores catalogue."}
+SHOP_CATEGORY_GROUPS = (*CATEGORY_GROUPS, OTHER_SHOP_CATEGORY_GROUP)
+SHOP_CATEGORY_GROUPS_BY_KEY = {group["key"]: group for group in SHOP_CATEGORY_GROUPS}
+
 CATEGORY_GROUPS_BY_KEY = {group["key"]: group for group in CATEGORY_GROUPS}
 
 

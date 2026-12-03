@@ -439,7 +439,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       let pageSize=0;
       let currentPage=0;
       let pages=[];
-      const getPageSize=()=>window.matchMedia('(max-width: 600px)').matches?2:window.matchMedia('(max-width: 980px)').matches?4:5;
+      const getPageSize=()=>window.matchMedia('(max-width: 480px)').matches?2:4;
       const showPage=(index,{announce=false}={})=>{
         currentPage=Math.max(0,Math.min(index,pages.length-1));
         track.style.transform=`translate3d(${-currentPage*100}%,0,0)`;

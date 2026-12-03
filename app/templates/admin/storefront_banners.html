@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head admin-head">
+  <div>
+    <p class="eyebrow">Storefront content</p>
+    <h1>Page banners</h1>
+    <p>Manage hero banners by page. Drafts and disabled banners stay out of the storefront; existing Home, Shop, and Upcoming banners were carried over for editing.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('admin.dashboard') }}">Admin dashboard</a>
+  </div>
+</section>
+
+{% if not schema_ready %}
+<section class="form-card">
+  <h2>Banner storage needs setup</h2>
+  <p>Run <code>flask --app manage:app migrate-storefront-banners</code>, then reload this page.</p>
+</section>
+{% else %}
+<section class="storefront-banner-manager">
+  <form class="storefront-banner-page-picker" method="get" action="{{ url_for('admin.storefront_banners') }}">
+    <label for="storefront-banner-page">Manage banners on
+      <select id="storefront-banner-page" name="page">
+        {% for page_key, page_label in pages.items() %}
+        <option value="{{ page_key }}" {% if page == page_key %}selected{% endif %}>{{ page_label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn" type="submit">Show page</button>
+    <a class="btn primary" href="{{ url_for('admin.storefront_banner_new', page=page) }}">Add banner</a>
+  </form>
+
+  <form class="storefront-banner-settings" method="post" action="{{ url_for('admin.save_storefront_banner_settings') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="page_identifier" value="{{ page }}">
+    <label>Autoplay interval
+      <span class="storefront-banner-inline-field">
+        <input type="number" name="interval_seconds" min="5" max="120" step="1" value="{{ interval_seconds }}" required>
+        <span>seconds</span>
+      </span>
+    </label>
+    <label class="storefront-banner-managed-toggle">
+      <input type="checkbox" name="is_managed" value="1" {% if is_managed %}checked{% endif %}>
+      Use managed banners for this page
+      <small>When enabled, published banners replace the built-in hero on Home, Shop, and Upcoming pages.</small>
+    </label>
+    <button class="btn" type="submit">Save page settings</button>
+  </form>
+
+  {% if banners %}
+  <div class="storefront-banner-list">
+    {% for row in banners %}
+    {% set banner = row.banner %}
+    <article class="storefront-banner-card">
+      <div class="storefront-banner-card-image">
+        <img src="{{ row.image_url }}" alt="{{ banner.image_alt or banner.name }}" loading="lazy">
+      </div>
+      <div class="storefront-banner-card-copy">
+        <div class="storefront-banner-card-state">
+          <span>{{ banner.page_identifier|capitalize }}</span>
+          <span class="{{ 'is-published' if banner.is_published else 'is-draft' }}">{{ 'Published' if banner.is_published else 'Draft' }}</span>
+          <span class="{{ 'is-enabled' if banner.is_enabled else 'is-disabled' }}">{{ 'Enabled' if banner.is_enabled else 'Disabled' }}</span>
+        </div>
+        <h2>{{ banner.name }}</h2>
+        <p>{{ banner.eyebrow }}{% if banner.eyebrow and banner.heading %} · {% endif %}{{ banner.heading }}{% if banner.heading_accent %} {{ banner.heading_accent }}{% endif %}</p>
+        {% if banner.description %}<p>{{ banner.description }}</p>{% endif %}
+        <div class="storefront-banner-card-actions">
+          <a class="btn" href="{{ url_for('admin.storefront_banner_edit', banner_id=banner.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('admin.storefront_banner_action', banner_id=banner.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="{{ 'unpublish' if banner.is_published else 'publish' }}">
+            <button class="btn primary" type="submit">{{ 'Unpublish' if banner.is_published else 'Publish' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.storefront_banner_action', banner_id=banner.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="toggle">
+            <button class="btn" type="submit">{{ 'Disable' if banner.is_enabled else 'Enable' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.storefront_banner_action', banner_id=banner.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="up">
+            <button class="btn" type="submit" aria-label="Move {{ banner.name }} earlier">Move up</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.storefront_banner_action', banner_id=banner.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="down">
+            <button class="btn" type="submit" aria-label="Move {{ banner.name }} later">Move down</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.storefront_banner_action', banner_id=banner.id) }}" data-confirm-banner-delete>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="delete">
+            <button class="btn storefront-banner-delete" type="submit">Delete</button>
+          </form>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <section class="empty storefront-banner-empty">
+    <h2>No banners for {{ pages[page] }}</h2>
+    <p>Add a banner with an image, message, and optional buttons. It stays as a draft until you publish it.</p>
+    <a class="btn primary" href="{{ url_for('admin.storefront_banner_new', page=page) }}">Add the first banner</a>
+  </section>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

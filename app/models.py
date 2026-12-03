@@ -152,6 +152,46 @@ class SponsorLogo(TimestampMixin, db.Model):
     )
 
 
+class StorefrontBanner(TimestampMixin, db.Model):
+    __tablename__ = "storefront_banner"
+    id = db.Column(db.Integer, primary_key=True)
+    page_identifier = db.Column(db.String(40), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    eyebrow = db.Column(db.String(100), nullable=False, default="", server_default="")
+    heading = db.Column(db.String(180), nullable=False)
+    heading_accent = db.Column(db.String(120), nullable=False, default="", server_default="")
+    description = db.Column(db.String(500), nullable=False, default="", server_default="")
+    image_path = db.Column(db.String(1000), nullable=False, default="", server_default="")
+    image_alt = db.Column(db.String(255), nullable=False, default="", server_default="")
+    filename = db.Column(db.String(255), nullable=False, default="", server_default="")
+    storage_backend = db.Column(db.String(20), nullable=False, default="local", server_default="local")
+    cloudinary_public_id = db.Column(db.String(255))
+    theme = db.Column(db.String(8), nullable=False, default="dark", server_default="dark")
+    button_label = db.Column(db.String(60), nullable=False, default="", server_default="")
+    button_url = db.Column(db.String(1000), nullable=False, default="", server_default="")
+    secondary_button_label = db.Column(db.String(60), nullable=False, default="", server_default="")
+    secondary_button_url = db.Column(db.String(1000), nullable=False, default="", server_default="")
+    display_order = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    is_published = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false(), index=True)
+    is_enabled = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true(), index=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL"))
+    __table_args__ = (
+        CheckConstraint("theme IN ('dark','light')", name="ck_storefront_banner_theme"),
+        CheckConstraint("display_order >= 0", name="ck_storefront_banner_order_nonnegative"),
+    )
+
+
+class StorefrontBannerSettings(db.Model):
+    __tablename__ = "storefront_banner_settings"
+    page_identifier = db.Column(db.String(40), primary_key=True)
+    interval_ms = db.Column(db.Integer, nullable=False, default=7500, server_default="7500")
+    is_managed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    __table_args__ = (
+        CheckConstraint("interval_ms BETWEEN 5000 AND 120000", name="ck_storefront_banner_interval"),
+    )
+
+
 class CartAddCount(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey("product.id", ondelete="CASCADE"), primary_key=True)
     add_count = db.Column(db.Integer, nullable=False, default=0)

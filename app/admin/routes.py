@@ -3943,3 +3943,12 @@ register_sponsor_logo_routes(
     store_admin_image_upload=store_admin_image_upload,
     cleanup_admin_image_upload=cleanup_admin_image_upload,
 )
+
+from app.admin.storefront_banners import register_storefront_banner_routes
+
+register_storefront_banner_routes(
+    admin_bp,
+    validate_image_bytes=validate_image_bytes,
+    store_admin_image_upload=store_admin_image_upload,
+    cleanup_admin_image_upload=cleanup_admin_image_upload,
+)

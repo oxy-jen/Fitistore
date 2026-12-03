@@ -35,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
           original.matches('a') && original.href === item.href
         ))
       ),
+      ...Array.from(siteHeader?.querySelectorAll('.header-utility-links a') || []),
     ];
     for (const item of mobileItems) {
       const source = item.matches('a') ? item : item.querySelector('.nav-profile-account-link');

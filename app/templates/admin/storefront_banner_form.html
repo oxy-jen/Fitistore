@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+{% set values = form_data or {} %}
+<section class="page-head admin-head">
+  <div>
+    <p class="eyebrow">Storefront content</p>
+    <h1>{{ 'Edit banner' if banner else 'Add a banner' }}</h1>
+    <p>Write accessible banner copy, upload its image, and add up to two buttons. New banners are saved as drafts.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('admin.storefront_banners', page=page) }}">Back to page banners</a>
+  </div>
+</section>
+
+<form class="storefront-banner-edit-form" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="storefront-banner-edit-grid">
+    <section class="form-card">
+      <label>Internal banner name
+        <input type="text" name="name" maxlength="120" value="{{ values.get('name', banner.name if banner else '') }}" required>
+        <small>Only shown in admin.</small>
+      </label>
+      <label>Page
+        <select name="page_identifier" required>
+          {% for page_key, page_label in pages.items() %}
+          <option value="{{ page_key }}" {% if (values.get('page_identifier', page) == page_key) %}selected{% endif %}>{{ page_label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Small top line
+        <input type="text" name="eyebrow" maxlength="100" value="{{ values.get('eyebrow', banner.eyebrow if banner else '') }}" placeholder="Fity finds">
+      </label>
+      <label>Main heading
+        <input type="text" name="heading" maxlength="180" value="{{ values.get('heading', banner.heading if banner else '') }}" required>
+      </label>
+      <label>Accent heading line
+        <input type="text" name="heading_accent" maxlength="120" value="{{ values.get('heading_accent', banner.heading_accent if banner else '') }}" placeholder="Your everyday favourite">
+      </label>
+      <label>Supporting text
+        <textarea name="description" rows="3" maxlength="500">{{ values.get('description', banner.description if banner else '') }}</textarea>
+      </label>
+      <label>Text theme
+        <select name="theme">
+          <option value="dark" {% if values.get('theme', banner.theme if banner else 'dark') == 'dark' %}selected{% endif %}>Light text for a darker image</option>
+          <option value="light" {% if values.get('theme', banner.theme if banner else 'dark') == 'light' %}selected{% endif %}>Dark text for a lighter image</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="form-card">
+      <h2>Banner image</h2>
+      {% if image_url %}
+      <div class="storefront-banner-form-preview"><img src="{{ image_url }}" alt="{{ banner.image_alt or banner.name }}"></div>
+      {% endif %}
+      <label>{{ 'Replace image' if banner else 'Image' }}
+        <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" {% if not banner %}required{% endif %}>
+        <small>{% if banner %}Leave empty to keep the current image.{% else %}Choose a JPG, PNG, WebP, or GIF image.{% endif %}</small>
+      </label>
+      <label>Image description
+        <input type="text" name="image_alt" maxlength="255" value="{{ values.get('image_alt', banner.image_alt if banner else '') }}" placeholder="Describe the important content in the image">
+      </label>
+      <hr>
+      <h2>First button <small>(optional)</small></h2>
+      <label>Button label
+        <input type="text" name="button_label" maxlength="60" value="{{ values.get('button_label', banner.button_label if banner else '') }}" placeholder="Shop now">
+      </label>
+      <label>Button destination
+        <input type="text" name="button_url" maxlength="1000" value="{{ values.get('button_url', banner.button_url if banner else '') }}" placeholder="/shop or https://example.com">
+      </label>
+      <hr>
+      <h2>Second button <small>(optional)</small></h2>
+      <label>Button label
+        <input type="text" name="secondary_button_label" maxlength="60" value="{{ values.get('secondary_button_label', banner.secondary_button_label if banner else '') }}" placeholder="Track order">
+      </label>
+      <label>Button destination
+        <input type="text" name="secondary_button_url" maxlength="1000" value="{{ values.get('secondary_button_url', banner.secondary_button_url if banner else '') }}" placeholder="/track">
+      </label>
+    </section>
+  </div>
+  <div class="storefront-banner-form-actions">
+    <button class="btn primary" type="submit">{{ 'Save changes' if banner else 'Save as draft' }}</button>
+    <a class="btn" href="{{ url_for('admin.storefront_banners', page=page) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

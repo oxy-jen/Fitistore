@@ -2,6 +2,9 @@
 <div class="home-market">
   <section class="market-hero home-shop-start" aria-label="Start shopping">
     <div class="market-main">
+      {% if storefront_banner_managed and storefront_banners %}
+      {% include "partials/storefront_banner_carousel.html" %}
+      {% else %}
       <div class="market-banner home-banner" data-home-banner data-interval="7500" role="region" aria-roledescription="carousel" aria-label="FityStores featured collections">
         <article class="home-banner-slide home-banner-slide--dark home-banner-slide--black-friday is-active" data-home-banner-slide aria-label="1 of 4: Get ready for Black Friday">
           <img class="home-banner-photo" src="{{ url_for('static', filename='images/home-banner/home3banner.webp') }}" alt="Black Friday FityStores fashion and footwear offer" fetchpriority="high">
@@ -56,6 +59,7 @@
           <button class="home-banner-arrow" type="button" data-home-banner-next aria-label="Next banner"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
         </div>
       </div>
+      {% endif %}
       <div class="home-banner-benefits" aria-label="FityStores service benefits"><article><svg class="icon" aria-hidden="true"><use href="#icon-shield"></use></svg><div><strong>Quality products</strong><span>Trusted and verified</span></div></article><article><svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg><div><strong>Fast delivery</strong><span>To your doorstep</span></div></article><article><svg class="icon" aria-hidden="true"><use href="#icon-headset"></use></svg><div><strong>Customer support</strong><span>We’re here to help</span></div></article></div>
     </div>
   </section>

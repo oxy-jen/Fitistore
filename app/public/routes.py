@@ -22,9 +22,20 @@ from app.services.mamba_collection import mamba_products_query
 from app.services.media_showcases import showcases_by_placement
 from app.services.upcoming_products import upcoming_product_schema_ready
 from app.services.product_likes import product_like_schema_ready
-from app.services.category_thumbnails import CATEGORY_GROUPS, category_group_key, category_thumbnails_schema_ready
+from app.services.category_thumbnails import (
+    CATEGORY_GROUPS,
+    OTHER_SHOP_CATEGORY_GROUP,
+    SHOP_CATEGORY_GROUPS,
+    SHOP_CATEGORY_GROUPS_BY_KEY,
+    category_group_key,
+    category_thumbnails_schema_ready,
+)
 from app.services.home_category_cards import get_home_category_cards
 from app.services.sponsor_logos import get_active_sponsor_logos
+from app.services.storefront_banners import (
+    storefront_banner_context,
+    storefront_banner_page_for_request,
+)
 from app.services.product_discounts import current_discounted_products, discounted_products_query
 from app.services.whatsapp import LOCAL_CONTACT_NUMBER, build_general_message, build_mamba_suggestion_message, product_whatsapp_link, whatsapp_link, whatsapp_text_link
 from app.services.product_images import product_display_image, product_gallery_images, product_image_alt, product_image_url, valid_product_image
@@ -35,9 +46,6 @@ from flask_login import current_user, logout_user
 public_bp = Blueprint("public", __name__)
 PRODUCTS_PER_PAGE = 8
 SHOP_CATEGORY_PREVIEW_LIMIT = 12
-OTHER_SHOP_CATEGORY_GROUP = {"key": "other-products", "name": "Other products", "description": "More products from the FityStores catalogue."}
-SHOP_CATEGORY_GROUPS = (*CATEGORY_GROUPS, OTHER_SHOP_CATEGORY_GROUP)
-SHOP_CATEGORY_GROUPS_BY_KEY = {group["key"]: group for group in SHOP_CATEGORY_GROUPS}
 SEARCH_SUGGESTION_LIMIT = 8
 SHOP_SORT_OPTIONS = ("newest", "name", "price-low", "price-high")
 
@@ -163,7 +171,7 @@ def helpers():
         if endpoint.startswith("public.") and not private_path and not excluded_endpoint and not request.path.startswith("/checkout"):
             from app.services.design_studio import active_designs
             storefront_designs = active_designs()
-    return {"settings": current_settings(), "money": money, "split_options": split_options, "product_display_image": product_display_image, "product_gallery_images": product_gallery_images, "product_image_url": product_image_url, "product_image_alt": product_image_alt, "product_image_crop_settings": product_image_crop_settings, "valid_product_image": valid_product_image, "product_whatsapp_link": product_whatsapp_link, "whatsapp_text_link": whatsapp_text_link, "build_general_message": build_general_message, "local_contact_number": LOCAL_CONTACT_NUMBER, "category_group_key": category_group_key, "footer_products": footer_products[:3], "footer_product_groups": footer_product_groups, "design_studio_designs": storefront_designs, "product_api_data": product_api_data, "current_year": datetime.now().year}
+    return {"settings": current_settings(), "money": money, "split_options": split_options, "product_display_image": product_display_image, "product_gallery_images": product_gallery_images, "product_image_url": product_image_url, "product_image_alt": product_image_alt, "product_image_crop_settings": product_image_crop_settings, "valid_product_image": valid_product_image, "product_whatsapp_link": product_whatsapp_link, "whatsapp_text_link": whatsapp_text_link, "build_general_message": build_general_message, "local_contact_number": LOCAL_CONTACT_NUMBER, "category_group_key": category_group_key, "header_category_groups": SHOP_CATEGORY_GROUPS, "footer_products": footer_products[:3], "footer_product_groups": footer_product_groups, "design_studio_designs": storefront_designs, "product_api_data": product_api_data, "current_year": datetime.now().year, **storefront_banner_context(storefront_banner_page_for_request())}
 
 def product_query(category_group_override=None, sort_override=None):
     q = request.args.get("q", "").strip()

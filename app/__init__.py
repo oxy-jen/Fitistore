@@ -11,7 +11,7 @@ from werkzeug.security import generate_password_hash
 
 from config import Config
 from .extensions import db, login_manager, csrf, socketio
-from .models import AdminUser, CartAddCount, Category, CategoryThumbnail, CustomerProfile, MediaShowcase, MambaCollection, MambaCollectionItem, Order, OrderItem, Product, ProductDisplayNote, ProductImage, ReferralClick, ShopSettings, SponsorLogo, UpcomingProduct
+from .models import AdminUser, CartAddCount, Category, CategoryThumbnail, CustomerProfile, MediaShowcase, MambaCollection, MambaCollectionItem, Order, OrderItem, Product, ProductDisplayNote, ProductImage, ReferralClick, ShopSettings, SponsorLogo, StorefrontBanner, StorefrontBannerSettings, UpcomingProduct
 from .services.product_images import ImageStorageError, legacy_local_image_path, upload_image_bytes
 
 DEFAULT_CATEGORIES = [
@@ -183,6 +183,7 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
     app.extensions["design_studio_schema_ready"] = None
     app.extensions["home_category_card_schema_ready"] = None
     app.extensions["sponsor_logo_schema_ready"] = None
+    app.extensions["storefront_banner_schema_ready"] = None
     if initialize_media_showcases and not app.testing:
         with app.app_context():
             ensure_product_variant_discount_schema()
@@ -268,6 +269,17 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
                 app.extensions["product_display_note_schema_ready"] = False
                 app.logger.error(
                     "Automatic product display note setup failed (%s). Product pages will use their default option guidance; the next app startup will retry.",
+                    type(exc).__name__,
+                )
+            from .services.storefront_banners import ensure_storefront_banner_schema
+            try:
+                ensure_storefront_banner_schema()
+                app.extensions["storefront_banner_schema_ready"] = True
+                app.logger.info("Storefront banner storage is ready.")
+            except Exception as exc:
+                app.extensions["storefront_banner_schema_ready"] = False
+                app.logger.error(
+                    "Automatic storefront banner setup failed (%s). Existing page banners will remain available; the next app startup will retry.",
                     type(exc).__name__,
                 )
     return app
@@ -1821,6 +1833,21 @@ def register_cli(app: Flask):
             ) from None
         app.extensions["sponsor_logo_schema_ready"] = True
         click.echo("Homepage sponsor-logo schema is ready. No existing records were changed.")
+
+    @app.cli.command("migrate-storefront-banners")
+    def migrate_storefront_banners():
+        """Create banner storage and migrate existing storefront hero content."""
+        from .services.storefront_banners import ensure_storefront_banner_schema
+        try:
+            ensure_storefront_banner_schema()
+        except Exception as exc:
+            raise click.ClickException(
+                f"Storefront banner migration failed ({type(exc).__name__}); existing page content was not changed."
+            ) from None
+        app.extensions["storefront_banner_schema_ready"] = True
+        click.echo(
+            "Storefront banner schema is ready. Existing storefront heroes are available to edit."
+        )
 
     @app.cli.command("export-product-image-map")
     @click.option("--output", "output_path", type=click.Path(dir_okay=False, path_type=Path), help="Write CSV mapping to this file instead of stdout.")
