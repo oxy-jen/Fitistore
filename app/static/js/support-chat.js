@@ -1162,6 +1162,7 @@
           client_message_id: pendingInitialMessage.id,
         }),
       });
+      const initialMessageId = pendingInitialMessage.id;
       conversation = data.conversation;
       updateConversation(conversation);
       ensureSocketClient();
@@ -1182,6 +1183,7 @@
       updateMessagePolling();
       prechatForm.reset();
       pendingInitialMessage = null;
+      if (data.connect_to_agent) await requestCustomerCare(initialMessageId);
     } catch (requestError) {
       prechatError.textContent = requestError.message;
       prechatError.hidden = false;

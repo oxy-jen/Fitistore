@@ -88,10 +88,36 @@ def support_bot_opening(
         conversation=conversation,
         current_message_id=current_message_id,
     )
+    starts_with_welcome = answer.startswith(
+        (
+            "Hello!",
+            "Hi there!",
+            "Hey!",
+            "Good morning!",
+            "Good afternoon!",
+            "Good evening!",
+            "Sasa!",
+            "Habari!",
+            "Niaje!",
+            "Poa!",
+            "Safi kabisa!",
+            "Hello again!",
+            "Hi again!",
+        )
+    )
+    identifies_assistant = any(
+        phrase in answer.casefold()
+        for phrase in (
+            "fitystores virtual assistant",
+            "fitystores assistant",
+            "automated assistant",
+        )
+    )
     return {
         "body": (
-            f"Hi {first_name}, I’m the FityStores virtual assistant. "
-            f"{answer}"
+            answer
+            if starts_with_welcome or identifies_assistant
+            else f"Hi {first_name}, I’m the FityStores virtual assistant. {answer}"
         ),
         "quick_replies": replies,
     }

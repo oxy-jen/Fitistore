@@ -77,6 +77,7 @@ from app.services.support_chat import (
 )
 from app.services.support_bot_knowledge import (
     answer_support_question,
+    support_human_handover_requested,
     update_unknown_question_status,
 )
 from app.services.orders import order_progress_steps
@@ -958,6 +959,11 @@ def create_conversation():
             "message": message_payload(message),
             "bot_message": message_payload(bot_message),
             "quick_replies": opening["quick_replies"],
+            "connect_to_agent": (
+                conversation.status == "waiting"
+                and not conversation.escalation_requested_at
+                and support_human_handover_requested(body)
+            ),
             "created": created,
         }
     ), 201 if message_created else 200
@@ -1307,7 +1313,15 @@ def customer_send_message(public_id: str):
                 if not order_detail_step
                 else None
             )
-            if order_detail_step and attachment:
+            if support_human_handover_requested(body) and not attachment:
+                answer, quick_replies = answer_support_question(
+                    conversation.topic,
+                    body,
+                    conversation=conversation,
+                    current_message_id=message.id,
+                )
+                connect_to_agent = True
+            elif order_detail_step and attachment:
                 answer = (
                     "I’ve received your file. To continue with your order, "
                     + support_order_detail_prompt(order_detail_step)
@@ -1334,6 +1348,7 @@ def customer_send_message(public_id: str):
                     conversation=conversation,
                     current_message_id=message.id,
                 )
+                connect_to_agent = support_human_handover_requested(body)
             if close_conversation:
                 conversation.status = "closed"
                 conversation.updated_at = datetime.utcnow()
@@ -1398,12 +1413,24 @@ def customer_request_agent(public_id: str):
             sender_account_id=customer.id,
         ).first()
         prior_bot_message = _bot_message_for_trigger(conversation, prior_message_id)
-        if (
-            not prior_customer_message
-            or _order_decision(prior_customer_message.body) is not False
-            or not prior_bot_message
-            or ORDER_SUPPORT_HANDOFF_MARKER not in prior_bot_message.body
-        ):
+        order_handoff = bool(
+            prior_customer_message
+            and _order_decision(prior_customer_message.body) is False
+            and prior_bot_message
+            and ORDER_SUPPORT_HANDOFF_MARKER in prior_bot_message.body
+        )
+        explicit_handoff = bool(
+            prior_customer_message
+            and support_human_handover_requested(prior_customer_message.body)
+            and prior_bot_message
+            and (
+                "connect you with customer care"
+                in prior_bot_message.body.casefold()
+                or "connect you to customer care"
+                in prior_bot_message.body.casefold()
+            )
+        )
+        if not prior_customer_message or not (order_handoff or explicit_handoff):
             return jsonify({"error": "The customer-care request could not be verified."}), 409
     if conversation.status == "closed":
         return jsonify({"error": "This conversation is closed."}), 409

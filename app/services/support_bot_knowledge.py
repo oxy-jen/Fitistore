@@ -46,13 +46,15 @@ _PRODUCT_ALIASES = {
     "shoes": ("shoe", "shoes", "sneaker", "sneakers", "trainers"),
 }
 _PRODUCT_INTENT_TERMS = {
-    "available", "availability", "buy", "cheapest", "colour", "colours",
-    "color", "colors", "cost", "discount", "discounts", "expensive",
+    "available", "availability", "buy", "cheap", "cheaper", "cheapest",
+    "colour", "colours", "color", "colors", "cost", "discount", "discounts",
+    "expensive",
     "image", "images", "in stock", "new arrival", "new arrivals", "photo",
     "photos", "picture", "pictures", "price", "prices", "product",
-    "products", "recommend", "recommendation", "restock", "size", "sizes",
+    "popular", "products", "recommend", "recommendation", "restock",
+    "shop", "size", "sizes", "surprise",
     "stock", "variant", "variants", "black", "white", "red", "blue", "ones",
-    "more than one",
+    "more than one", "what do you have",
 }
 _ORDER_STATUS_TERMS = {
     "arrive", "cancel", "cancellation", "change", "confirm", "confirmation",
@@ -69,15 +71,18 @@ _PAYMENT_STATUS_QUESTION_TERMS = {
     "payment failed", "payment not confirmed", "payment not received",
     "order not confirmed", "unpaid", "partially paid", "payment uncertain",
     "reconciliation required", "payment successful", "did my payment fail",
-    "has my payment failed",
+    "has my payment failed", "payment pending", "pending payment",
+    "why is my payment pending", "payment still processing",
+    "problem with my payment", "payment problem", "payment issue",
 }
 _DELIVERY_TERMS = {
     "collect", "collection", "deliver", "delivery", "shipping",
 }
 _HUMAN_TERMS = (
-    "administrator", "customer care", "human", "live agent", "real person",
+    "administrator", "customer care", "customer support", "human", "live agent",
+    "owner", "real person", "support team",
     "speak to someone", "talk to someone", "talk to a person", "talk to a human",
-    "talk to an agent",
+    "talk to an agent", "speak to a person", "speak to a human",
 )
 _HUMAN_REPLY = {"label": "Connect me to customer care", "action": "escalate"}
 _TOPIC_REPLIES = (
@@ -115,6 +120,313 @@ def _has_any(text: str, phrases) -> bool:
     return any(_contains_phrase(text, phrase) for phrase in phrases)
 
 
+_GREETING_RESPONSES = {
+    _normalize("Hello"): "Hello! Welcome to FityStores. How can I help you today?",
+    _normalize("Hi"): "Hi there! Welcome to FityStores. What are you looking for today?",
+    _normalize("Hey"): "Hey! Glad to have you here. How can I assist you?",
+    _normalize("Good morning"): "Good morning! Welcome to FityStores. How can I help?",
+    _normalize("Good afternoon"): "Good afternoon! What can I help you find today?",
+    _normalize("Good evening"): "Good evening! Welcome to FityStores.",
+    _normalize("Hae"): "Hey! Welcome to FityStores. How can I help you?",
+    _normalize("Sasa"): "Sasa! Karibu FityStores. Unatafuta nini leo?",
+    _normalize("Habari"): "Habari! Karibu FityStores. How can I assist you?",
+    _normalize("Hi there"): "Hello! What can I help you with today?",
+    _normalize("Anyone there?"): "Yes! I'm here and ready to help. What do you need?",
+    _normalize("Are you online?"): (
+        "Yes! You can ask me about products, prices, orders and delivery."
+    ),
+    _normalize("Can you help me?"): "Of course! Tell me what you need help with.",
+    _normalize("I need assistance"): (
+        "I'm happy to help. Is it about a product, an order or something else?"
+    ),
+    _normalize("Hello there"): "Hello! Welcome to FityStores. How can I help you today?",
+    _normalize("Hey there"): "Hey! Glad to have you here. How can I assist you?",
+    _normalize("Are you there?"): "Yes! I'm here and ready to help. What do you need?",
+    _normalize("Anybody there?"): "Yes! I'm here and ready to help. What do you need?",
+    _normalize("Niaje"): "Niaje! Karibu FityStores.",
+    _normalize("Mambo"): "Poa! Unatafuta nini leo?",
+    _normalize("Poa?"): "Safi kabisa! Nikusaidie aje?",
+}
+
+_CONVERSATIONAL_RESPONSES = {
+    _normalize("Who are you?"): (
+        "I'm the FityStores virtual assistant. I can help with products, prices, "
+        "orders and customer support."
+    ),
+    _normalize("Are you a bot?"): (
+        "Yes! I'm FityStores' automated assistant. I can help you find information quickly."
+    ),
+    _normalize("What can you do?"): (
+        "I can help you explore products, check prices, find order information "
+        "and answer common questions."
+    ),
+    _normalize("Are you human?"): (
+        "I'm an automated assistant, but I'm here to make shopping easier for you!"
+    ),
+    _normalize("What's your name?"): "I'm the FityStores assistant.",
+    _normalize("Do you understand English?"): "Yes! You can communicate with me in English.",
+    _normalize("Do you understand Kiswahili?"): (
+        "Ndiyo! Unaweza kuzungumza nami kwa Kiswahili."
+    ),
+    _normalize("Thank you"): "You're very welcome! Happy to help.",
+    _normalize("Thank you so much"): "You're very welcome! Happy to help.",
+    _normalize("Thanks"): "You're welcome!",
+    _normalize("Thanks so much"): "You're welcome!",
+    _normalize("Many thanks"): "You're very welcome! Happy to help.",
+    _normalize("Asante"): "Karibu sana!",
+    _normalize("Thanks a lot"): "It's my pleasure!",
+    _normalize("That's helpful"): "Glad I could help!",
+    _normalize("Perfect"): "Great! Let me know if you need anything else.",
+    _normalize("Nice"): "Glad you like it!",
+    _normalize("Awesome"): "Awesome! What else can I help you with?",
+    _normalize("Good job"): "Thank you! We appreciate you choosing FityStores.",
+    _normalize("Cool"): "Great! I'm here if you need anything else.",
+    _normalize("Bye"): "Goodbye! Thanks for visiting FityStores.",
+    _normalize("Goodbye"): "Take care, and we hope to serve you again!",
+    _normalize("See you"): "See you next time!",
+    _normalize("Goodnight"): "Goodnight! Thank you for shopping with FityStores.",
+    _normalize("Talk later"): "Sure! I'll be here when you need assistance.",
+    _normalize("That's all"): "Alright! Thank you for visiting FityStores.",
+    _normalize("I'm done"): "No problem. Have a wonderful day!",
+    _normalize("See you soon"): "We look forward to serving you again!",
+    _normalize("See you later"): "See you next time!",
+    _normalize("Talk to you later"): "Sure! I'll be here when you need assistance.",
+    _normalize("I want to shop"): (
+        "Wonderful! Browse our current products here: {shop_url}. "
+        "Tell me what you're looking for and I'll check the latest details."
+    ),
+    _normalize("I'm looking for something"): "Sure! Tell me what you're looking for.",
+    _normalize("I want to buy"): (
+        "Great! Browse the current catalogue and tell me which product you'd like: "
+        "{shop_url}"
+    ),
+    _normalize("Help me choose"): (
+        "Of course! Tell me what type of product, colour, size or budget you have in mind."
+    ),
+    _normalize("I'm just browsing"): (
+        "That's perfectly fine! Take your time exploring our collection."
+    ),
+    _normalize("I'm not sure"): "No worries! Tell me what you're considering and I'll help.",
+    _normalize("Let me think"): "Of course. Take your time.",
+    _normalize("I'll come back later"): "You're welcome anytime!",
+    _normalize("I'm confused"): "No problem. Tell me which part you'd like me to explain.",
+    _normalize("I don't know what to buy"): (
+        "Let's start with what type of product you're interested in."
+    ),
+    _normalize("Maybe later"): "That's okay! We'll be happy to assist whenever you're ready.",
+    _normalize("Okay"): "Alright! Is there anything else I can help you with?",
+    _normalize("Ok"): "Great! Let me know if you need anything.",
+    _normalize("K"): "Alright!",
+    _normalize("Yes"): "Great! Please tell me a little more so I can help.",
+    _normalize("No"): "No problem! What else can I help you with?",
+    _normalize("Sure"): "Perfect!",
+    _normalize("Hmm"): "Take your time. What would you like to know?",
+    _normalize("Wow"): "Glad you like it!",
+    _normalize("Really?"): "Yes! Let me help you check the details.",
+    _normalize("Why?"): "I'll gladly explain. Which part are you referring to?",
+    _normalize("How?"): "Sure! Let me walk you through it.",
+    _normalize("What?"): "What would you like me to clarify?",
+    _normalize("Wait"): "No problem. Take your time.",
+    _normalize("Help"): "I'm here! What do you need help with?",
+    _normalize("Nataka kununua"): "Karibu! Unataka kununua bidhaa gani?",
+    _normalize("Asante sana"): "Karibu sana! Tunafurahi kukuhudumia.",
+    _normalize("Sawa basi"): "Sawa! Tuko hapa ukihitaji msaada.",
+    _normalize("Nitumie picha"): "Sawa! Ni bidhaa gani ungependa kuona picha zake?",
+    _normalize("Niko interested"): (
+        "Vizuri! Ungependa kujua zaidi kuhusu bidhaa gani?"
+    ),
+    _normalize("I'm disappointed"): (
+        "I'm sorry about that. Please tell me what happened so we can help."
+    ),
+    _normalize("This is frustrating"): (
+        "I understand. Let me help you find a solution."
+    ),
+    _normalize("I have a complaint"): (
+        "I'm listening. Please explain the issue so we can assist."
+    ),
+    _normalize("You made a mistake"): (
+        "I'm sorry. Let me help you report and resolve the issue."
+    ),
+    _normalize("This is bad service"): (
+        "We're sorry to hear that. Your feedback matters to us."
+    ),
+    _normalize("Why is the website slow?"): (
+        "Sorry for the inconvenience. I can't diagnose live performance from chat. "
+        "Try reloading the page and checking your connection; if it continues, "
+        "please contact customer care."
+    ),
+    _normalize("How do I use this website?"): (
+        "Browse products here: {shop_url}. Open a product to check its current details, "
+        "add it to your cart, then sign in with a verified email to complete checkout: "
+        "{checkout_url}."
+    ),
+    _normalize("Why can't I add products to my cart?"): (
+        "Check the product page for current availability and select any required "
+        "size or colour. If it still won't add, share the product link with customer care."
+    ),
+    _normalize("Why is my cart empty?"): (
+        "I can't see your browser cart from chat. Check that you're signed into the "
+        "same account and reload the page. If it is still empty, customer care can help."
+    ),
+    _normalize("Why can't I log in?"): (
+        "Use the FityStores sign-in page to request a fresh email code: {login_url}. "
+        "If you still can't sign in, contact customer care."
+    ),
+    _normalize("Why am I not receiving my verification code?"): (
+        "Check that the email address is correct and look in your spam folder. "
+        "Then request a fresh code from the sign-in page: {login_url}. "
+        "Never share the code with anyone."
+    ),
+    _normalize("Why is checkout not working?"): (
+        "Checkout requires a signed-in account with a verified email. Sign in first, "
+        "then try checkout again: {checkout_url}. If the problem continues, contact customer care."
+    ),
+    _normalize("Why can't I upload my profile picture?"): (
+        "I don't have a confirmed profile-picture upload process recorded. Please "
+        "contact customer care so they can check the available account options."
+    ),
+    _normalize("How do I update my account?"): (
+        "Sign in and review the available account settings here: {account_url}. "
+        "If the detail you need to change isn't listed, contact customer care."
+    ),
+    _normalize("Is my information safe?"): (
+        "Our Privacy Policy explains how website information is handled: {privacy_url}. "
+        "Never share your password, email verification code or M-Pesa PIN in chat."
+    ),
+    _normalize("Is this your official website?"): (
+        "FityStores is the shop name used on this website. The About and Contact pages "
+        "show the operator and current contact details: {about_url} and {contact_url}."
+    ),
+    _normalize("Can I shop using my phone?"): (
+        "Yes! You can browse and shop through this website on your phone's browser."
+    ),
+    _normalize("Do you have an app?"): (
+        "I don't have an official FityStores app listing recorded. You can shop using "
+        "this website in your phone's browser."
+    ),
+    _normalize("How do I report a problem?"): (
+        "Please describe what happened here, or contact the store using the current "
+        "details on the Contact page: {contact_url}."
+    ),
+}
+
+_CONVERSATIONAL_RESPONSES.update(
+    {
+        _normalize("I am not sure"): _CONVERSATIONAL_RESPONSES[
+            _normalize("I'm not sure")
+        ],
+        _normalize("I'm frustrated"): _CONVERSATIONAL_RESPONSES[
+            _normalize("This is frustrating")
+        ],
+        _normalize("This website isn't working"): (
+            "Sorry for the inconvenience. I can't diagnose the problem from chat. "
+            "Please reload the page and contact customer care if it continues."
+        ),
+        _normalize("This website is not working"): (
+            "Sorry for the inconvenience. I can't diagnose the problem from chat. "
+            "Please reload the page and contact customer care if it continues."
+        ),
+        _normalize("Why is the site slow?"): _CONVERSATIONAL_RESPONSES[
+            _normalize("Why is the website slow?")
+        ],
+        _normalize("Why can't I sign in?"): _CONVERSATIONAL_RESPONSES[
+            _normalize("Why can't I log in?")
+        ],
+        _normalize("Checkout is not working"): _CONVERSATIONAL_RESPONSES[
+            _normalize("Why is checkout not working?")
+        ],
+        _normalize("Why can't I add this to my cart?"): (
+            _CONVERSATIONAL_RESPONSES[
+                _normalize("Why can't I add products to my cart?")
+            ]
+        ),
+        _normalize("I didn't receive my verification code"): (
+            _CONVERSATIONAL_RESPONSES[
+                _normalize("Why am I not receiving my verification code?")
+            ]
+        ),
+        _normalize("Is my data safe?"): _CONVERSATIONAL_RESPONSES[
+            _normalize("Is my information safe?")
+        ],
+        _normalize("Do you have a mobile app?"): _CONVERSATIONAL_RESPONSES[
+            _normalize("Do you have an app?")
+        ],
+    }
+)
+
+_AUTO_HANDOVER_TERMS = (
+    "nobody is helping", "nobody helping", "no one is helping", "no one helping",
+)
+
+
+def support_human_handover_requested(question: str) -> bool:
+    normalized = _normalize(question)
+    return _has_any(normalized, _HUMAN_TERMS) or _has_any(
+        normalized, _AUTO_HANDOVER_TERMS
+    )
+
+
+def _has_previous_assistant_reply(
+    conversation: SupportConversation | None,
+    current_message_id: int | None,
+) -> bool:
+    if not conversation:
+        return False
+    history = SupportMessage.query.filter(
+        SupportMessage.conversation_id == conversation.id,
+        SupportMessage.sender_type == "agent",
+        SupportMessage.sender_admin_id.is_(None),
+    )
+    if current_message_id is not None:
+        history = history.filter(SupportMessage.id < current_message_id)
+    return history.first() is not None
+
+
+def _conversational_answer(
+    question: str,
+    conversation: SupportConversation | None,
+    current_message_id: int | None,
+):
+    normalized = _normalize(question)
+    if normalized in _GREETING_RESPONSES:
+        if _has_previous_assistant_reply(conversation, current_message_id):
+            products = Product.query.filter_by(active=True).order_by(
+                Product.name.asc()
+            ).all()
+            context_product = _context_product(
+                conversation,
+                products,
+                current_message_id,
+            )
+            if context_product:
+                return (
+                    f"Hi again! We were looking at {context_product.name}. "
+                    "Would you like its current price, availability, sizes or colours?",
+                    list(_TOPIC_REPLIES) + list(_RELATED_PRODUCT_REPLIES),
+                )
+            return (
+                "Hello again! I'm here to help. What would you like to know?",
+                list(_TOPIC_REPLIES),
+            )
+        return _GREETING_RESPONSES[normalized], list(_TOPIC_REPLIES)
+
+    answer = _CONVERSATIONAL_RESPONSES.get(normalized)
+    if answer:
+        return (
+            answer.format(
+                shop_url=url_for("public.shop"),
+                login_url=url_for("customer.login"),
+                checkout_url=url_for("public.checkout"),
+                account_url=url_for("customer.dashboard"),
+                privacy_url=url_for("public.privacy_policy"),
+                about_url=url_for("public.about"),
+                contact_url=url_for("public.contact"),
+            ),
+            list(_TOPIC_REPLIES),
+        )
+    return None
+
+
 def _topic_for_question(topic: str, text: str) -> str:
     if _has_any(
         text,
@@ -123,7 +435,10 @@ def _topic_for_question(topic: str, text: str) -> str:
         return "payments"
     if _has_any(text, _DELIVERY_TERMS):
         return "delivery"
-    if _has_any(text, ("return", "refund", "exchange", "wrong product", "damaged")):
+    if _has_any(
+        text,
+        ("return", "refund", "exchange", "wrong product", "damaged", "money back"),
+    ):
         return "returns"
     if _has_any(
         text,
@@ -425,6 +740,96 @@ def _product_answer(
     if not product and context_followup:
         product = context_followup
 
+    if _has_any(normalized, ("share", "send to someone", "send this product")) and _has_any(
+        normalized, ("product", "item", "this", "it")
+    ):
+        share_product = product or context_product
+        if share_product:
+            return (
+                "Share this product page: "
+                + url_for("public.product_detail", slug=share_product.slug),
+                list(_TOPIC_REPLIES),
+            )
+        return (
+            "Open the product page and copy its link to share it. You can browse "
+            "products here: " + url_for("public.shop"),
+            list(_TOPIC_REPLIES),
+        )
+
+    if _has_any(normalized, ("cheaper", "cheap", "less expensive", "too expensive")) or (
+        "expensive" in normalized
+        and not _has_any(normalized, ("most expensive", "highest priced"))
+    ):
+        reference_product = product or context_product
+        reference_prices = _product_prices(reference_product) if reference_product else []
+        reference_price = min(reference_prices) if reference_prices else None
+        candidates = [
+            item
+            for item in all_products
+            if _product_inventory(item) > 0
+            and _product_prices(item)
+            and (
+                reference_price is None
+                or (
+                    reference_product is not None
+                    and
+                    item.id != reference_product.id
+                    and min(_product_prices(item)) < reference_price
+                )
+            )
+        ]
+        candidates.sort(key=lambda item: min(_product_prices(item)))
+        settings = _current_store_settings()
+        if candidates:
+            return (
+                _bounded_list(
+                    "Currently available lower-priced options:",
+                    candidates,
+                    settings.currency if settings else "KSh",
+                ),
+                list(_TOPIC_REPLIES),
+            )
+        return (
+            "I couldn’t find a lower-priced product currently in stock with a "
+            "recorded price. You can browse the catalogue for current options: "
+            + url_for("public.shop"),
+            list(_TOPIC_REPLIES),
+        )
+
+    if "popular" in normalized or "surprise" in normalized:
+        candidates = [item for item in all_products if _product_inventory(item) > 0]
+        settings = _current_store_settings()
+        if candidates:
+            return (
+                "Popularity isn’t recorded in the catalogue, but these products are "
+                "currently available:\n"
+                + _bounded_list(
+                    "Current products:",
+                    candidates,
+                    settings.currency if settings else "KSh",
+                ),
+                list(_TOPIC_REPLIES),
+            )
+        return (
+            "I couldn’t find products currently in stock. You can check the catalogue "
+            "for updates: " + url_for("public.shop"),
+            list(_TOPIC_REPLIES),
+        )
+
+    if _has_any(
+        normalized,
+        (
+            "i want to shop", "i want to buy", "start shopping",
+            "how do i shop", "how to shop", "how do i buy",
+        ),
+    ):
+        return (
+            "Browse the current product catalogue here: "
+            + url_for("public.shop")
+            + ". Tell me which item you’re interested in and I’ll check its current details.",
+            list(_TOPIC_REPLIES),
+        )
+
     if "cheapest" in normalized:
         candidates = [
             item for item in all_products
@@ -498,7 +903,14 @@ def _product_answer(
             "You can check the shop for current prices.",
             list(_TOPIC_REPLIES),
         )
-    if _has_any(normalized, ("what products", "products do you sell", "product catalogue", "all products")):
+    if _has_any(
+        normalized,
+        (
+            "what products", "what do you have", "show me your products",
+            "show me products", "products do you sell", "product catalogue",
+            "all products",
+        ),
+    ):
         candidates = all_products
         settings = _current_store_settings()
         if candidates:
@@ -510,6 +922,11 @@ def _product_answer(
                 ),
                 list(_TOPIC_REPLIES),
             )
+        return (
+            "There are no active products in the catalogue right now. Please check "
+            "again later or contact customer care.",
+            list(_TOPIC_REPLIES),
+        )
     if _has_any(normalized, ("recommend", "recommendation", "suggest a product", "suggest something")):
         candidates = [item for item in all_products if _product_inventory(item) > 0]
         settings = _current_store_settings()
@@ -708,7 +1125,14 @@ def _account_answer(question: str):
             "close the browser after signing out.",
             list(_TOPIC_REPLIES),
         )
-    if _has_any(normalized, ("previous orders", "order history", "my orders", "change phone", "change email", "delivery address", "update my email", "update my phone")):
+    if _has_any(
+        normalized,
+        (
+            "previous orders", "order history", "my orders", "change phone",
+            "change email", "delivery address", "update my email",
+            "shipping address", "update my phone", "update my account",
+        ),
+    ):
         return (
             "Sign in and open your FityStores account to review available profile and "
             "order options: " + url_for("customer.dashboard"),
@@ -725,12 +1149,6 @@ def _account_answer(question: str):
 
 def _known_static_answer(topic: str, question: str):
     normalized = _normalize(question)
-    if _has_any(normalized, ("hello", "hi", "hey", "good morning", "good afternoon")):
-        return (
-            "Hi! I can help with products, orders, payments or delivery. What would "
-            "you like to know?",
-            list(_TOPIC_REPLIES),
-        )
     if topic == "orders":
         if _has_any(normalized, ("i need help with an order", "order question", "help with my order")):
             return (
@@ -773,8 +1191,14 @@ def _known_static_answer(topic: str, question: str):
                 "recorded for your order.",
                 list(_TOPIC_REPLIES),
             )
-    if topic == "returns" or _has_any(normalized, ("return", "refund", "exchange", "wrong product", "damaged")):
-        if _has_any(normalized, ("return", "refund", "exchange", "wrong product", "damaged")):
+    if topic == "returns" or _has_any(
+        normalized,
+        ("return", "refund", "exchange", "wrong product", "damaged", "money back"),
+    ):
+        if _has_any(
+            normalized,
+            ("return", "refund", "exchange", "wrong product", "damaged", "money back"),
+        ):
             return (
                 "Please follow the current FityStores Returns and Refunds policy: "
                 + url_for("public.returns_policy")
@@ -783,7 +1207,11 @@ def _known_static_answer(topic: str, question: str):
             )
     if topic == "general" and _has_any(
         normalized,
-        ("contact", "located", "location", "where are you", "open today", "opening hours", "physical shop", "genuine", "authentic", "phone number", "whatsapp", "email address"),
+        (
+            "contact", "located", "location", "where are you", "mko wapi",
+            "open today", "opening hours", "physical shop", "genuine",
+            "authentic", "phone number", "whatsapp", "email address",
+        ),
     ):
         settings = _current_store_settings()
         details = []
@@ -831,9 +1259,10 @@ def answer_support_question(
     normalized = _normalize(question)
     if not normalized:
         return "Tell me what you would like help with.", list(_TOPIC_REPLIES)
-    if _has_any(normalized, _HUMAN_TERMS):
+    if support_human_handover_requested(question):
         return (
-            "I’ll connect you with customer care so a person can help.",
+            "I’m sorry you need extra help. I’ll connect you with customer care so a "
+            "person can assist.",
             [_HUMAN_REPLY],
         )
 
@@ -859,6 +1288,21 @@ def answer_support_question(
             + support_order_detail_prompt("reference"),
             list(_RESOLUTION_REPLIES) if payment_status_question else [],
         )
+
+    if _has_any(normalized, ("delivery address", "shipping address")) and _has_any(
+        normalized, ("change", "update", "edit")
+    ):
+        account_answer = _account_answer(question)
+        if account_answer:
+            return account_answer
+
+    conversational_answer = _conversational_answer(
+        question,
+        conversation,
+        current_message_id,
+    )
+    if conversational_answer:
+        return conversational_answer
 
     if resolved_topic == "products":
         product_answer = _product_answer(

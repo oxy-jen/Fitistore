@@ -2120,6 +2120,15 @@ def test_support_bot_uses_live_product_inventory_and_remembers_product_context(s
             stock_quantity=20,
         )
         db.session.add(product)
+        db.session.add(
+            Product(
+                name="Hair Bands",
+                slug="hair-bands",
+                category_id=category.id,
+                price_cents=5000,
+                stock_quantity=3,
+            )
+        )
         db.session.flush()
         db.session.add(
             ProductVariant(
@@ -2152,6 +2161,22 @@ def test_support_bot_uses_live_product_inventory_and_remembers_product_context(s
     assert followup.status_code == 201
     assert "M / Black" in followup.json["bot_message"]["body"]
     assert "in stock (3)" in followup.json["bot_message"]["body"]
+
+    greeting = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "Hello", "client_message_id": str(uuid4())},
+    )
+    assert greeting.status_code == 201
+    assert "Hi again! We were looking at Ankle Socks." in greeting.json["bot_message"]["body"]
+    assert "Welcome to FityStores" not in greeting.json["bot_message"]["body"]
+
+    cheaper = client.post(
+        f"/support/conversations/{conversation_id}/messages",
+        json={"body": "Do you have cheaper ones?", "client_message_id": str(uuid4())},
+    )
+    assert cheaper.status_code == 201
+    assert "Hair Bands" in cheaper.json["bot_message"]["body"]
+    assert "KSh 50" in cheaper.json["bot_message"]["body"]
 
 
 def test_support_bot_uses_delivery_settings_and_verifies_payment_status(support_app):
@@ -2186,6 +2211,82 @@ def test_support_bot_uses_delivery_settings_and_verifies_payment_status(support_
     assert "verify the order" in payment_answer
     assert "payment is confirmed only" not in payment_answer.lower()
 
+    pending_client = support_app.test_client()
+    _sign_in_customer(pending_client, support_app, email="pending-payment@example.test")
+    pending = _start_chat(
+        pending_client,
+        topic="payments",
+        body="Why is my payment pending?",
+    )
+    assert pending.status_code == 201
+    assert "Please enter your order reference" in pending.json["bot_message"]["body"]
+
+
+def test_support_bot_handles_conversation_bank_and_human_handover(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+
+    greeting = _start_chat(
+        client,
+        topic="general",
+        body="Good morning",
+    )
+    assert greeting.status_code == 201
+    assert greeting.json["bot_message"]["body"] == (
+        "Good morning! Welcome to FityStores. How can I help?"
+    )
+
+    repeated = client.post(
+        f"/support/conversations/{greeting.json['conversation']['id']}/messages",
+        json={"body": "Hi", "client_message_id": str(uuid4())},
+    )
+    assert repeated.status_code == 201
+    repeated_answer = repeated.json["bot_message"]["body"]
+    assert "Hello again!" in repeated_answer
+    assert "Welcome to FityStores" not in repeated_answer
+
+    privacy_client = support_app.test_client()
+    _sign_in_customer(
+        privacy_client,
+        support_app,
+        email="privacy-question@example.test",
+    )
+    privacy = _start_chat(
+        privacy_client,
+        topic="general",
+        body="Is my information safe?",
+    )
+    assert privacy.status_code == 201
+    assert "/privacy" in privacy.json["bot_message"]["body"]
+    assert "Never share" in privacy.json["bot_message"]["body"]
+
+    handover_client = support_app.test_client()
+    _sign_in_customer(
+        handover_client,
+        support_app,
+        email="human-request@example.test",
+    )
+    initial_message_id = str(uuid4())
+    handover = _start_chat(
+        handover_client,
+        topic="general",
+        body="Can I talk to a person?",
+        client_message_id=initial_message_id,
+    )
+    assert handover.status_code == 201
+    assert handover.json["connect_to_agent"] is True
+    assert "connect you with customer care" in (
+        handover.json["bot_message"]["body"].lower()
+    )
+
+    queued = handover_client.post(
+        f"/support/conversations/{handover.json['conversation']['id']}/escalate",
+        json={"prior_customer_message_id": initial_message_id},
+    )
+    assert queued.status_code == 200
+    assert queued.json["conversation"]["escalation_requested"] is True
+    assert "customer care queue" in queued.json["bot_message"]["body"].lower()
+
 
 def test_support_bot_explains_verified_account_and_failed_stk_behavior(support_app):
     account_client = support_app.test_client()
@@ -2197,6 +2298,17 @@ def test_support_bot_explains_verified_account_and_failed_stk_behavior(support_a
     )
     assert account_answer.status_code == 201
     assert "verified email" in account_answer.json["bot_message"]["body"]
+    address_answer = account_client.post(
+        f"/support/conversations/{account_answer.json['conversation']['id']}/messages",
+        json={
+            "body": "How do I change my delivery address?",
+            "client_message_id": str(uuid4()),
+        },
+    )
+    assert address_answer.status_code == 201
+    assert "available profile and order options" in (
+        address_answer.json["bot_message"]["body"]
+    )
 
     payment_client = support_app.test_client()
     _sign_in_customer(payment_client, support_app, email="failed-payment@example.test")
