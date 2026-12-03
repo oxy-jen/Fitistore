@@ -77,7 +77,7 @@ def test_homepage_renders(client):
     assert b'name="category_group"' in home_header
     assert b'<button class="header-shop-search-submit" type="submit"' in home_header
     assert b'<form class="market-search"' not in rv.data
-    assert b"storefront-header.css?v=two-row-storefront-header-20261203-v1" in rv.data
+    assert b"storefront-header.css?v=two-row-storefront-header-20261203-v2" in rv.data
     assert b"Shop Smart." in rv.data
     assert b"Black Friday" in rv.data
     assert rv.data.count(b"data-home-banner-slide") == 4
@@ -109,6 +109,17 @@ def test_shared_header_renders_on_non_public_pages(client, path):
     assert b'href="/shop?category_group=other-products"' in response.data
     assert b'class="header-shop-search header-store-search"' in response.data
     assert b'>Contact</a>' in response.data
+
+
+def test_storefront_header_uses_fity_brand_colors(client):
+    styles = client.get("/static/css/storefront-header.css").data
+
+    assert b"background: #087b3d" in styles
+    assert b"color: #e52335" in styles
+    assert b'.header-context-item[aria-label="Store currency"]' in styles
+    assert b'.header-context-item[lang="en"]' in styles
+    assert b"#5b2ee8" not in styles
+    assert b"#5127d8" not in styles
 
 
 def test_shared_header_search_preserves_shop_filters_and_sort(client):
