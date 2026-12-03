@@ -207,6 +207,15 @@
   </section>
   {% endif %}
 
+  {% for showcase_group in media_showcases.home_before_upcoming %}{% include "partials/media_showcase_group.html" %}{% endfor %}
+  <section class="upcoming-strip" id="upcoming-strip" aria-labelledby="upcoming-title">
+    <div class="upcoming-feature-layout">
+      <a class="upcoming-banner-image" href="{{ url_for('public.upcoming') }}" aria-label="Explore what's coming next"><img src="{{ url_for('static', filename='images/shop-hero/comingup.jpg') }}" alt="Coming soon footwear preview" loading="lazy"></a>
+      <div class="upcoming-feature-copy"><p class="eyebrow">Coming next</p><h2 id="upcoming-title">Upcoming merchandise, goods, and fits</h2><p>Be the first to know when new items drop.</p><div class="upcoming-feature-links"><a href="{{ url_for('public.upcoming') }}">View upcoming <span aria-hidden="true">→</span></a></div></div>
+      <div class="upcoming-carousel manual-carousel" data-carousel data-home-scroll-rail="Upcoming Merchandise"><button class="carousel-arrow" type="button" data-carousel-direction="-1" aria-label="Scroll Upcoming Merchandise left">‹</button><div class="upcoming-items-scroll" data-carousel-track data-home-scroll-track tabindex="0" aria-label="Scroll through upcoming merchandise"><div class="upcoming-items-rail">{% set thumb_indexes = [1, 2, 0, 3, 4] %}{% for item in upcoming_merchandise %}{% set thumb = category_sections[thumb_indexes[loop.index0]] if loop.index0 < thumb_indexes|length else category_sections[0] %}<a class="upcoming-item-tile" href="{{ url_for('public.upcoming') }}" aria-label="{{ item.name }} — {{ item.category }}"><span class="upcoming-item-image"><img src="{{ thumb.thumbnail_url }}" alt="" loading="lazy"></span><span class="upcoming-item-label">{{ item.name }}</span></a>{% endfor %}</div></div><button class="carousel-arrow" type="button" data-carousel-direction="1" aria-label="Scroll Upcoming Merchandise right">›</button><nav class="home-scroll-dots" data-home-scroll-dots aria-label="Upcoming Merchandise scrolling"></nav></div>
+    </div>
+  </section>
+
   {% for showcase_group in media_showcases.home_before_mamba %}{% include "partials/media_showcase_group.html" %}{% endfor %}
   <section class="mamba-browser" id="mamba-collection">
     <div class="mamba-layout">
@@ -218,15 +227,6 @@
         <div class="mamba-products-toolbar"><div class="mamba-filter-row" aria-label="Mamba product filters"><button class="chip active" type="button" data-mamba-filter="all">All Mamba</button>{% for category in mamba_categories %}<button class="chip" type="button" data-mamba-filter="{{ category.slug }}">{{ 'Socks' if category.name|lower in ['ankle socks', 'sports socks'] else category.name }}</button>{% endfor %}</div><a class="mamba-explore-link" href="{{ url_for('public.shop') }}">Explore all <span aria-hidden="true">→</span></a></div>
         {% if mamba_products %}<div class="manual-carousel mamba-carousel" data-carousel data-home-scroll-rail="Mamba products"><button class="carousel-arrow" type="button" data-carousel-direction="-1" aria-label="Scroll Mamba products left">‹</button><div class="mamba-product-scroll" data-carousel-track data-home-scroll-track tabindex="0" aria-label="Scroll through Mamba products"><div class="mamba-product-grid" id="mamba-products">{% for product in mamba_products %}<div class="mamba-product" data-mamba-category="{{ product.category.slug }}">{% with home_product_card=true %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</div></div><button class="carousel-arrow" type="button" data-carousel-direction="1" aria-label="Scroll Mamba products right">›</button><nav class="home-scroll-dots" data-home-scroll-dots aria-label="Mamba products scrolling"></nav></div><div class="empty mamba-empty" id="mamba-empty" hidden>No products are available in this Mamba category yet.</div>{% elif mamba_collection_configured %}<div class="empty mamba-empty">No products are currently selected for the Mamba collection.</div>{% else %}<div class="empty mamba-empty">Mamba products will appear here when active boxers, shoes, vests, or socks are added.</div>{% endif %}
       </div>
-    </div>
-  </section>
-
-  {% for showcase_group in media_showcases.home_before_upcoming %}{% include "partials/media_showcase_group.html" %}{% endfor %}
-  <section class="upcoming-strip" id="upcoming-strip" aria-labelledby="upcoming-title">
-    <div class="upcoming-feature-layout">
-      <a class="upcoming-banner-image" href="{{ url_for('public.upcoming') }}" aria-label="Explore what's coming next"><img src="{{ url_for('static', filename='images/shop-hero/comingup.jpg') }}" alt="Coming soon footwear preview" loading="lazy"></a>
-      <div class="upcoming-feature-copy"><p class="eyebrow">Coming next</p><h2 id="upcoming-title">Upcoming merchandise, goods, and fits</h2><p>Be the first to know when new items drop.</p><div class="upcoming-feature-links"><a href="{{ url_for('public.upcoming') }}">View upcoming <span aria-hidden="true">→</span></a></div></div>
-      <div class="upcoming-carousel manual-carousel" data-carousel data-home-scroll-rail="Upcoming Merchandise"><button class="carousel-arrow" type="button" data-carousel-direction="-1" aria-label="Scroll Upcoming Merchandise left">‹</button><div class="upcoming-items-scroll" data-carousel-track data-home-scroll-track tabindex="0" aria-label="Scroll through upcoming merchandise"><div class="upcoming-items-rail">{% set thumb_indexes = [1, 2, 0, 3, 4] %}{% for item in upcoming_merchandise %}{% set thumb = category_sections[thumb_indexes[loop.index0]] if loop.index0 < thumb_indexes|length else category_sections[0] %}<a class="upcoming-item-tile" href="{{ url_for('public.upcoming') }}" aria-label="{{ item.name }} — {{ item.category }}"><span class="upcoming-item-image"><img src="{{ thumb.thumbnail_url }}" alt="" loading="lazy"></span><span class="upcoming-item-label">{{ item.name }}</span></a>{% endfor %}</div></div><button class="carousel-arrow" type="button" data-carousel-direction="1" aria-label="Scroll Upcoming Merchandise right">›</button><nav class="home-scroll-dots" data-home-scroll-dots aria-label="Upcoming Merchandise scrolling"></nav></div>
     </div>
   </section>
 

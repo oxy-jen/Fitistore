@@ -97,6 +97,7 @@ def test_homepage_renders(client):
     assert b"Manage products" not in rv.data
     assert b"Manage featured products" not in rv.data
     assert b"Manage category images" not in rv.data
+    assert rv.data.index(b'id="upcoming-strip"') < rv.data.index(b'id="mamba-collection"')
     category_start = rv.data.index(b'<section class="category-showcase" id="category-showcase">')
     category_end = rv.data.index(b"</section>", category_start)
     category_section = rv.data[category_start:category_end]
