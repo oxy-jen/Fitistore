@@ -3064,6 +3064,9 @@ def test_checkout_prefills_contact_details_from_customer_profile(client, app):
     response = client.get("/checkout")
     assert response.status_code == 200
     assert b'value="Saved Profile Name"' in response.data
+    assert b'id="checkout-first-name" name="customer_first_name"' in response.data
+    assert b'value="Saved"' in response.data
+    assert b'value="Profile Name"' in response.data
     assert b'value="0700123456"' in response.data
     assert b'id="fulfilment-note"' in response.data
     assert b'id="fulfilment-motion"' not in response.data
@@ -3437,12 +3440,99 @@ def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
     })
     assert response.status_code == 200
     assert b"Notify FityStores on WhatsApp" in response.data
+    assert b"Try M-Pesa payment again" in response.data
     with app.app_context():
         order = Order.query.one()
         attempt = order.payment_attempts[0]
         assert attempt.payment_method == "Daraja STK Push"
         assert attempt.status == "failed"
         assert order.payment_status == "Failed"
+
+
+def test_stk_retry_requires_tracking_token_and_creates_only_one_new_attempt(client, app, monkeypatch):
+    from app.services import daraja
+
+    app.config.update(
+        DARAJA_CONSUMER_KEY="sandbox-key",
+        DARAJA_CONSUMER_SECRET="sandbox-secret",
+        DARAJA_BUSINESS_SHORT_CODE="174379",
+        DARAJA_PASSKEY="sandbox-passkey",
+    )
+    initiated = []
+    monkeypatch.setattr(daraja, "initiate_stk_push", lambda *args, **kwargs: (
+        initiated.append(True)
+        or {
+            "ResponseCode": "0",
+            "ResponseDescription": "Success. Request accepted for processing",
+            "MerchantRequestID": "MerchantRequestRetry",
+            "CheckoutRequestID": "ws_CO_RETRY",
+        }
+    ))
+    with app.app_context():
+        order = Order(
+            reference="DARAJA-RETRY-1",
+            fulfilment_method="Collection",
+            tracking_token="private-daraja-retry-token",
+            total_cents=15000,
+            customer_phone="0700000000",
+            payment_status="Failed",
+        )
+        db.session.add(order)
+        db.session.flush()
+        db.session.add(PaymentAttempt(
+            order=order,
+            idempotency_key="failed-daraja-attempt-key",
+            provider="Daraja STK Push",
+            payment_method="Daraja STK Push",
+            status="failed",
+            expected_amount_cents=15000,
+            customer_phone="254700000000",
+            result_description="The previous prompt failed.",
+        ))
+        db.session.commit()
+
+    invalid = client.post("/checkout/retry-stk", data={
+        "reference": "DARAJA-RETRY-1",
+        "tracking_token": "wrong-private-token",
+    })
+    assert invalid.status_code == 404
+    assert not initiated
+    failed_status = client.get("/api/payments/daraja/status", query_string={
+        "reference": "DARAJA-RETRY-1",
+        "tracking_token": "private-daraja-retry-token",
+    })
+    assert failed_status.get_json()["retry_allowed"] is True
+
+    retried = client.post("/checkout/retry-stk", data={
+        "reference": "DARAJA-RETRY-1",
+        "tracking_token": "private-daraja-retry-token",
+    })
+    assert retried.status_code == 302
+    status_page = client.get(retried.headers["Location"])
+    assert status_page.status_code == 200
+    assert b"Check your phone to pay" in status_page.data
+    assert b'data-stk-retry-form hidden' in status_page.data
+    assert len(initiated) == 1
+    pending_status = client.get("/api/payments/daraja/status", query_string={
+        "reference": "DARAJA-RETRY-1",
+        "tracking_token": "private-daraja-retry-token",
+    })
+    assert pending_status.get_json()["retry_allowed"] is False
+
+    repeated = client.post("/checkout/retry-stk", data={
+        "reference": "DARAJA-RETRY-1",
+        "tracking_token": "private-daraja-retry-token",
+    })
+    assert repeated.status_code == 302
+    assert len(initiated) == 1
+    with app.app_context():
+        attempts = PaymentAttempt.query.filter_by(
+            order_id=Order.query.filter_by(reference="DARAJA-RETRY-1").one().id,
+            payment_method="Daraja STK Push",
+        ).order_by(PaymentAttempt.id.asc()).all()
+        assert len(attempts) == 2
+        assert attempts[-1].status == "pending"
+        assert attempts[-1].checkout_request_id == "ws_CO_RETRY"
 
 
 def test_checkout_repeating_same_stk_request_does_not_send_another_push(client, app, monkeypatch):
@@ -3673,6 +3763,46 @@ def test_admin_login(client):
     assert b"Upcoming page studio" in rv.data
     assert b"Add upcoming product" in rv.data
     assert b"Manage upcoming cards" in rv.data
+
+
+def test_admin_dashboard_renders_live_mpesa_analytics(client, app):
+    with app.app_context():
+        orders = [
+            Order(
+                reference=f"ADMIN-MPESA-{index}",
+                fulfilment_method="Collection",
+                tracking_token=f"private-admin-mpesa-token-{index}",
+                total_cents=45000,
+                payment_status="Paid" if index == 1 else "Awaiting payment",
+            )
+            for index in range(1, 5)
+        ]
+        db.session.add_all(orders)
+        db.session.flush()
+        db.session.add_all([
+            PaymentAttempt(order=orders[0], payment_method="Daraja STK Push", status="verified"),
+            PaymentAttempt(order=orders[1], payment_method="Manual M-Pesa", status="failed"),
+            PaymentAttempt(order=orders[2], payment_method="Daraja STK Push", status="pending"),
+            PaymentAttempt(order=orders[3], payment_method="Manual M-Pesa", status="reconciliation_required"),
+        ])
+        db.session.add(PaymentTransaction(
+            order=orders[0],
+            provider="Daraja STK Push",
+            amount_cents=45000,
+            status="verified",
+        ))
+        db.session.commit()
+
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    dashboard = client.get("/admin/")
+    assert dashboard.status_code == 200
+    assert b"M-PESA Analytics Dashboard" in dashboard.data
+    assert b"Total Transactions</span><strong>4</strong>" in dashboard.data
+    assert b"Successful Transactions</span><strong>1</strong>" in dashboard.data
+    assert b"Failed Transactions</span><strong>1</strong>" in dashboard.data
+    assert b"Pending Transactions</span><strong>2</strong>" in dashboard.data
+    assert b"Verified M-Pesa payments" in dashboard.data
+
 
 def test_review_moderation(client, app):
     client.post("/reviews", data={"display_name":"Sam","rating":"5","title":"Good service","text":"Good"})

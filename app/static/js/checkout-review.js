@@ -7,6 +7,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const content = document.getElementById("receipt-review-content");
   const paymentAction = document.getElementById("review-payment-action");
   const confirmLabel = document.getElementById("confirm-checkout-label");
+  const firstName = form.elements.customer_first_name;
+  const lastName = form.elements.customer_last_name;
+  const customerName = form.elements.customer_name;
   const radioValue = () => form.querySelector('[name="fulfilment_method"]:checked')?.value || "Collection";
   const carSvg = '<svg viewBox="0 0 96 56"><path d="M13 34h6l7-13h34l12 13h8a5 5 0 0 1 5 5v7H10v-7a5 5 0 0 1 3-5Z"/><path class="car-window" d="m30 24-5 10h19V24Zm18 0v10h19l-9-10Z"/><circle class="car-wheel" cx="25" cy="45" r="6"/><circle class="car-wheel" cx="72" cy="45" r="6"/></svg>';
   const walkSvg = '<svg viewBox="0 0 64 64"><circle cx="33" cy="9" r="6"/><path class="walker-body" d="m31 18 9 17-8 6-11-13 4-9Z"/><path class="walker-arm" d="m27 21-11 8-5 11"/><path class="walker-arm" d="m37 22 11 8 4 8"/><path class="walker-leg-a" d="m32 39-9 12-7 8"/><path class="walker-leg-b" d="m33 40 9 10 10 3"/></svg>';
@@ -18,8 +21,14 @@ document.addEventListener("DOMContentLoaded", () => {
     "'": "&#39;",
   })[character]);
   const get = (name) => form.elements[name]?.value || "";
+  const syncCustomerName = () => {
+    if (customerName) customerName.value = [firstName?.value, lastName?.value].filter(Boolean).join(" ").trim();
+  };
   let confirmed = false;
+  firstName?.addEventListener("input", syncCustomerName);
+  lastName?.addEventListener("input", syncCustomerName);
   form.addEventListener("submit", (event) => {
+    syncCustomerName();
     document.getElementById("cart-json").value = JSON.stringify(activeCartItems());
     if (confirmed) return;
     event.preventDefault();

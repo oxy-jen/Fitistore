@@ -1,0 +1,90 @@
+.admin-mpesa-dashboard {
+  max-width: 1440px;
+  margin: 0 auto 1rem;
+  padding: 1.5rem clamp(1rem, 3vw, 2.5rem);
+  background: #f1f1f1;
+}
+
+.admin-mpesa-dashboard__heading {
+  margin: 0 0 1.4rem;
+  color: #32383d;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 500;
+}
+
+.admin-mpesa-dashboard__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(.85rem, 2vw, 1.4rem);
+}
+
+.admin-mpesa-dashboard__card {
+  display: grid;
+  align-content: center;
+  min-height: 142px;
+  padding: 1.4rem 1.2rem;
+  border: 0;
+  border-left: 5px solid #354555;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(28, 38, 45, .08);
+}
+
+.admin-mpesa-dashboard__card span {
+  margin-bottom: .55rem;
+  color: #35404a;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.admin-mpesa-dashboard__card strong {
+  color: #1d272e;
+  font-size: clamp(1.65rem, 3vw, 2rem);
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.admin-mpesa-dashboard__card--total { border-left-color: #2ec878; }
+.admin-mpesa-dashboard__card--successful { border-left-color: #349ed4; }
+.admin-mpesa-dashboard__card--failed { border-left-color: #ee5548; }
+.admin-mpesa-dashboard__card--pending { border-left-color: #f1a514; }
+.admin-mpesa-dashboard__card--revenue {
+  grid-column: 1;
+  border-left-color: #354555;
+}
+
+.admin-mpesa-dashboard__card small {
+  margin-top: .5rem;
+  color: #73808a;
+  font-size: .75rem;
+}
+
+.admin-mpesa-dashboard__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+@media (max-width: 900px) {
+  .admin-mpesa-dashboard__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .admin-mpesa-dashboard {
+    padding: 1.1rem .8rem;
+  }
+
+  .admin-mpesa-dashboard__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-mpesa-dashboard__card {
+    min-height: 112px;
+  }
+
+  .admin-mpesa-dashboard__card--revenue {
+    grid-column: auto;
+  }
+}

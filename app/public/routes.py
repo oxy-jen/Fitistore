@@ -8,7 +8,7 @@ from urllib.parse import quote
 from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
-from flask import Blueprint, Response, current_app, flash, has_request_context, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, current_app, flash, has_request_context, jsonify, make_response, redirect, render_template, request, session, url_for
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
@@ -1611,6 +1611,105 @@ def api_validate_cart():
         } for issue in validation.issues]
     })
 
+def _initiate_order_stk_payment(order, attempt, phone_value):
+    from app.services.daraja import (
+        DarajaConfigurationError,
+        DarajaRequestError,
+        expected_stk_amount,
+        initiate_stk_push,
+    )
+
+    stk_phone = normalize_phone(phone_value)
+    attempt.provider = "Daraja STK Push"
+    attempt.payment_method = "Daraja STK Push"
+    attempt.customer_phone = stk_phone
+    attempt.expected_amount_cents = order.total_cents
+    attempt.initiated_at = datetime.utcnow()
+    attempt.confirmed_at = None
+    attempt.status = "initiating"
+    attempt.result_code = ""
+    attempt.result_description = ""
+    attempt.raw_payload = ""
+    attempt.merchant_request_id = ""
+    attempt.checkout_request_id = ""
+    attempt.investigation_note = ""
+    order.payment_status = "Processing"
+    db.session.add(attempt)
+    db.session.commit()
+
+    if not stk_phone:
+        attempt.status = "failed"
+        attempt.result_description = "A valid Kenyan M-Pesa phone number was not provided."
+        order.payment_status = "Failed"
+    elif order.total_cents is None or order.total_cents <= 0:
+        attempt.status = "failed"
+        attempt.result_description = "The order total is not confirmed yet."
+        order.payment_status = "Reconciliation required"
+    else:
+        try:
+            expected_stk_amount(order.total_cents)
+        except DarajaRequestError as exc:
+            attempt.status = "failed"
+            attempt.result_description = str(exc)
+            order.payment_status = "Failed"
+        else:
+            try:
+                response = initiate_stk_push(current_app, order, stk_phone)
+                merchant_request_id = str(response.get("MerchantRequestID") or "").strip()
+                checkout_request_id = str(response.get("CheckoutRequestID") or "").strip()
+                attempt.raw_payload = json.dumps(response, ensure_ascii=False)[:10000]
+                response_code = str(response.get("ResponseCode") or "")
+                if (
+                    response_code == "0"
+                    and checkout_request_id
+                    and merchant_request_id
+                    and len(checkout_request_id) <= 120
+                    and len(merchant_request_id) <= 120
+                ):
+                    attempt.merchant_request_id = merchant_request_id
+                    attempt.checkout_request_id = checkout_request_id
+                    attempt.status = "pending"
+                    attempt.result_code = "0"
+                    attempt.result_description = str(response.get("ResponseDescription") or "STK Push sent.")[:255]
+                elif response_code == "0":
+                    attempt.status = "reconciliation_required"
+                    attempt.result_code = response_code[:30]
+                    attempt.result_description = "Daraja accepted the STK Push but returned incomplete request identifiers."
+                    attempt.investigation_note = attempt.result_description
+                    order.payment_status = "Reconciliation required"
+                else:
+                    attempt.status = "failed"
+                    attempt.result_code = response_code[:30]
+                    attempt.result_description = str(
+                        response.get("errorMessage")
+                        or response.get("ResponseDescription")
+                        or "Daraja did not accept the STK Push."
+                    )[:255]
+                    order.payment_status = "Failed"
+            except DarajaConfigurationError as exc:
+                attempt.status = "failed"
+                attempt.result_description = str(exc)
+                order.payment_status = "Failed"
+            except DarajaRequestError as exc:
+                attempt.status = "reconciliation_required"
+                attempt.result_description = str(exc)
+                attempt.investigation_note = "The STK request outcome is unknown; verify with Daraja before retrying."
+                order.payment_status = "Reconciliation required"
+            except Exception:
+                current_app.logger.exception(
+                    "daraja_stk_initiation_failed order_id=%s",
+                    order.id,
+                )
+                attempt.status = "reconciliation_required"
+                attempt.result_description = "The M-Pesa request outcome could not be confirmed. Contact support before retrying."
+                attempt.investigation_note = "The STK request outcome is unknown; verify with Daraja before retrying."
+                order.payment_status = "Reconciliation required"
+
+    db.session.add(attempt)
+    db.session.commit()
+    return attempt
+
+
 @public_bp.route("/checkout", methods=["GET", "POST"])
 def checkout():
     account = current_user._get_current_object() if current_user.is_authenticated else None
@@ -1656,6 +1755,11 @@ def checkout():
         if fulfilment_method not in {"Collection", "Nearby delivery", "Pickup point"}:
             flash("Choose collection, door delivery, or a pickup point.", "error")
             return redirect(url_for("public.checkout"))
+        customer_name = " ".join(
+            " ".join((request.form.get(field) or "").split())
+            for field in ("customer_first_name", "customer_last_name")
+            if (request.form.get(field) or "").strip()
+        ).strip() or " ".join((request.form.get("customer_name") or "").split())
         delivery_details = None
         delivery_address = ""
         address_type = "door" if fulfilment_method == "Nearby delivery" else "pickup"
@@ -1778,7 +1882,7 @@ def checkout():
                     address_type=address_type,
                     label=(" ".join((request.form.get("address_label") or "").split())[:80]
                            or ("Pickup point" if address_type == "pickup" else "Home")),
-                    recipient_name=(request.form.get("customer_name") or "").strip()[:120],
+                    recipient_name=customer_name[:120],
                     phone=(request.form.get("customer_phone") or "").strip()[:40],
                     country=delivery_details["country"],
                     county=delivery_details["county"],
@@ -1799,11 +1903,12 @@ def checkout():
         try:
             order, validation = create_checkout_order(
                 raw_items.get("items", []),
-                request.form.get("customer_name", ""),
+                customer_name,
                 request.form.get("customer_phone", ""),
                 fulfilment_method,
                 "\n".join(filter(None, [
                     request.form.get("instructions", "").strip(),
+                    ("Company: " + request.form.get("company_name", "").strip()) if request.form.get("company_name", "").strip() else "",
                     "M-Pesa payer: " + request.form.get("mpesa_payer_name", "").strip(),
                     "M-Pesa payment phone: " + request.form.get("mpesa_payer_phone", "").strip(),
                     delivery_address,
@@ -1844,98 +1949,8 @@ def checkout():
             flash("Your cart could not be checked out. Please review the items and stock levels.", "error")
             return redirect(url_for("public.cart"))
         if payment_method == "stk_push":
-            from app.services.daraja import (
-                DarajaConfigurationError,
-                DarajaRequestError,
-                expected_stk_amount,
-                initiate_stk_push,
-                normalize_phone,
-            )
-            stk_phone = normalize_phone(request.form.get("stk_phone", ""))
             attempt = order.payment_attempts[0] if order.payment_attempts else PaymentAttempt(order=order)
-            attempt.provider = "Daraja STK Push"
-            attempt.payment_method = "Daraja STK Push"
-            attempt.customer_phone = stk_phone
-            attempt.expected_amount_cents = order.total_cents
-            attempt.initiated_at = datetime.utcnow()
-            attempt.status = "initiating"
-            attempt.result_code = ""
-            attempt.result_description = ""
-            attempt.raw_payload = ""
-            db.session.commit()
-            if not stk_phone:
-                attempt.status = "failed"
-                attempt.result_description = "A valid Kenyan M-Pesa phone number was not provided."
-                order.payment_status = "Failed"
-                db.session.commit()
-            elif order.total_cents is None or order.total_cents <= 0:
-                attempt.status = "failed"
-                attempt.result_description = "The order total is not confirmed yet."
-                order.payment_status = "Reconciliation required"
-                db.session.commit()
-            else:
-                try:
-                    expected_stk_amount(order.total_cents)
-                except DarajaRequestError as exc:
-                    attempt.status = "failed"
-                    attempt.result_description = str(exc)
-                    order.payment_status = "Failed"
-                    db.session.commit()
-                else:
-                    try:
-                        response = initiate_stk_push(current_app, order, stk_phone)
-                        merchant_request_id = str(response.get("MerchantRequestID") or "").strip()
-                        checkout_request_id = str(response.get("CheckoutRequestID") or "").strip()
-                        attempt.raw_payload = json.dumps(response, ensure_ascii=False)[:10000]
-                        response_code = str(response.get("ResponseCode") or "")
-                        if (
-                            response_code == "0"
-                            and checkout_request_id
-                            and merchant_request_id
-                            and len(checkout_request_id) <= 120
-                            and len(merchant_request_id) <= 120
-                        ):
-                            attempt.merchant_request_id = merchant_request_id
-                            attempt.checkout_request_id = checkout_request_id
-                            attempt.status = "pending"
-                            attempt.result_code = "0"
-                            attempt.result_description = str(response.get("ResponseDescription") or "STK Push sent.")[:255]
-                            order.payment_status = "Processing"
-                        elif response_code == "0":
-                            attempt.status = "reconciliation_required"
-                            attempt.result_code = response_code[:30]
-                            attempt.result_description = "Daraja accepted the STK Push but returned incomplete request identifiers."
-                            attempt.investigation_note = attempt.result_description
-                            order.payment_status = "Reconciliation required"
-                        else:
-                            attempt.status = "failed"
-                            attempt.result_code = response_code[:30]
-                            attempt.result_description = str(
-                                response.get("errorMessage")
-                                or response.get("ResponseDescription")
-                                or "Daraja did not accept the STK Push."
-                            )[:255]
-                            order.payment_status = "Failed"
-                    except DarajaConfigurationError as exc:
-                        attempt.status = "failed"
-                        attempt.result_description = str(exc)
-                        order.payment_status = "Failed"
-                    except DarajaRequestError as exc:
-                        attempt.status = "reconciliation_required"
-                        attempt.result_description = str(exc)
-                        attempt.investigation_note = "The STK request outcome is unknown; verify with Daraja before retrying."
-                        order.payment_status = "Reconciliation required"
-                    except Exception:
-                        current_app.logger.exception(
-                            "daraja_stk_initiation_failed order_id=%s",
-                            order.id,
-                        )
-                        attempt.status = "reconciliation_required"
-                        attempt.result_description = "The M-Pesa request outcome could not be confirmed. Contact support before retrying."
-                        attempt.investigation_note = "The STK request outcome is unknown; verify with Daraja before retrying."
-                        order.payment_status = "Reconciliation required"
-            db.session.add(attempt)
-            db.session.commit()
+            _initiate_order_stk_payment(order, attempt, request.form.get("stk_phone", ""))
         if isinstance(current_user._get_current_object(), CustomerAccount):
             saved_cart = CustomerCart.query.filter_by(account_id=current_user.id).first()
             if saved_cart:
@@ -2005,6 +2020,9 @@ def checkout():
     if not checkout_name and customer_profile:
         checkout_name = (customer_profile.display_name or "").strip()
     checkout_phone = (customer_profile.phone or "").strip() if customer_profile else ""
+    checkout_name_parts = checkout_name.split(maxsplit=1)
+    checkout_first_name = checkout_name_parts[0] if checkout_name_parts else ""
+    checkout_last_name = checkout_name_parts[1] if len(checkout_name_parts) > 1 else ""
     customer_addresses = CustomerAddress.query.filter_by(
         account_id=account.id,
     ).order_by(
@@ -2018,10 +2036,102 @@ def checkout():
         title="Checkout",
         customer_addresses=customer_addresses,
         checkout_name=checkout_name,
+        checkout_first_name=checkout_first_name,
+        checkout_last_name=checkout_last_name,
         checkout_phone=checkout_phone,
         daraja_enabled=daraja_configured(current_app),
         payment_idempotency_key=token_urlsafe(32),
     )
+
+
+@public_bp.get("/checkout/ready/<reference>")
+def checkout_ready(reference):
+    tracking_token = (request.args.get("tracking_token") or "").strip()
+    order = Order.query.filter_by(
+        reference=(reference or "").strip().upper(),
+        tracking_token=tracking_token,
+    ).first()
+    if not order:
+        abort(404)
+    payment_attempt = PaymentAttempt.query.filter_by(
+        order_id=order.id,
+        payment_method="Daraja STK Push",
+    ).order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc()).first()
+    if not payment_attempt:
+        abort(404)
+    settings = current_settings()
+    return render_template(
+        "checkout_ready.html",
+        title="M-Pesa payment",
+        order=order,
+        validation=None,
+        whatsapp_url=whatsapp_link(order, settings),
+        payment_attempt=payment_attempt,
+        payment_method="stk_push",
+    )
+
+
+@public_bp.post("/checkout/retry-stk")
+def retry_stk_payment():
+    reference = (request.form.get("reference") or "").strip().upper()
+    tracking_token = (request.form.get("tracking_token") or "").strip()
+    order = Order.query.filter_by(
+        reference=reference,
+        tracking_token=tracking_token,
+    ).with_for_update().first()
+    if not order:
+        abort(404)
+    latest_attempt = PaymentAttempt.query.filter_by(
+        order_id=order.id,
+        payment_method="Daraja STK Push",
+    ).order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc()).first()
+    if (
+        order.status == "Cancelled"
+        or order.payment_status not in {"Failed", "Cancelled"}
+        or latest_attempt is None
+        or latest_attempt.status not in {"failed", "cancelled"}
+    ):
+        return redirect(url_for(
+            "public.checkout_ready",
+            reference=order.reference,
+            tracking_token=tracking_token,
+        ))
+
+    claimed = Order.query.filter_by(id=order.id).filter(
+        Order.status != "Cancelled",
+        Order.payment_status.in_(("Failed", "Cancelled")),
+    ).update(
+        {Order.payment_status: "Processing"},
+        synchronize_session=False,
+    )
+    if claimed != 1:
+        db.session.rollback()
+        return redirect(url_for(
+            "public.checkout_ready",
+            reference=order.reference,
+            tracking_token=tracking_token,
+        ))
+
+    retry_attempt = PaymentAttempt(
+        order=order,
+        idempotency_key=token_urlsafe(32),
+        provider="Daraja STK Push",
+        payment_method="Daraja STK Push",
+        status="initiating",
+        expected_amount_cents=order.total_cents,
+        customer_phone=latest_attempt.customer_phone or order.customer_phone,
+        initiated_at=datetime.utcnow(),
+        result_description="Retrying M-Pesa STK Push.",
+    )
+    order.payment_status = "Processing"
+    db.session.add(retry_attempt)
+    _initiate_order_stk_payment(order, retry_attempt, retry_attempt.customer_phone)
+    return redirect(url_for(
+        "public.checkout_ready",
+        reference=order.reference,
+        tracking_token=tracking_token,
+    ))
+
 
 @csrf.exempt
 @public_bp.post("/api/payments/daraja/callback")
@@ -2187,10 +2297,10 @@ def daraja_stk_status():
     order = Order.query.filter_by(reference=reference, tracking_token=tracking_token).first()
     if not order:
         return jsonify({"error": "Order not found."}), 404
-    attempt = next(
-        (item for item in order.payment_attempts if item.payment_method == "Daraja STK Push"),
-        None,
-    )
+    attempt = PaymentAttempt.query.filter_by(
+        order_id=order.id,
+        payment_method="Daraja STK Push",
+    ).order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc()).first()
     if not attempt:
         return jsonify({"payment_status": order.payment_status, "attempt_status": "none"})
     if (
@@ -2207,6 +2317,11 @@ def daraja_stk_status():
     return jsonify({
         "payment_status": order.payment_status,
         "attempt_status": attempt.status,
+        "retry_allowed": (
+            order.status != "Cancelled"
+            and order.payment_status in {"Failed", "Cancelled"}
+            and attempt.status in {"failed", "cancelled"}
+        ),
         "result_code": attempt.result_code,
         "result_description": attempt.result_description,
     })

@@ -1,52 +1,17 @@
 {% extends "base.html" %}{% block content %}
-<style>
-.checkout-delivery-location{display:grid;gap:10px;padding:0;border:0;border-radius:0;background:transparent}
-.checkout-delivery-location h3{margin:0;font-size:16px}
-.checkout-location-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
-.checkout-location-heading a{color:var(--red);font-size:.82rem;font-weight:800;text-decoration:none}
-.checkout-saved-location{display:grid;gap:7px;padding:12px;border:1px solid #dfe3e8;border-radius:4px;background:#fafbfc}
-.checkout-saved-location strong{font-size:.94rem}
-.checkout-saved-location p{margin:0;color:#596273;font-size:.84rem;line-height:1.45}
-.checkout-saved-location-actions{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
-.checkout-saved-location-actions label{display:flex;align-items:center;gap:.45rem;font-size:.86rem;font-weight:800}
-.checkout-saved-location-actions a{color:var(--red);font-size:.82rem;font-weight:800;text-decoration:none}
-.checkout-location-choice{display:flex;align-items:center;padding:.25rem 0}
-.checkout-location-choice label{display:flex;align-items:center;gap:.45rem;font-size:.86rem;font-weight:700}
-.checkout-location-editor{display:grid;gap:10px}
-.checkout-location-editor[hidden],.checkout-saved-location[hidden]{display:none!important}
-.checkout-location-editor .checkout-contact-grid{gap:.55rem}
-.checkout-location-editor .address-map-picker{display:grid;gap:.55rem;padding:0;border:0;border-radius:0}
-.checkout-location-editor .address-place-search-row{align-items:flex-end;flex-direction:row;gap:.5rem}
-.checkout-location-editor .address-place-search-row .checkout-floating-field{flex:1}
-.checkout-location-editor .address-place-search-row .btn{width:auto;min-height:36px;padding:.4rem .6rem;border-radius:7px;font-size:.78rem;white-space:nowrap}
-.checkout-location-editor #delivery-map{height:220px;min-height:220px;border:1px solid #dfe3e8;border-radius:4px;background:#f1f3f5;z-index:0}
-.checkout-delivery-map-status{min-height:18px!important;margin:0!important;color:#374151!important;font-size:.78rem}
-.checkout-delivery-map-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.checkout-delivery-map-actions button{min-height:34px;padding:6px 9px;border:1px solid #d5dbe3;border-radius:4px;background:#fff;color:#202633;font:inherit;font-size:.78rem;font-weight:650;cursor:pointer}
-.checkout-delivery-map-actions small{display:none;color:#697383;font-size:.72rem}
-.address-place-results{max-height:180px;border-radius:4px}
-.address-default-option{margin:0!important;font-size:.82rem!important}
-.checkout-floating-field{position:relative;min-width:0}
-.checkout-floating-field input,.checkout-floating-field select,.checkout-floating-field textarea{box-sizing:border-box;width:100%;min-width:0;min-height:50px;padding:.85rem .8rem .35rem;border:1px solid #d5d9de;border-radius:8px;background:#fff;box-shadow:none;color:#17191d;font:inherit;font-size:.9rem;transition:border-color 150ms cubic-bezier(.4,0,.2,1)}
-.checkout-floating-field input:focus,.checkout-floating-field select:focus,.checkout-floating-field textarea:focus{border-color:#087b3d;outline:none}
-.checkout-floating-field input::placeholder,.checkout-floating-field textarea::placeholder{color:transparent}
-.checkout-floating-field>label{position:absolute;top:50%;left:.8rem;display:block;margin:0;padding:0 .2rem;background:#fff;color:#737b83;font-size:.84rem;font-weight:600;pointer-events:none;transform:translateY(-50%);transform-origin:left center;transition:transform 150ms cubic-bezier(.4,0,.2,1),color 150ms cubic-bezier(.4,0,.2,1)}
-.checkout-floating-field input:focus+label,.checkout-floating-field input:not(:placeholder-shown)+label,.checkout-floating-field select:focus+label,.checkout-floating-field select:valid+label,.checkout-floating-field textarea:focus+label,.checkout-floating-field textarea:not(:placeholder-shown)+label{top:0;color:#087b3d;transform:translateY(-50%) scale(.8)}
-.checkout-floating-field textarea+label{top:1rem}
-.checkout-location-choice input[type=radio],.checkout-saved-location-actions input[type=radio]{flex:0 0 1rem;width:1rem!important;height:1rem!important;min-width:1rem!important;min-height:1rem!important;margin:0!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;box-shadow:none!important;accent-color:var(--red)}
-.address-default-option{display:flex;align-items:center;gap:.5rem}
-.address-default-option input[type=checkbox]{flex:0 0 1rem;width:1rem!important;height:1rem!important;min-width:1rem!important;min-height:1rem!important;margin:0!important;padding:0!important;border:0!important;border-radius:3px!important;background:transparent!important;box-shadow:none!important;accent-color:var(--red)}
-@media(max-width:600px){.checkout-delivery-location{padding:0}.checkout-saved-location-actions{align-items:flex-start;flex-direction:column}.checkout-location-editor #delivery-map{height:200px;min-height:200px}.checkout-location-editor .address-place-search-row{align-items:flex-end;flex-direction:row}.checkout-location-editor .address-place-search-row .btn{width:auto}}
-</style>
-<div class="checkout-page">
-<section class="checkout-intro"><p class="eyebrow">ORDER REQUEST</p><h1>Checkout</h1><p>Review your order, choose collection, delivery, or a pickup point, and submit it directly to FityStores.</p><ol class="checkout-progress" aria-label="Checkout steps"><li class="current"><span>1</span><strong>Your details</strong></li><li><span>2</span><strong>Review order</strong></li><li><span>3</span><strong>Submit order</strong></li></ol></section>
-<section class="checkout-layout">
-  <aside class="cart-panel checkout-summary"><div class="checkout-summary-heading"><span class="eyebrow">ORDER SUMMARY</span><h2>Selected items</h2><p>Your cart and current item totals appear here.</p></div><div id="checkout-summary"><div class="fity-checkout-loading" role="status" aria-busy="true"><span class="fity-skeleton-sr-only">Loading selected items</span><span class="fity-skeleton-block fity-checkout-loading__line"></span><span class="fity-skeleton-block fity-checkout-loading__line fity-checkout-loading__line--short"></span><span class="fity-skeleton-block fity-checkout-loading__line"></span><span class="fity-skeleton-block fity-checkout-loading__total"></span></div></div><div class="checkout-summary-note"><svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg><span>Submitting creates an order request and records an inventory hold while the seller reviews it. Stock and the final total are confirmed before payment.</span></div></aside>
-  <form class="form-card checkout-form" method="post" id="checkout-form" enctype="multipart/form-data">
+<div class="checkout-page checkout-page--redesign">
+<section class="checkout-layout checkout-layout--billing" aria-label="Checkout">
+  <form class="form-card checkout-form checkout-form--split" method="post" id="checkout-form" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cart_json" id="cart-json"><input type="hidden" name="payment_idempotency_key" value="{{ payment_idempotency_key }}">
-    <div class="checkout-form-heading"><span class="eyebrow">YOUR ORDER</span><h2>Contact and fulfilment</h2><p>Tell us how to reach you and how you would like to receive your items.</p></div>
-    <div class="checkout-contact-grid"><label>Your name<input name="customer_name" maxlength="120" autocomplete="name" value="{{ checkout_name }}" required placeholder="Name for this order"></label>
-    <label>Contact number<input name="customer_phone" maxlength="40" autocomplete="tel" value="{{ checkout_phone }}" required placeholder="Phone number we can reach you on"></label></div>
+    <div class="checkout-billing-column">
+    <div class="checkout-form-heading"><span class="eyebrow">Billing Details</span><p>Confirm your contact details and choose how to receive your order.</p></div>
+    <input type="hidden" name="customer_name" id="checkout-customer-name" value="{{ checkout_name }}">
+    <div class="checkout-profile-fields">
+      <div class="checkout-floating-field"><input id="checkout-first-name" name="customer_first_name" maxlength="60" autocomplete="given-name" value="{{ checkout_first_name }}" placeholder=" " required><label for="checkout-first-name">First name <span class="checkout-field-required">*</span></label></div>
+      <div class="checkout-floating-field"><input id="checkout-last-name" name="customer_last_name" maxlength="60" autocomplete="family-name" value="{{ checkout_last_name }}" placeholder=" " required><label for="checkout-last-name">Last name <span class="checkout-field-required">*</span></label></div>
+      <div class="checkout-floating-field"><input id="checkout-company" name="company_name" maxlength="120" autocomplete="organization" placeholder=" "><label for="checkout-company">Company name (optional)</label></div>
+      <div class="checkout-floating-field"><input id="checkout-customer-phone" name="customer_phone" maxlength="40" type="tel" autocomplete="tel" value="{{ checkout_phone }}" placeholder=" " required><label for="checkout-customer-phone">Phone number <span class="checkout-field-required">*</span></label></div>
+    </div>
     <details class="checkout-guidance"><summary>Collection, delivery and fees</summary><p><strong>Collection:</strong> {{ settings.collection_instructions or "Call the seller before travelling to confirm collection." }}</p><p><strong>Nearby delivery:</strong> {{ settings.delivery_area or "Discuss nearby delivery by WhatsApp or phone before payment." }}</p>{% if settings.delivery_fee_cents is not none %}<p>Listed delivery fee: {{ money(settings.delivery_fee_cents, settings.currency) }}. Confirm with the seller that it applies to your order.</p>{% else %}<p>Any delivery fee will be confirmed before payment.</p>{% endif %}</details>
     <fieldset class="checkout-fulfilment"><legend>How would you like to receive it?</legend><label><input type="radio" name="fulfilment_method" value="Collection" checked><span><strong>Collection</strong><small>Call the seller on {{ local_contact_number }} before leaving to agree on collection.</small></span></label><label><input type="radio" name="fulfilment_method" value="Nearby delivery"><span><strong>Door delivery</strong><small>Share the full address and pin the drop-off location.</small></span></label><label><input type="radio" name="fulfilment_method" value="Pickup point"><span><strong>Pickup point</strong><small>Choose a nearby public place where you can collect your order.</small></span></label></fieldset>
     <div class="fulfilment-note is-collection" id="fulfilment-note" data-collection-contact="{{ local_contact_number }}" role="status" aria-live="polite"><strong>Collection selected</strong><small>Call the seller on {{ local_contact_number }} before setting off.</small></div>
@@ -103,49 +68,55 @@
         <div class="checkout-address-label checkout-floating-field" data-save-address-label hidden><input id="delivery-address-label" name="address_label" maxlength="80" placeholder=" "><label for="delivery-address-label">Save as</label></div>
       </div>
     </section>
-    <label>Instructions for the seller<textarea name="instructions" maxlength="1000" placeholder="Timing, size, colour, or anything else important"></textarea></label>
+    <div class="checkout-floating-field"><textarea id="checkout-instructions" name="instructions" maxlength="1000" placeholder=" "></textarea><label for="checkout-instructions">Order notes (optional)</label></div>
+    </div>
+    <aside class="checkout-order-column" aria-labelledby="checkout-order-title">
+      <h2 class="checkout-order-heading" id="checkout-order-title">Your Order</h2>
+      <div class="checkout-summary-table-head" aria-hidden="true"><span>Product</span><span>Subtotal</span></div>
+        <div class="checkout-summary" id="checkout-summary"><div class="fity-checkout-loading" role="status" aria-busy="true"><span class="fity-skeleton-sr-only">Loading selected items</span><span class="fity-skeleton-block fity-checkout-loading__line"></span><span class="fity-skeleton-block fity-checkout-loading__line fity-checkout-loading__line--short"></span><span class="fity-skeleton-block fity-checkout-loading__total"></span></div></div>
+        <div class="checkout-summary-subtotal" data-checkout-subtotal-row hidden><span>Subtotal</span><strong data-checkout-subtotal>—</strong></div>
     <fieldset class="mpesa-payment-panel" data-payment-method>
       <legend>Payment method</legend>
-      <p class="mpesa-payment-intro">Choose how you want to pay. Each option asks only for the details it needs.</p>
+      <p class="mpesa-payment-intro">Choose Lipa na M-PESA (M-Pesa Express) or Send Money.</p>
       <div class="mpesa-payment-options">
-        <label class="mpesa-payment-option">
+        <label class="checkout-payment-choice">
           <input type="radio" name="payment_method" value="stk_push" {% if daraja_enabled %}checked{% else %}disabled{% endif %}>
-          <span class="mpesa-payment-option-content">
-            <img class="mpesa-payment-logo mpesa-payment-logo--express" src="{{ url_for('static', filename='images/payments/mpesa-logo.png') }}" alt="" width="160" height="84">
-            <strong>M-Pesa Express</strong>
-            <small>{% if daraja_enabled %}Get a secure payment prompt from Safaricom.{% else %}Express payments are not configured yet.{% endif %}</small>
-          </span>
+          <span>Lipa na M-PESA (M-Pesa Express)</span>
         </label>
-        <label class="mpesa-payment-option">
+        <label class="checkout-payment-choice">
           <input type="radio" name="payment_method" value="manual" {% if not daraja_enabled %}checked{% endif %}>
-          <span class="mpesa-payment-option-content">
-            <img class="mpesa-payment-logo mpesa-payment-logo--send" src="{{ url_for('static', filename='images/payments/send-money-icon.png') }}" alt="" width="160" height="84">
-            <strong>Send Money</strong>
-            <small>Pay to the store number, then share your transaction details.</small>
-          </span>
+          <span>Send Money</span>
         </label>
       </div>
       <div class="checkout-stk-fields mpesa-express-fields" data-stk-fields {% if not daraja_enabled %}hidden{% endif %}>
-        <label>Safaricom phone number<input name="stk_phone" maxlength="20" type="tel" autocomplete="tel" {% if daraja_enabled %}required{% endif %} placeholder="e.g. 0712 345 678"></label>
-        <p>After reviewing your order, click “Pay with M-Pesa Express” to request a Safaricom prompt on this phone. Enter your PIN only in Safaricom's prompt, never on this website. Never share your M-Pesa PIN.</p>
+        <div class="checkout-mpesa-card">
+          <img src="{{ url_for('static', filename='images/payments/mpesa-logo.png') }}" alt="M-PESA" width="160" height="84">
+          <p>Enter the phone number that will receive the M-PESA STK Push to complete payment.</p>
+          <div class="checkout-floating-field"><input id="checkout-stk-phone" name="stk_phone" maxlength="20" type="tel" autocomplete="tel" {% if daraja_enabled %}required{% endif %} placeholder=" "><label for="checkout-stk-phone">M-PESA Phone Number <span class="checkout-field-required">*</span></label></div>
+          <small>Format: 07XXXXXXXX</small>
+          <p>Enter your PIN only in Safaricom's prompt. FityStores will never ask for your M-PESA PIN.</p>
+        </div>
       </div>
       <div class="checkout-payment-fields mpesa-send-money-fields" data-manual-fields {% if daraja_enabled %}hidden{% endif %}>
-        <div class="mpesa-send-money-instructions">
-          <div class="mpesa-send-money-number">
+        <div class="checkout-sendmoney-card">
+          <img src="{{ url_for('static', filename='images/payments/send-money-icon.png') }}" alt="Send Money" width="72" height="48">
+          <div class="checkout-payment-number">
             <span>Send Money to</span>
             {% if settings.payment_number %}<strong>{{ settings.payment_number }}</strong>{% else %}<strong>Contact FityStores to confirm the number.</strong>{% endif %}
           </div>
           <p>{{ settings.payment_instructions or "Confirm the payment amount and recipient with FityStores before sending." }}</p>
+          <div class="checkout-floating-field"><input id="checkout-payer-name" name="mpesa_payer_name" maxlength="120" autocomplete="name" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder=" "><label for="checkout-payer-name">M-PESA payer name <span class="checkout-field-required">*</span></label></div>
+          <div class="checkout-floating-field"><input id="checkout-payer-phone" name="mpesa_payer_phone" maxlength="40" type="tel" autocomplete="tel" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder=" "><label for="checkout-payer-phone">Phone number used to pay <span class="checkout-field-required">*</span></label></div>
+          <div class="checkout-floating-field"><input id="checkout-payment-reference" name="payment_reference" maxlength="120" placeholder=" "><label for="checkout-payment-reference">Transaction code (if already paid)</label></div>
+          <label class="checkout-file-field">Payment screenshot (optional)<input name="payment_proof" type="file" accept="image/*"></label>
         </div>
-        <label>M-Pesa payer name<input name="mpesa_payer_name" maxlength="120" autocomplete="name" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder="Name shown on the payment"></label>
-        <label>Phone number used to pay<input name="mpesa_payer_phone" maxlength="40" type="tel" autocomplete="tel" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder="e.g. 0712 345 678"></label>
-        <label>Transaction code, if already paid<input name="payment_reference" maxlength="120" placeholder="e.g. QAB12C3D4E"></label>
-        <label>Payment screenshot, optional<input name="payment_proof" type="file" accept="image/*"></label>
       </div>
-      <p class="mpesa-payment-safety">A Send Money reference or screenshot is not payment confirmation. FityStores verifies manual payments. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p>
+      <p class="mpesa-payment-safety">A Send Money reference or screenshot is not payment confirmation. FityStores verifies manual payments. Never share your M-Pesa PIN. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p>
     </fieldset>
     <p class="checkout-policy-links">Review <a href="{{ url_for('public.delivery_policy') }}">delivery and collection</a>, <a href="{{ url_for('public.returns_policy') }}">returns</a>, and <a href="{{ url_for('public.terms') }}">terms</a>.</p>
-    <button class="btn primary" type="submit"><span>Review order and continue</span></button>
+    <p class="checkout-review-hint">After reviewing your order, click Continue to submit it.</p>
+    <button class="btn primary checkout-submit" type="submit"><span>Review order and continue</span></button>
+    </aside>
   </form>
 </section>
 <section class="receipt-review" id="checkout-review" hidden aria-labelledby="review-title"><div class="receipt-review-card"><div class="receipt-motion" id="receipt-motion" aria-hidden="true"></div><p class="eyebrow">Final check</p><h2 id="review-title">Is this information correct?</h2><div id="receipt-review-content"></div><p class="review-note">STK payments are confirmed only after Safaricom verifies the transaction. Send Money payments are reviewed by FityStores.</p><p class="review-note" id="review-payment-action" aria-live="polite" hidden></p><div class="actions"><button class="btn" type="button" id="edit-checkout">Edit information</button><button class="btn primary" type="button" id="confirm-checkout"><span id="confirm-checkout-label">Continue</span></button></div></div></section>

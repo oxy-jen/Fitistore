@@ -10,7 +10,7 @@
   {% set page_title = seo_title or ((title or settings.shop_name) ~ ' | ' ~ settings.shop_name) %}
   {% set page_description = seo_description or settings.tagline %}
   {% set canonical = canonical_url or ('https://fitystore.top' ~ request.path) %}
-  {% set private_page = request.path.startswith('/account') or request.path in ['/cart', '/checkout', '/track', '/track-order', '/referrals'] or request.path.startswith('/track/') %}
+  {% set private_page = request.path.startswith('/account') or request.path in ['/cart', '/checkout', '/track', '/track-order', '/referrals'] or request.path.startswith('/track/') or request.path.startswith('/checkout/ready/') %}
   {% set focused_support_agent = (current_user.is_authenticated and current_user.is_admin and current_user.role == 'support_agent') or request.endpoint == 'support_agents.agent_login' %}
   <title>{{ page_title }}</title>
   <meta name="description" content="{{ page_description }}">
@@ -40,6 +40,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/cookie-notice.css') }}?v=cookie-notice-20261127-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loading-skeletons.css') }}?v=fity-loading-skeletons-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-gallery-purchase-dock-20261126-v2">
+  {% if request.endpoint in ['public.checkout', 'public.checkout_ready'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/checkout-experience.css') }}?v=split-mpesa-checkout-v1">{% endif %}
+  {% if request.endpoint == 'admin.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-mpesa-dashboard.css') }}?v=mpesa-analytics-cards-v1">{% endif %}
   {% if request.endpoint in ['public.checkout', 'public.track_order', 'admin.orders', 'customer.address_book'] %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endif %}
   {% if request.endpoint == 'support_admin.dashboard' or (not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin')) %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-order-details-choice-v27">

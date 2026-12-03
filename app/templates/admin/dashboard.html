@@ -1,5 +1,30 @@
 {% extends "base.html" %}
 {% block content %}
+<section class="admin-mpesa-dashboard" aria-labelledby="admin-mpesa-dashboard-title">
+  <h1 class="admin-mpesa-dashboard__heading" id="admin-mpesa-dashboard-title">M-PESA Analytics Dashboard</h1>
+  <div class="admin-mpesa-dashboard__grid">
+    <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--total">
+      <span>Total Transactions</span><strong>{{ mpesa_summary.total }}</strong>
+    </article>
+    <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--successful">
+      <span>Successful Transactions</span><strong>{{ mpesa_summary.successful }}</strong>
+    </article>
+    <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--failed">
+      <span>Failed Transactions</span><strong>{{ mpesa_summary.failed }}</strong>
+    </article>
+    <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--pending">
+      <span>Pending Transactions</span><strong>{{ mpesa_summary.pending }}</strong>
+      <small>Includes payments awaiting confirmation or review.</small>
+    </article>
+    <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--revenue">
+      <span>Total Revenue</span><strong>{{ money(mpesa_summary.revenue_cents, settings.currency) }}</strong>
+      <small>Verified M-Pesa payments</small>
+    </article>
+  </div>
+  <div class="admin-mpesa-dashboard__footer">
+    <a class="btn" href="{{ url_for('admin.reconciliation') }}">View payment reconciliation</a>
+  </div>
+</section>
 <section class="page-head admin-head">
   <div><h1>Admin dashboard</h1><p>Manage catalogue, stock, orders, requests, finance, reconciliation, reviews, and shop settings.</p></div>
   <form method="post" action="{{ url_for('admin.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn">Logout</button></form>

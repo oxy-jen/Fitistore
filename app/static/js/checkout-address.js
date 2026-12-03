@@ -10,6 +10,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const savedPanel = section.querySelector("[data-saved-location-panel]");
   const locationChoice = section.querySelector("[data-location-choice]");
   const locationEditor = section.querySelector("[data-location-editor]");
+  const placePicker = section.querySelector("[data-place-picker]");
+  const saveAddressRow = section.querySelector(".address-default-option");
   const savedName = section.querySelector("[data-saved-location-name]");
   const savedDetail = section.querySelector("[data-saved-location-detail]");
   const fulfilmentNote = document.getElementById("fulfilment-note");
@@ -86,7 +88,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!option) return false;
     if (savedPanel) savedPanel.hidden = false;
     if (locationChoice) locationChoice.hidden = false;
-    if (locationEditor) locationEditor.hidden = true;
+    if (locationEditor) locationEditor.hidden = false;
+    if (placePicker) placePicker.hidden = true;
+    if (saveAddressRow) saveAddressRow.hidden = true;
+    if (saveLabel) saveLabel.hidden = true;
     setEditorEnabled(false);
     const savedChoice = section.querySelector('[name="delivery_location_choice"][value="saved"]');
     if (savedChoice) savedChoice.checked = true;
@@ -97,6 +102,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (savedPanel) savedPanel.hidden = true;
     if (locationChoice) locationChoice.hidden = false;
     if (locationEditor) locationEditor.hidden = false;
+    if (placePicker) placePicker.hidden = false;
+    if (saveAddressRow) saveAddressRow.hidden = false;
     setEditorEnabled(true);
     if (savedSelect) savedSelect.value = "";
     if (reset) resetNewAddress();
@@ -156,6 +163,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (savedPanel) savedPanel.hidden = true;
       if (locationChoice) locationChoice.hidden = true;
       if (locationEditor) locationEditor.hidden = false;
+      if (placePicker) placePicker.hidden = false;
+      if (saveAddressRow) saveAddressRow.hidden = false;
       setEditorEnabled(true);
       if (savedSelect) savedSelect.value = "";
       mapElement?.dispatchEvent(new Event("map-visible"));

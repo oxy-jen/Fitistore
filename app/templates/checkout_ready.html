@@ -5,7 +5,7 @@
       <div class="receipt-mark"><svg class="icon"><use href="#icon-checkout"></use></svg></div>
       <p class="eyebrow">{{ 'M-Pesa Express payment' if payment_attempt else 'Send Money order submitted' }}</p>
       {% if payment_attempt %}
-      <h1 id="receipt-title">{% if order.payment_status == 'Paid' %}Payment confirmed{% elif order.payment_status in ['Failed', 'Cancelled'] %}M-Pesa payment not completed{% elif order.payment_status == 'Reconciliation required' %}Payment is being checked{% else %}Check your phone to pay{% endif %}</h1>
+      <h1 id="receipt-title" data-daraja-heading>{% if order.payment_status == 'Paid' %}Payment confirmed{% elif order.payment_status in ['Failed', 'Cancelled'] %}M-Pesa payment not completed{% elif order.payment_status == 'Reconciliation required' %}Payment is being checked{% else %}Check your phone to pay{% endif %}</h1>
       <p>{% if order.payment_status == 'Paid' %}Safaricom confirmed your payment. FityStores will confirm your items and collection or delivery arrangements.{% elif order.payment_status in ['Failed', 'Cancelled'] %}No payment was confirmed. Check your M-Pesa messages and contact FityStores with your order reference before trying again.{% elif order.payment_status == 'Reconciliation required' %}We could not confirm the payment request state. Contact FityStores with your order reference before retrying.{% else %}A Safaricom payment prompt was requested for {{ payment_attempt.customer_phone }}. Check that phone and enter your PIN in the Safaricom prompt only. Never enter your PIN on this website. Keep this page open to see the verified payment status.{% endif %}</p>
       {% else %}
       <h1 id="receipt-title">Order sent to FityStores</h1>
@@ -24,11 +24,27 @@
     </div>
 
     {% if payment_attempt %}
-    <section class="receipt-stk-status" data-daraja-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
+    <section class="receipt-stk-status{% if order.payment_status == 'Paid' %} is-success{% elif order.payment_status in ['Failed', 'Cancelled'] %} is-error{% elif order.payment_status == 'Reconciliation required' %} is-review{% else %} is-waiting{% endif %}" data-daraja-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
+      <span class="receipt-stk-indicator" aria-hidden="true"></span>
       <span class="receipt-stk-label">M-Pesa STK Push</span>
       <strong data-daraja-status-label>{% if order.payment_status == 'Paid' %}Payment confirmed{% elif order.payment_status == 'Processing' %}Prompt sent — check your phone{% elif order.payment_status == 'Failed' %}Payment not completed{% elif order.payment_status == 'Cancelled' %}Payment cancelled{% elif order.payment_status == 'Reconciliation required' %}Payment verification needed{% else %}{{ order.payment_status }}{% endif %}</strong>
       <p data-daraja-status-detail>{{ payment_attempt.result_description or 'Keep your phone available and enter your M-Pesa PIN.' }}</p>
     </section>
+    {% if order.payment_status in ['Failed', 'Cancelled'] and order.status != 'Cancelled' and payment_attempt.status in ['failed', 'cancelled'] %}
+    <form class="receipt-retry-form" method="post" action="{{ url_for('public.retry_stk_payment') }}" data-stk-retry-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="reference" value="{{ order.reference }}">
+      <input type="hidden" name="tracking_token" value="{{ order.tracking_token }}">
+      <button class="btn primary" type="submit">Try M-Pesa payment again</button>
+    </form>
+    {% else %}
+    <form class="receipt-retry-form" method="post" action="{{ url_for('public.retry_stk_payment') }}" data-stk-retry-form hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="reference" value="{{ order.reference }}">
+      <input type="hidden" name="tracking_token" value="{{ order.tracking_token }}">
+      <button class="btn primary" type="submit">Try M-Pesa payment again</button>
+    </form>
+    {% endif %}
     {% endif %}
 
     <section class="receipt-paper" aria-label="Order receipt">
@@ -105,6 +121,7 @@
   if (!status) return;
   const label = status.querySelector("[data-daraja-status-label]");
   const detail = status.querySelector("[data-daraja-status-detail]");
+  const heading = document.querySelector("[data-daraja-heading]");
   const terminal = new Set(["Paid", "Failed", "Cancelled", "Reconciliation required"]);
   let stopped = false;
   const poll = async () => {
@@ -118,7 +135,10 @@
         credentials: "same-origin",
         headers: {"Accept": "application/json"},
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        console.warn("M-Pesa payment status check returned", response.status);
+        return;
+      }
       const data = await response.json();
       const copy = {
         "Paid": "Payment confirmed",
@@ -127,14 +147,30 @@
         "Cancelled": "Payment cancelled or timed out",
         "Reconciliation required": "Payment needs verification",
       };
+      const headingCopy = {
+        "Paid": "Payment confirmed",
+        "Processing": "Check your phone to pay",
+        "Failed": "M-Pesa payment not completed",
+        "Cancelled": "M-Pesa payment not completed",
+        "Reconciliation required": "Payment is being checked",
+      };
+      if (heading) heading.textContent = headingCopy[data.payment_status] || "M-Pesa payment status";
       if (label) label.textContent = copy[data.payment_status] || data.payment_status;
       if (detail) detail.textContent = data.result_description || (
         data.payment_status === "Paid"
           ? "Your M-Pesa payment was received and verified."
           : "Keep this page open while Safaricom processes the payment."
       );
+      status.classList.toggle("is-success", data.payment_status === "Paid");
+      status.classList.toggle("is-error", ["Failed", "Cancelled"].includes(data.payment_status));
+      status.classList.toggle("is-review", data.payment_status === "Reconciliation required");
+      status.classList.toggle("is-waiting", !terminal.has(data.payment_status));
+      const retryForm = document.querySelector("[data-stk-retry-form]");
+      if (retryForm) retryForm.hidden = !data.retry_allowed;
       if (terminal.has(data.payment_status)) stopped = true;
-    } catch (_) {}
+    } catch (error) {
+      console.warn("M-Pesa payment status check failed; polling will continue.", error);
+    }
   };
   poll();
   const timer = window.setInterval(poll, 5000);

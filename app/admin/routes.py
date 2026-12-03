@@ -1833,6 +1833,26 @@ def logout():
 @login_required
 def dashboard():
     summary = sales_summary()
+    mpesa_attempts = PaymentAttempt.query.filter(
+        PaymentAttempt.payment_method.in_(("Daraja STK Push", "Manual M-Pesa"))
+    )
+    mpesa_total = mpesa_attempts.count()
+    mpesa_successful = mpesa_attempts.filter(PaymentAttempt.status == "verified").count()
+    mpesa_failed = mpesa_attempts.filter(
+        PaymentAttempt.status.in_(("failed", "cancelled"))
+    ).count()
+    mpesa_revenue_cents = db.session.query(
+        func.coalesce(func.sum(PaymentTransaction.amount_cents), 0)
+    ).filter(
+        PaymentTransaction.status == "verified",
+    ).scalar() or 0
+    mpesa_summary = {
+        "total": mpesa_total,
+        "successful": mpesa_successful,
+        "failed": mpesa_failed,
+        "pending": max(0, mpesa_total - mpesa_successful - mpesa_failed),
+        "revenue_cents": mpesa_revenue_cents,
+    }
     stats = {
         "products": Product.query.count(),
         "active": Product.query.filter_by(active=True).count(),
@@ -1842,7 +1862,7 @@ def dashboard():
         "pending_enquiries": ProductEnquiry.query.filter_by(status="pending").count(),
         "pending_alerts": RestockAlert.query.filter_by(status="pending").count(),
     }
-    return render_template("admin/dashboard.html", title="Admin dashboard", products=stats["products"], orders=Order.query.count(), low_stock=stats["low_stock"], summary=summary, inventory_stats=stats, suggestions=ProductSuggestion.query.count())
+    return render_template("admin/dashboard.html", title="M-PESA Analytics Dashboard", products=stats["products"], orders=Order.query.count(), low_stock=stats["low_stock"], summary=summary, mpesa_summary=mpesa_summary, inventory_stats=stats, suggestions=ProductSuggestion.query.count())
 
 @admin_bp.route("/products")
 @login_required
