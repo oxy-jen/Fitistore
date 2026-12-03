@@ -44,7 +44,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-order-details-choice-v27">
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
-  {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=brand-two-column-login-20261203-v2">{% endif %}
+  {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=brand-two-column-login-20261203-v4">{% endif %}
 {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/verification-code-loader.css') }}?v=otp-code-ui-20261127-v1">{% endif %}
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=media-showcase-player-close-v4">
