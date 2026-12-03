@@ -97,6 +97,13 @@ def test_homepage_renders(client):
     assert b"Manage products" not in rv.data
     assert b"Manage featured products" not in rv.data
     assert b"Manage category images" not in rv.data
+    category_start = rv.data.index(b'<section class="category-showcase" id="category-showcase">')
+    category_end = rv.data.index(b"</section>", category_start)
+    category_section = rv.data[category_start:category_end]
+    assert b"Departments" in category_section
+    assert b"Shop by category" in category_section
+    assert b"View all products" in category_section
+    assert b"Find what you need faster." not in category_section
 
 
 @pytest.mark.parametrize("path", ["/account/login", "/admin/login"])

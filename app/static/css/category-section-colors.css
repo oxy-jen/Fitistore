@@ -58,8 +58,7 @@
 .home-market > .featured-showcase {
   border: 1px solid rgba(255, 255, 255, .4);
   border-radius: 8px;
-  background-color: #c8173d;
-  background-image: none;
+  background: linear-gradient(120deg, #45121f 0%, #5b172b 58%, #35121c 100%);
 }
 
 .home-market > .top-added-showcase {
@@ -182,6 +181,79 @@
 .home-market > .category-showcase .section-title p:not(.eyebrow),
 .home-market > .category-showcase .home-section-actions > a {
   color: #f5f2fa;
+}
+
+.home-market > .category-showcase .section-title {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: .55rem;
+  margin-bottom: .45rem;
+}
+
+.home-market > .category-showcase .section-title > div:first-child {
+  display: contents;
+}
+
+.home-market > .category-showcase .section-title .eyebrow {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: center;
+  margin: 0 0 .2rem;
+  white-space: nowrap;
+}
+
+.home-market > .category-showcase .section-title h2 {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin: 0;
+}
+
+.home-market > .category-showcase .home-section-actions {
+  grid-row: 1;
+  grid-column: 3;
+  min-width: 0;
+  max-width: 100%;
+  justify-self: end;
+  align-self: center;
+}
+
+.home-market > .category-showcase .home-section-actions > a {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .45rem .7rem;
+  border: 1px solid rgba(255, 255, 255, .48);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  font-size: .78rem;
+  font-weight: 750;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.home-market > .category-showcase .home-section-actions > a:hover {
+  background: #fff;
+  color: #281437;
+}
+
+@media (min-width: 721px) {
+  .home-market > .category-showcase {
+    padding-top: .45rem;
+    padding-bottom: .25rem;
+  }
+
+  .home-market > .category-showcase .section-title {
+    gap: .3rem;
+    margin-bottom: .3rem;
+  }
+
+  .home-market > .category-showcase .department-scroll {
+    padding-bottom: .35rem;
+  }
 }
 
 .home-market > .category-showcase .department-card-copy h3 {
@@ -459,7 +531,17 @@
   }
 
   .home-market > .category-showcase .department-image-link {
-    width: clamp(84px, 23vw, 108px);
+    width: clamp(146px, 38vw, 160px);
+  }
+
+  .home-market > .category-showcase .section-title {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-market > .category-showcase .home-section-actions > a {
+    gap: .15rem;
+    padding: .38rem .3rem;
+    font-size: .68rem;
   }
 }
 
