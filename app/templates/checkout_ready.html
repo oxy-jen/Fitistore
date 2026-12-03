@@ -1,19 +1,137 @@
 {% extends "base.html" %}{% block content %}
+{% if payment_attempt %}
+{% set payment_failed = order.payment_status in ['Failed', 'Cancelled'] %}
+{% set payment_paid = order.payment_status == 'Paid' %}
+{% set payment_review = order.payment_status == 'Reconciliation required' %}
+{% set payment_terminal = payment_failed or payment_paid or payment_review %}
+{% set can_retry = payment_failed and order.status != 'Cancelled' and payment_attempt.status in ['failed', 'cancelled'] %}
+<section class="mpesa-confirmation-page" aria-labelledby="receipt-title">
+  <article class="mpesa-confirmation-card{% if payment_failed %} mpesa-order-failure{% elif payment_review %} mpesa-order-review{% elif payment_paid %} mpesa-order-success{% endif %}" data-daraja-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
+    <div class="mpesa-confirmation-icon" aria-hidden="true">
+      <svg viewBox="0 0 64 64" focusable="false">
+        <path class="mpesa-icon-check" d="M18 33l9 9 20-21"></path>
+        <path class="mpesa-icon-failure" d="M21 21l22 22m0-22L21 43"></path>
+        <path class="mpesa-icon-review" d="M32 17v21m0 9v1"></path>
+      </svg>
+    </div>
+    <h1 id="receipt-title">Lipa Na M-PESA</h1>
+    <p class="mpesa-confirmation-subtitle">STK Push has been sent to your phone.</p>
+    <div class="mpesa-poll-spinner" data-payment-spinner {% if payment_paid or payment_review %}hidden{% endif %} aria-hidden="true"></div>
+
+    <dl class="mpesa-payment-details">
+      <div><dt>Phone Number</dt><dd data-payment-phone>{{ ('0' ~ payment_attempt.customer_phone[3:]) if (payment_attempt.customer_phone or '').startswith('254') else (payment_attempt.customer_phone or '—') }}</dd></div>
+      <div><dt>Amount</dt><dd>KES {{ "{:,.2f}".format((order.total_cents or 0) / 100) }}</dd></div>
+      <div><dt>Order</dt><dd>#{{ order.id }}</dd></div>
+    </dl>
+
+    <p class="mpesa-payment-waiting" data-payment-waiting {% if payment_terminal %}hidden{% endif %}>Waiting for payment confirmation...</p>
+    <p class="mpesa-payment-result mpesa-payment-result--failed" data-payment-failed {% if not payment_failed %}hidden{% endif %}>Payment failed or cancelled.</p>
+    <p class="mpesa-payment-result mpesa-payment-result--success" data-payment-success {% if not payment_paid %}hidden{% endif %}>Payment confirmed. Your order is being processed.</p>
+    <p class="mpesa-payment-result mpesa-payment-result--review" data-payment-review {% if not payment_review %}hidden{% endif %}>We’re checking your payment. Please don’t retry yet.</p>
+
+    <form class="mpesa-retry-form" method="post" action="{{ url_for('public.retry_stk_payment') }}" data-stk-retry-form {% if not can_retry %}hidden{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="reference" value="{{ order.reference }}">
+      <input type="hidden" name="tracking_token" value="{{ order.tracking_token }}">
+      <button class="mpesa-retry-button" type="submit">Retry STK Push</button>
+    </form>
+
+    <p class="mpesa-pin-reminder" data-daraja-status-detail>{% if payment_failed %}If you were charged, check your M-PESA message before retrying.{% elif payment_paid %}Safaricom confirmed your payment. You can track your order below.{% elif payment_review %}Contact FityStores with your order reference if you need help.{% else %}Complete the payment prompt on your phone.{% endif %}</p>
+  </article>
+
+  <section class="mpesa-confirmation-footer" aria-label="Order tracking">
+    <div>
+      <label for="receipt-tracking-code">Private tracking code — copy and save this</label>
+      <div class="share-link-box">
+        <input id="receipt-tracking-code" type="text" readonly value="{{ order.tracking_token }}" aria-label="Private tracking code">
+        <button class="btn" type="button" data-copy-link="{{ order.tracking_token }}" aria-label="Copy private tracking code">Copy</button>
+      </div>
+      <p>Keep this code private; you’ll need it with your order reference to track progress.</p>
+    </div>
+    <a class="btn" href="{{ url_for('public.track_order', reference=order.reference, tracking_token=order.tracking_token) }}">Track order</a>
+  </section>
+</section>
+<script>localStorage.removeItem('fityCart');</script>
+<script>
+(() => {
+  const status = document.querySelector("[data-daraja-status]");
+  if (!status) return;
+  const spinner = status.querySelector("[data-payment-spinner]");
+  const waiting = status.querySelector("[data-payment-waiting]");
+  const failed = status.querySelector("[data-payment-failed]");
+  const success = status.querySelector("[data-payment-success]");
+  const review = status.querySelector("[data-payment-review]");
+  const detail = status.querySelector("[data-daraja-status-detail]");
+  const retryForm = status.querySelector("[data-stk-retry-form]");
+  const terminal = new Set(["Paid", "Failed", "Cancelled", "Reconciliation required"]);
+  let stopped = false;
+  const poll = async () => {
+    if (stopped) return;
+    const params = new URLSearchParams({
+      reference: status.dataset.reference,
+      tracking_token: status.dataset.trackingToken,
+    });
+    try {
+      const response = await fetch(`{{ url_for('public.daraja_stk_status') }}?${params}`, {
+        credentials: "same-origin",
+        headers: {"Accept": "application/json"},
+      });
+      if (!response.ok) {
+        console.warn("M-Pesa payment status check returned", response.status);
+        return;
+      }
+      const data = await response.json();
+      const isPaid = data.payment_status === "Paid";
+      const isFailed = ["Failed", "Cancelled"].includes(data.payment_status);
+      const isReview = data.payment_status === "Reconciliation required";
+      const isWaiting = !terminal.has(data.payment_status);
+      status.classList.toggle("mpesa-order-success", isPaid);
+      status.classList.toggle("mpesa-order-failure", isFailed);
+      status.classList.toggle("mpesa-order-review", isReview);
+      if (spinner) spinner.hidden = isPaid || isReview;
+      if (waiting) waiting.hidden = !isWaiting;
+      if (failed) failed.hidden = !isFailed;
+      if (success) success.hidden = !isPaid;
+      if (review) review.hidden = !isReview;
+      if (detail) {
+        detail.textContent = isWaiting
+          ? "Complete the payment prompt on your phone."
+          : data.result_description || (
+            isPaid
+              ? "Safaricom confirmed your payment. You can track your order below."
+              : isFailed
+                ? "If you were charged, check your M-PESA message before retrying."
+                : "Contact FityStores with your order reference if you need help."
+          );
+      }
+      if (retryForm) retryForm.hidden = !data.retry_allowed;
+      if (terminal.has(data.payment_status)) {
+        stopped = true;
+        window.clearInterval(timer);
+      }
+    } catch (error) {
+      console.warn("M-Pesa payment status check failed; polling will continue.", error);
+    }
+  };
+  const timer = window.setInterval(poll, 5000);
+  poll();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) poll();
+  });
+  window.addEventListener("beforeunload", () => window.clearInterval(timer));
+})();
+</script>
+{% else %}
 <section class="receipt-screen" aria-labelledby="receipt-title">
   <div class="receipt-card">
     <header class="receipt-hero">
       <div class="receipt-mark"><svg class="icon"><use href="#icon-checkout"></use></svg></div>
-      <p class="eyebrow">{{ 'M-Pesa Express payment' if payment_attempt else 'Send Money order submitted' }}</p>
-      {% if payment_attempt %}
-      <h1 id="receipt-title" data-daraja-heading>{% if order.payment_status == 'Paid' %}Payment confirmed{% elif order.payment_status in ['Failed', 'Cancelled'] %}M-Pesa payment not completed{% elif order.payment_status == 'Reconciliation required' %}Payment is being checked{% else %}Check your phone to pay{% endif %}</h1>
-      <p>{% if order.payment_status == 'Paid' %}Safaricom confirmed your payment. FityStores will confirm your items and collection or delivery arrangements.{% elif order.payment_status in ['Failed', 'Cancelled'] %}No payment was confirmed. Check your M-Pesa messages and contact FityStores with your order reference before trying again.{% elif order.payment_status == 'Reconciliation required' %}We could not confirm the payment request state. Contact FityStores with your order reference before retrying.{% else %}A Safaricom payment prompt was requested for {{ payment_attempt.customer_phone }}. Check that phone and enter your PIN in the Safaricom prompt only. Never enter your PIN on this website. Keep this page open to see the verified payment status.{% endif %}</p>
-      {% else %}
+      <p class="eyebrow">Send Money order submitted</p>
       <h1 id="receipt-title">Order sent to FityStores</h1>
       {% if order.payment_status == 'Payment reported' %}
       <p>Your order and Send Money details are saved in FityStores for staff review. Payment status: {{ order.payment_status }}. A transaction code or screenshot is not payment confirmation; staff must verify the receipt and amount. We will email your verified account when payment is confirmed or fulfilment is updated.</p>
       {% else %}
       <p>Your order is saved in FityStores for review. Payment status: {{ order.payment_status }}. If you have not paid yet, use the Send Money instructions from checkout and share the transaction code with FityStores. Never share your M-Pesa PIN. We will email your verified account when payment is confirmed or fulfilment is updated.</p>
-      {% endif %}
       {% endif %}
     </header>
 
@@ -22,30 +140,6 @@
       <article><span>Status</span><strong>{{ order.status }}</strong></article>
       <article><span>Fulfilment</span><strong>{{ order.fulfilment_method }}</strong></article>
     </div>
-
-    {% if payment_attempt %}
-    <section class="receipt-stk-status{% if order.payment_status == 'Paid' %} is-success{% elif order.payment_status in ['Failed', 'Cancelled'] %} is-error{% elif order.payment_status == 'Reconciliation required' %} is-review{% else %} is-waiting{% endif %}" data-daraja-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
-      <span class="receipt-stk-indicator" aria-hidden="true"></span>
-      <span class="receipt-stk-label">M-Pesa STK Push</span>
-      <strong data-daraja-status-label>{% if order.payment_status == 'Paid' %}Payment confirmed{% elif order.payment_status == 'Processing' %}Prompt sent — check your phone{% elif order.payment_status == 'Failed' %}Payment not completed{% elif order.payment_status == 'Cancelled' %}Payment cancelled{% elif order.payment_status == 'Reconciliation required' %}Payment verification needed{% else %}{{ order.payment_status }}{% endif %}</strong>
-      <p data-daraja-status-detail>{{ payment_attempt.result_description or 'Keep your phone available and enter your M-Pesa PIN.' }}</p>
-    </section>
-    {% if order.payment_status in ['Failed', 'Cancelled'] and order.status != 'Cancelled' and payment_attempt.status in ['failed', 'cancelled'] %}
-    <form class="receipt-retry-form" method="post" action="{{ url_for('public.retry_stk_payment') }}" data-stk-retry-form>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="reference" value="{{ order.reference }}">
-      <input type="hidden" name="tracking_token" value="{{ order.tracking_token }}">
-      <button class="btn primary" type="submit">Try M-Pesa payment again</button>
-    </form>
-    {% else %}
-    <form class="receipt-retry-form" method="post" action="{{ url_for('public.retry_stk_payment') }}" data-stk-retry-form hidden>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="reference" value="{{ order.reference }}">
-      <input type="hidden" name="tracking_token" value="{{ order.tracking_token }}">
-      <button class="btn primary" type="submit">Try M-Pesa payment again</button>
-    </form>
-    {% endif %}
-    {% endif %}
 
     <section class="receipt-paper" aria-label="Order receipt">
       <div class="receipt-paper-head">
@@ -75,15 +169,9 @@
     <section class="receipt-next">
       <h2>Next steps</h2>
       <ol>
-        {% if payment_attempt %}
-        <li><span>1</span><p>Check {{ payment_attempt.customer_phone }} for the Safaricom prompt and enter your PIN there only.</p></li>
-        <li><span>2</span><p>Leave this page open while Safaricom confirms the payment. The order is not marked paid until verification succeeds.</p></li>
-        <li><span>3</span><p>After payment, contact FityStores on WhatsApp if you need to confirm item availability or fulfilment details.</p></li>
-        {% else %}
         <li><span>1</span><p>Your order is now available to staff in Admin &gt; Orders; no WhatsApp message is needed.</p></li>
         <li><span>2</span><p>Staff verify Send Money receipts in Payment reconciliation. You will receive an email after payment is confirmed or your fulfilment status changes.</p></li>
         <li><span>3</span><p>Open your private tracking page for order progress. Delivery and pickup maps show the destination and team-recorded updates, not live GPS.</p></li>
-        {% endif %}
       </ol>
     </section>
 
@@ -114,71 +202,5 @@
   </div>
 </section>
 <script>localStorage.removeItem('fityCart');</script>
-{% if payment_attempt %}
-<script>
-(() => {
-  const status = document.querySelector("[data-daraja-status]");
-  if (!status) return;
-  const label = status.querySelector("[data-daraja-status-label]");
-  const detail = status.querySelector("[data-daraja-status-detail]");
-  const heading = document.querySelector("[data-daraja-heading]");
-  const terminal = new Set(["Paid", "Failed", "Cancelled", "Reconciliation required"]);
-  let stopped = false;
-  const poll = async () => {
-    if (stopped) return;
-    const params = new URLSearchParams({
-      reference: status.dataset.reference,
-      tracking_token: status.dataset.trackingToken,
-    });
-    try {
-      const response = await fetch(`{{ url_for('public.daraja_stk_status') }}?${params}`, {
-        credentials: "same-origin",
-        headers: {"Accept": "application/json"},
-      });
-      if (!response.ok) {
-        console.warn("M-Pesa payment status check returned", response.status);
-        return;
-      }
-      const data = await response.json();
-      const copy = {
-        "Paid": "Payment confirmed",
-        "Processing": "Waiting for M-Pesa confirmation",
-        "Failed": "Payment failed",
-        "Cancelled": "Payment cancelled or timed out",
-        "Reconciliation required": "Payment needs verification",
-      };
-      const headingCopy = {
-        "Paid": "Payment confirmed",
-        "Processing": "Check your phone to pay",
-        "Failed": "M-Pesa payment not completed",
-        "Cancelled": "M-Pesa payment not completed",
-        "Reconciliation required": "Payment is being checked",
-      };
-      if (heading) heading.textContent = headingCopy[data.payment_status] || "M-Pesa payment status";
-      if (label) label.textContent = copy[data.payment_status] || data.payment_status;
-      if (detail) detail.textContent = data.result_description || (
-        data.payment_status === "Paid"
-          ? "Your M-Pesa payment was received and verified."
-          : "Keep this page open while Safaricom processes the payment."
-      );
-      status.classList.toggle("is-success", data.payment_status === "Paid");
-      status.classList.toggle("is-error", ["Failed", "Cancelled"].includes(data.payment_status));
-      status.classList.toggle("is-review", data.payment_status === "Reconciliation required");
-      status.classList.toggle("is-waiting", !terminal.has(data.payment_status));
-      const retryForm = document.querySelector("[data-stk-retry-form]");
-      if (retryForm) retryForm.hidden = !data.retry_allowed;
-      if (terminal.has(data.payment_status)) stopped = true;
-    } catch (error) {
-      console.warn("M-Pesa payment status check failed; polling will continue.", error);
-    }
-  };
-  poll();
-  const timer = window.setInterval(poll, 5000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) poll();
-  });
-  window.addEventListener("beforeunload", () => window.clearInterval(timer));
-})();
-</script>
 {% endif %}
 {% endblock %}

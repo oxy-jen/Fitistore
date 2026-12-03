@@ -3218,6 +3218,13 @@ def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
         assert order.payment_status == "Paid"
         assert PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_SUCCESS").one().status == "verified"
         assert PaymentTransaction.query.filter_by(mpesa_receipt="TESTRECEIPT001").count() == 1
+        tracking_token = order.tracking_token
+    ready = client.get("/checkout/ready/DARAJA-SUCCESS-1", query_string={
+        "tracking_token": tracking_token,
+    })
+    assert ready.status_code == 200
+    assert b"Payment confirmed. Your order is being processed." in ready.data
+    assert b'data-payment-spinner hidden' in ready.data
 
 
 def test_daraja_oauth_tokens_are_not_reused_across_consumer_keys(app, monkeypatch):
@@ -3439,8 +3446,13 @@ def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
         "stk_phone": "0712345678",
     })
     assert response.status_code == 200
-    assert b"Notify FityStores on WhatsApp" in response.data
-    assert b"Try M-Pesa payment again" in response.data
+    assert b"Lipa Na M-PESA" in response.data
+    assert b"Phone Number" in response.data
+    assert b"KES 150.00" in response.data
+    assert b"Payment failed or cancelled." in response.data
+    assert b"Retry STK Push" in response.data
+    assert b'class="receipt-paper"' not in response.data
+    assert b'class="mpesa-poll-spinner" data-payment-spinner hidden' not in response.data
     with app.app_context():
         order = Order.query.one()
         attempt = order.payment_attempts[0]
@@ -3510,7 +3522,7 @@ def test_stk_retry_requires_tracking_token_and_creates_only_one_new_attempt(clie
     assert retried.status_code == 302
     status_page = client.get(retried.headers["Location"])
     assert status_page.status_code == 200
-    assert b"Check your phone to pay" in status_page.data
+    assert b"Waiting for payment confirmation..." in status_page.data
     assert b'data-stk-retry-form hidden' in status_page.data
     assert len(initiated) == 1
     pending_status = client.get("/api/payments/daraja/status", query_string={
@@ -3569,10 +3581,10 @@ def test_checkout_repeating_same_stk_request_does_not_send_another_push(client, 
     repeated = client.post("/checkout", data=checkout_data)
     assert first.status_code == 200
     assert repeated.status_code == 200
-    assert b"Check your phone to pay" in first.data
-    assert b"Safaricom payment prompt was requested" in first.data
-    assert b"enter your PIN in the Safaricom prompt only" in first.data
-    assert b"Notify FityStores on WhatsApp" in first.data
+    assert b"Lipa Na M-PESA" in first.data
+    assert b"Waiting for payment confirmation..." in first.data
+    assert b"Complete the payment prompt on your phone." in first.data
+    assert b"Private tracking code" in first.data
     assert len(initiated) == 1
     with app.app_context():
         assert Order.query.count() == 1
@@ -3798,10 +3810,10 @@ def test_admin_dashboard_renders_live_mpesa_analytics(client, app):
     assert dashboard.status_code == 200
     assert b"M-PESA Analytics Dashboard" in dashboard.data
     assert b"Total Transactions</span><strong>4</strong>" in dashboard.data
-    assert b"Successful Transactions</span><strong>1</strong>" in dashboard.data
-    assert b"Failed Transactions</span><strong>1</strong>" in dashboard.data
-    assert b"Pending Transactions</span><strong>2</strong>" in dashboard.data
-    assert b"Verified M-Pesa payments" in dashboard.data
+    assert b"Successful</span><strong>1</strong>" in dashboard.data
+    assert b"Failed</span><strong>1</strong>" in dashboard.data
+    assert b"Pending</span><strong>2</strong>" in dashboard.data
+    assert b"KES 450" in dashboard.data
 
 
 def test_review_moderation(client, app):

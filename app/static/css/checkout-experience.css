@@ -831,6 +831,10 @@
   margin: 0 0 .9rem;
 }
 
+.mpesa-retry-form[hidden] {
+  display: none !important;
+}
+
 .mpesa-retry-button {
   width: 100%;
   min-height: 43px;
@@ -897,8 +901,7 @@
 }
 
 .mpesa-order-failure .mpesa-confirmation-icon {
-  background: #ffeded;
-  color: #d32f2f;
+  display: none;
 }
 
 .mpesa-order-review .mpesa-confirmation-icon {
@@ -908,152 +911,34 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mpesa-poll-spinner {
-    animation-duration: 2.5s;
-  }
-}
-
-.receipt-stk-status {
-  position: relative;
-  display: grid;
-  grid-template-columns: 2.1rem minmax(0, 1fr);
-  gap: .35rem .7rem;
-  margin: 0 0 1rem;
-  padding: 1rem;
-  border: 1px solid #dfe9e3;
-  border-radius: 8px;
-  background: #f7fbf8;
-}
-
-.receipt-stk-indicator {
-  grid-row: 1 / span 3;
-  align-self: center;
-  width: 1.65rem;
-  height: 1.65rem;
-  border: 3px solid #d3ebdc;
-  border-top-color: #00a651;
-  border-radius: 50%;
-  animation: mpesa-poll-spin .9s linear infinite;
-}
-
-.receipt-stk-label {
-  color: #64716a;
-  font-size: .75rem;
-  font-weight: 700;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-
-.receipt-stk-status strong {
-  color: #263a2e;
-  font-size: 1rem;
-}
-
-.receipt-stk-status p {
-  margin: 0;
-  color: #5e6b63;
-  font-size: .86rem;
-  line-height: 1.5;
-}
-
-.receipt-stk-status.is-success {
-  border-color: #cce8d7;
-  background: #f0fbf4;
-}
-
-.receipt-stk-status.is-success .receipt-stk-indicator {
-  border: 0;
-  background: #19a75c;
-  animation: none;
-}
-
-.receipt-stk-status.is-success .receipt-stk-indicator::after {
-  display: block;
-  width: .43rem;
-  height: .75rem;
-  margin: .31rem .57rem;
-  border: solid #fff;
-  border-width: 0 2px 2px 0;
-  content: "";
-  transform: rotate(45deg);
-}
-
-.receipt-stk-status.is-error {
-  border-color: #f0d2d2;
-  background: #fff5f5;
-}
-
-.receipt-stk-status.is-error .receipt-stk-indicator {
-  position: relative;
-  border: 0;
-  background: #d33b3b;
-  animation: none;
-}
-
-.receipt-stk-status.is-error .receipt-stk-indicator::before,
-.receipt-stk-status.is-error .receipt-stk-indicator::after {
-  position: absolute;
-  top: .76rem;
-  left: .34rem;
-  width: .98rem;
-  height: 2px;
-  background: #fff;
-  content: "";
-}
-
-.receipt-stk-status.is-error .receipt-stk-indicator::before { transform: rotate(45deg); }
-.receipt-stk-status.is-error .receipt-stk-indicator::after { transform: rotate(-45deg); }
-.receipt-stk-status.is-error strong { color: #9c2525; }
-
-.receipt-stk-status.is-review {
-  border-color: #f0e2bd;
-  background: #fffaf0;
-}
-
-.receipt-stk-status.is-review .receipt-stk-indicator {
-  border-color: #f3e5bf;
-  border-top-color: #bb8b21;
-  animation: none;
-}
-
-.receipt-stk-status.is-review .receipt-stk-indicator::after {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-  color: #80600f;
-  content: "!";
-  font-size: 1.1rem;
-  font-weight: 800;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .receipt-stk-indicator {
     animation: none;
   }
 }
 
-.receipt-retry-form {
-  margin: -.25rem 0 1rem;
+.mpesa-icon-failure,
+.mpesa-icon-review {
+  display: none;
 }
 
-.receipt-retry-form[hidden] {
-  display: none !important;
+.mpesa-order-failure .mpesa-icon-check,
+.mpesa-order-review .mpesa-icon-check {
+  display: none;
 }
 
-.receipt-retry-form button {
-  width: 100%;
-  min-height: 44px;
-  border-radius: 5px;
-  background: #00a651;
-  box-shadow: none;
+.mpesa-order-failure .mpesa-icon-failure,
+.mpesa-order-review .mpesa-icon-review {
+  display: block;
 }
 
-.receipt-retry-form button:hover {
-  background: #008c45;
+.mpesa-order-success .mpesa-confirmation-icon {
+  background: #e1f5eb;
+  color: #00a651;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .receipt-stk-indicator {
-    animation-duration: 2.5s;
-  }
+.mpesa-order-success .mpesa-confirmation-card h1 {
+  color: #00a651;
+}
+
+.mpesa-order-review .mpesa-icon-review {
+  stroke-width: 4;
 }

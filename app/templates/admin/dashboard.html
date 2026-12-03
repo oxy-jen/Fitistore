@@ -7,22 +7,17 @@
       <span>Total Transactions</span><strong>{{ mpesa_summary.total }}</strong>
     </article>
     <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--successful">
-      <span>Successful Transactions</span><strong>{{ mpesa_summary.successful }}</strong>
+      <span>Successful</span><strong>{{ mpesa_summary.successful }}</strong>
     </article>
     <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--failed">
-      <span>Failed Transactions</span><strong>{{ mpesa_summary.failed }}</strong>
+      <span>Failed</span><strong>{{ mpesa_summary.failed }}</strong>
     </article>
     <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--pending">
-      <span>Pending Transactions</span><strong>{{ mpesa_summary.pending }}</strong>
-      <small>Includes payments awaiting confirmation or review.</small>
+      <span>Pending</span><strong>{{ mpesa_summary.pending }}</strong>
     </article>
     <article class="admin-mpesa-dashboard__card admin-mpesa-dashboard__card--revenue">
-      <span>Total Revenue</span><strong>{{ money(mpesa_summary.revenue_cents, settings.currency) }}</strong>
-      <small>Verified M-Pesa payments</small>
+      <span>Total Revenue</span><strong>KES {{ "{:,.0f}".format((mpesa_summary.revenue_cents or 0) / 100) }}</strong>
     </article>
-  </div>
-  <div class="admin-mpesa-dashboard__footer">
-    <a class="btn" href="{{ url_for('admin.reconciliation') }}">View payment reconciliation</a>
   </div>
 </section>
 <section class="page-head admin-head">
