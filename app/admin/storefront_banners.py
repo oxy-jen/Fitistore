@@ -50,15 +50,15 @@ def _safe_destination(value):
     return value
 
 
-def _form_values():
+def _form_values(*, default_name=""):
     page_identifier = (request.form.get("page_identifier") or "").strip()
     if page_identifier not in STOREFRONT_BANNER_PAGES:
         return None, "Choose a page for this banner."
 
     fields = {
-        "name": ("Banner name", 120, True),
+        "name": ("Banner name", 120, False),
         "eyebrow": ("Eyebrow", 100, False),
-        "heading": ("Heading", 180, True),
+        "heading": ("Heading", 180, False),
         "heading_accent": ("Heading accent", 120, False),
         "description": ("Description", 500, False),
         "image_alt": ("Image description", 255, False),
@@ -73,6 +73,15 @@ def _form_values():
         if len(value) > maximum:
             return None, f"{label} must be {maximum} characters or fewer."
         values[field] = value
+    if not values["name"]:
+        image_file = request.files.get("image")
+        filename = image_file.filename if image_file else ""
+        filename = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        stem = filename.rsplit(".", 1)[0] if "." in filename else filename
+        generated_name = " ".join(
+            stem.replace("_", " ").replace("-", " ").split()
+        )
+        values["name"] = (default_name or generated_name or "Image banner")[:120]
     theme = (request.form.get("theme") or "dark").strip().lower()
     if theme not in {"dark", "light"}:
         return None, "Choose a valid text theme."
@@ -331,7 +340,7 @@ def register_storefront_banner_routes(
         banner = StorefrontBanner.query.get_or_404(banner_id)
         if request.method == "GET":
             return render_banner_form(banner=banner)
-        values, error = _form_values()
+        values, error = _form_values(default_name=banner.name)
         if error:
             flash(error, "error")
             return render_banner_form(

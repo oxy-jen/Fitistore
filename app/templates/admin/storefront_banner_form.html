@@ -5,7 +5,7 @@
   <div>
     <p class="eyebrow">Storefront content</p>
     <h1>{{ 'Edit banner' if banner else 'Add a banner' }}</h1>
-    <p>Write accessible banner copy, upload its image, and add up to two buttons. New banners are saved as drafts.</p>
+    <p>Choose an image and add any copy or buttons you want. New banners are saved as drafts.</p>
   </div>
   <div class="actions">
     <a class="btn" href="{{ url_for('admin.storefront_banners', page=page) }}">Back to page banners</a>
@@ -17,8 +17,8 @@
   <div class="storefront-banner-edit-grid">
     <section class="form-card">
       <label>Internal banner name
-        <input type="text" name="name" maxlength="120" value="{{ values.get('name', banner.name if banner else '') }}" required>
-        <small>Only shown in admin.</small>
+        <input type="text" name="name" maxlength="120" value="{{ values.get('name', banner.name if banner else '') }}" placeholder="Optional; defaults to the image filename">
+        <small>Only shown in admin. Leave blank to use the image filename.</small>
       </label>
       <label>Page
         <select name="page_identifier" required>
@@ -31,7 +31,7 @@
         <input type="text" name="eyebrow" maxlength="100" value="{{ values.get('eyebrow', banner.eyebrow if banner else '') }}" placeholder="Fity finds">
       </label>
       <label>Main heading
-        <input type="text" name="heading" maxlength="180" value="{{ values.get('heading', banner.heading if banner else '') }}" required>
+        <input type="text" name="heading" maxlength="180" value="{{ values.get('heading', banner.heading if banner else '') }}" placeholder="Optional; leave blank for an image-led banner">
       </label>
       <label>Accent heading line
         <input type="text" name="heading_accent" maxlength="120" value="{{ values.get('heading_accent', banner.heading_accent if banner else '') }}" placeholder="Your everyday favourite">

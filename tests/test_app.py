@@ -230,6 +230,11 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     migration = app.test_cli_runner().invoke(args=["migrate-storefront-banners"])
     assert migration.exit_code == 0, migration.output
 
+    new_banner_form = client.get("/admin/storefront-banners/new?page=about")
+    assert new_banner_form.status_code == 200
+    assert b'name="name" maxlength="120" value="" placeholder=' in new_banner_form.data
+    assert b'name="heading" maxlength="180" value="" placeholder=' in new_banner_form.data
+
     saved_settings = client.post(
         "/admin/storefront-banners/settings",
         data={
@@ -249,13 +254,13 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     Image.new("RGB", (2, 2), (25, 80, 140)).save(image, format="PNG")
     image_bytes = image.getvalue()
     form_data = {
-        "name": "About page feature",
+        "name": "",
         "page_identifier": "about",
-        "eyebrow": "About FityStores",
-        "heading": "Everyday style",
-        "heading_accent": "made simple",
-        "description": "Discover the FityStores story.",
-        "image_alt": "FityStores product collection",
+        "eyebrow": "",
+        "heading": "",
+        "heading_accent": "",
+        "description": "",
+        "image_alt": "",
         "theme": "dark",
         "button_label": "Shop now",
         "button_url": "/shop",
@@ -286,11 +291,13 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert created.status_code == 302
     with app.app_context():
         banner = StorefrontBanner.query.filter_by(
-            page_identifier="about", name="About page feature"
+            page_identifier="about", name="banner"
         ).one()
         assert banner.is_published is False
         assert banner.is_enabled is True
         assert banner.filename.endswith(".png")
+        assert banner.heading == ""
+        assert banner.description == ""
         banner_id = banner.id
         assert StorefrontBannerSettings.query.filter_by(
             page_identifier="about"
@@ -301,6 +308,15 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         data={"action": "publish"},
     )
     assert published.status_code == 302
+    about = client.get("/about")
+    assert about.status_code == 200
+    banner_slide = (
+        about.data.split(b'data-home-banner-slide', 1)[1]
+        .split(b"</article>", 1)[0]
+    )
+    assert b"<h1>" not in banner_slide
+    assert b"<h2>" not in banner_slide
+    assert b"Shop now" in banner_slide
     disabled = client.post(
         f"/admin/storefront-banners/{banner_id}/action",
         data={"action": "toggle"},

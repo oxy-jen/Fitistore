@@ -6,21 +6,25 @@
      aria-label="{{ storefront_banner_page|capitalize }} featured banners">
   {% for row in storefront_banners %}
   {% set banner = row.banner %}
+  {% set banner_label = banner.heading or banner.heading_accent or banner.image_alt or banner.name %}
   <article class="home-banner-slide home-banner-slide--{{ banner.theme }}{% if loop.first %} is-active{% endif %}"
            data-home-banner-slide
-           aria-label="{{ loop.index }} of {{ storefront_banners|length }}: {{ banner.heading }} {{ banner.heading_accent }}"
+           aria-label="{{ loop.index }} of {{ storefront_banners|length }}: {{ banner_label }}"
            aria-hidden="{{ 'false' if loop.first else 'true' }}"
            {% if not loop.first %}hidden inert{% endif %}>
     <img class="home-banner-photo"
          src="{{ row.image_url }}"
          alt="{{ banner.image_alt or banner.name }}"
          {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+    {% if banner.eyebrow or banner.heading or banner.heading_accent or banner.description or banner.button_label or banner.secondary_button_label %}
     <div class="home-banner-copy">
       {% if banner.eyebrow %}<p class="eyebrow">{{ banner.eyebrow }}</p>{% endif %}
+      {% if banner.heading or banner.heading_accent %}
       {% if storefront_banner_page in ['home', 'shop', 'upcoming'] and loop.first %}
-      <h1>{% if banner.heading_accent %}{{ banner.heading }}<br><span>{{ banner.heading_accent }}</span>{% else %}{{ banner.heading }}{% endif %}</h1>
+      <h1>{% if banner.heading %}{{ banner.heading }}{% endif %}{% if banner.heading_accent %}{% if banner.heading %}<br>{% endif %}<span>{{ banner.heading_accent }}</span>{% endif %}</h1>
       {% else %}
-      <h2>{% if banner.heading_accent %}{{ banner.heading }}<br><span>{{ banner.heading_accent }}</span>{% else %}{{ banner.heading }}{% endif %}</h2>
+      <h2>{% if banner.heading %}{{ banner.heading }}{% endif %}{% if banner.heading_accent %}{% if banner.heading %}<br>{% endif %}<span>{{ banner.heading_accent }}</span>{% endif %}</h2>
+      {% endif %}
       {% endif %}
       {% if banner.description %}<p>{{ banner.description }}</p>{% endif %}
       {% if banner.button_label or banner.secondary_button_label %}
@@ -34,6 +38,7 @@
       </div>
       {% endif %}
     </div>
+    {% endif %}
   </article>
   {% endfor %}
 
