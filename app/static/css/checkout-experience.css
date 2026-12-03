@@ -259,21 +259,6 @@
   gap: .2rem;
 }
 
-.checkout-page--redesign .checkout-fulfilment small {
-  color: #667078;
-  font-size: .78rem;
-  font-weight: 400;
-}
-
-.checkout-page--redesign .fulfilment-note {
-  margin: -.35rem 0 0;
-  padding: .65rem .75rem;
-  border: 1px solid #e9e9e9;
-  border-radius: 3px;
-  background: #fafafa;
-  font-size: .82rem;
-}
-
 .checkout-page--redesign .checkout-delivery-location,
 .checkout-page--redesign .checkout-location-editor .address-map-picker {
   display: grid;

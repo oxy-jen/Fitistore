@@ -3134,7 +3134,15 @@ def test_checkout_prefills_contact_details_from_customer_profile(client, app):
     assert b'value="Saved"' in response.data
     assert b'value="Profile Name"' in response.data
     assert b'value="0700123456"' in response.data
-    assert b'id="fulfilment-note"' in response.data
+    fulfilment_start = response.data.index(b'<fieldset class="checkout-fulfilment">')
+    fulfilment_end = response.data.index(b"</fieldset>", fulfilment_start)
+    fulfilment = response.data[fulfilment_start:fulfilment_end]
+    assert b"Fulfilment method" in fulfilment
+    assert b"Collection" in fulfilment
+    assert b"Door delivery" in fulfilment
+    assert b"Pickup point" in fulfilment
+    assert b"<small>" not in fulfilment
+    assert b"id=\"fulfilment-note\"" not in response.data
     assert b'id="fulfilment-motion"' not in response.data
     assert b'<svg viewBox="0 0 64 64"' not in response.data
 

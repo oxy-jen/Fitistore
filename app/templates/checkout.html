@@ -13,8 +13,7 @@
       <div class="checkout-floating-field"><input id="checkout-customer-phone" name="customer_phone" maxlength="40" type="tel" autocomplete="tel" value="{{ checkout_phone }}" placeholder=" " required><label for="checkout-customer-phone">Phone number <span class="checkout-field-required">*</span></label></div>
     </div>
     <details class="checkout-guidance"><summary>Collection, delivery and fees</summary><p><strong>Collection:</strong> {{ settings.collection_instructions or "Call the seller before travelling to confirm collection." }}</p><p><strong>Nearby delivery:</strong> {{ settings.delivery_area or "Discuss nearby delivery by WhatsApp or phone before payment." }}</p>{% if settings.delivery_fee_cents is not none %}<p>Listed delivery fee: {{ money(settings.delivery_fee_cents, settings.currency) }}. Confirm with the seller that it applies to your order.</p>{% else %}<p>Any delivery fee will be confirmed before payment.</p>{% endif %}</details>
-    <fieldset class="checkout-fulfilment"><legend>How would you like to receive it?</legend><label><input type="radio" name="fulfilment_method" value="Collection" checked><span><strong>Collection</strong><small>Call the seller on {{ local_contact_number }} before leaving to agree on collection.</small></span></label><label><input type="radio" name="fulfilment_method" value="Nearby delivery"><span><strong>Door delivery</strong><small>Share the full address and pin the drop-off location.</small></span></label><label><input type="radio" name="fulfilment_method" value="Pickup point"><span><strong>Pickup point</strong><small>Choose a nearby public place where you can collect your order.</small></span></label></fieldset>
-    <div class="fulfilment-note is-collection" id="fulfilment-note" data-collection-contact="{{ local_contact_number }}" role="status" aria-live="polite"><strong>Collection selected</strong><small>Call the seller on {{ local_contact_number }} before setting off.</small></div>
+    <fieldset class="checkout-fulfilment"><legend class="sr-only">Fulfilment method</legend><label><input type="radio" name="fulfilment_method" value="Collection" checked><span><strong>Collection</strong></span></label><label><input type="radio" name="fulfilment_method" value="Nearby delivery"><span><strong>Door delivery</strong></span></label><label><input type="radio" name="fulfilment_method" value="Pickup point"><span><strong>Pickup point</strong></span></label></fieldset>
     <section id="delivery-address-field" class="checkout-delivery-location" data-checkout-address-field hidden aria-labelledby="delivery-location-title">
       <div class="checkout-location-heading">
         <h3 id="delivery-location-title">Delivery address</h3>
@@ -117,7 +116,7 @@
 <script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-payment-cta-v3"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-lazy-v3"></script>
-<script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-floating-labels-v1"></script>
+<script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-floating-labels-v2"></script>
 <script defer src="{{ url_for('static', filename='js/checkout-payment.js') }}?v=daraja-stk-payment-v1"></script>
 </div>
 {% endblock %}

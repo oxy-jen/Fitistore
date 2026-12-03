@@ -624,16 +624,12 @@ input,select,textarea,button{max-width:100%}
 .checkout-summary{margin:0!important;min-width:0}.checkout-summary .cart-list{display:grid;grid-template-columns:minmax(0,1fr);width:100%;padding:0!important;margin:0;gap:.45rem}.checkout-summary .cart-item-card{width:100%;min-width:0;grid-template-columns:56px minmax(0,1fr) minmax(72px,auto);gap:.55rem;align-items:center;padding:.5rem .6rem;border-radius:10px;box-shadow:none}.checkout-summary .cart-item-image{width:56px;border-radius:8px}.checkout-summary .cart-item-main{min-width:0;gap:.12rem}.checkout-summary .cart-item-top{min-width:0;gap:.2rem}.checkout-summary .cart-item-top strong{font-size:.84rem;line-height:1.18;overflow-wrap:anywhere}.checkout-summary .cart-item-top small{font-size:.7rem;line-height:1.15;overflow-wrap:anywhere}.checkout-summary .cart-status{font-size:.72rem}.checkout-summary .cart-price,.checkout-summary .cart-line-qty{font-size:.78rem;line-height:1.2}.checkout-summary .cart-line-total{font-size:.82rem;justify-self:end;text-align:right;white-space:nowrap}.checkout-summary .cart-total-bar{width:100%;padding:.7rem .75rem!important;margin:.65rem 0 0;gap:.4rem}.checkout-summary .cart-total-bar span{font-size:.8rem}.checkout-summary .cart-total-bar strong{font-size:1.35rem}.checkout-summary #checkout-summary{min-width:0}.checkout-summary #checkout-summary .notice{margin:.35rem 0;padding:.65rem}
 @media(max-width:680px){.checkout-summary .cart-item-card{grid-template-columns:50px minmax(0,1fr) minmax(64px,auto);gap:.42rem;padding:.45rem}.checkout-summary .cart-item-image{width:50px}.checkout-summary .cart-item-top strong{font-size:.8rem}.checkout-summary .cart-line-total{font-size:.76rem}.checkout-summary .cart-total-bar{padding:.6rem!important}}
 
-/* Keep checkout fulfilment choices compact without hiding their descriptions. */
+/* Keep checkout fulfilment choices compact. */
 .checkout-form .checkout-fulfilment{grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;padding:.75rem;min-width:0}
 .checkout-form .checkout-fulfilment legend{grid-column:1/-1}
 .checkout-form .checkout-fulfilment label{display:grid;grid-template-columns:1rem minmax(0,1fr);align-items:start;gap:.45rem;min-width:0;margin:0;padding:.55rem}
 .checkout-form .checkout-fulfilment input[type=radio]{width:1rem;height:1rem;min-width:1rem;min-height:1rem;margin:.15rem 0 0;padding:0}
 .checkout-form .checkout-fulfilment strong{font-size:.88rem;line-height:1.2}
-.checkout-form .checkout-fulfilment small{font-size:.74rem;line-height:1.3}
-.fulfilment-note{display:grid;gap:.12rem;padding:.45rem .65rem;border-left:3px solid #16833b;border-radius:6px;background:#eff8f0;color:#166534}
-.fulfilment-note strong{font-size:.84rem}
-.fulfilment-note small{color:#45634a;font-size:.76rem;line-height:1.35}
 @media(max-width:680px){.checkout-form .checkout-fulfilment{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Colorful accessories add a quiet accent behind the shop hero collage. */
@@ -717,7 +713,6 @@ input,select,textarea,button{max-width:100%}
   .checkout-form .checkout-fulfilment input[type=radio]{appearance:auto;width:1rem;height:1rem;min-width:1rem;min-height:1rem;flex:none;margin:.16rem 0 0;padding:0;border:0;border-radius:50%;box-shadow:none}
   .checkout-form .checkout-fulfilment label>span{display:block;min-width:0}
   .checkout-form .checkout-fulfilment strong{font-size:.92rem;line-height:1.25}
-  .checkout-form .checkout-fulfilment small{font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
 }
 
 /* Checkout motion loops smoothly; the complete payment number remains within the card. */

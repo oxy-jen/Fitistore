@@ -14,7 +14,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const saveAddressRow = section.querySelector(".address-default-option");
   const savedName = section.querySelector("[data-saved-location-name]");
   const savedDetail = section.querySelector("[data-saved-location-detail]");
-  const fulfilmentNote = document.getElementById("fulfilment-note");
   const typeValue = () => form.querySelector('[name="fulfilment_method"]:checked')?.value || "Collection";
   const selectedAddressType = () => typeValue() === "Nearby delivery" ? "door" : "pickup";
 
@@ -117,25 +116,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const isDoor = method === "Nearby delivery";
     const isPickup = method === "Pickup point";
     const visible = isDoor || isPickup;
-    if (fulfilmentNote) {
-      fulfilmentNote.classList.toggle("is-delivery", visible);
-      fulfilmentNote.classList.toggle("is-collection", !visible);
-      const heading = fulfilmentNote.querySelector("strong");
-      const guidance = fulfilmentNote.querySelector("small");
-      const contact = fulfilmentNote.dataset.collectionContact?.trim();
-      if (heading) {
-        heading.textContent = visible
-          ? isPickup ? "Pickup point selected" : "Door delivery selected"
-          : "Collection selected";
-      }
-      if (guidance) {
-        guidance.textContent = visible
-          ? "Use your saved address or choose another location."
-          : contact
-            ? `Call the seller on ${contact} before setting off.`
-            : "Call the seller before setting off.";
-      }
-    }
     section.hidden = !visible;
     section.querySelectorAll("input, select, button").forEach((field) => { field.disabled = !visible; });
     if (!visible) return;
