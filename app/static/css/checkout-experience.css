@@ -543,6 +543,10 @@
   gap: .55rem;
 }
 
+.checkout-page--redesign .checkout-payment-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .checkout-page--redesign .checkout-payment-choice {
   display: flex;
   align-items: center;
@@ -564,6 +568,7 @@
 }
 
 .checkout-page--redesign .checkout-sendmoney-card {
+  min-width: 0;
   border-color: #e4e0e0;
   background: #fff;
 }

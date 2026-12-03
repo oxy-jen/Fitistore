@@ -3168,6 +3168,21 @@ def test_checkout_fulfilment_background_is_flat_and_consistent(client):
     )
 
 
+def test_checkout_send_money_card_uses_full_payment_column(client):
+    styles = client.get("/static/css/checkout-experience.css").data
+
+    assert re.search(
+        rb"\.checkout-page--redesign \.checkout-payment-fields\s*\{[^}]*"
+        rb"grid-template-columns:\s*minmax\(0,\s*1fr\);",
+        styles,
+    )
+    assert re.search(
+        rb"\.checkout-page--redesign \.checkout-sendmoney-card\s*\{[^}]*"
+        rb"min-width:\s*0;",
+        styles,
+    )
+
+
 def test_checkout_reuses_saved_pickup_address(client, app):
     sign_in_verified_customer(client)
     with app.app_context():
