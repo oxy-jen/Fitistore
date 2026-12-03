@@ -5020,6 +5020,7 @@ def test_email_first_signup_creates_verified_account_and_welcomes_once(client, a
         welcome = EmailMessage.query.filter_by(kind="welcome", account_id=account.id).one()
         assert welcome.status == "queued"
         assert welcome.purpose == "transactional"
+        assert "Hi there" not in welcome.text_body
         assert "Would you like to hear about our latest offers?" in welcome.text_body
         assert "Yes, I'd love to receive FityStores offers." in welcome.text_body
         invitation = CustomerToken.query.filter_by(
@@ -5031,6 +5032,37 @@ def test_email_first_signup_creates_verified_account_and_welcomes_once(client, a
         assert CustomerConsentEvent.query.filter_by(
             account_id=account.id, event="declined", method="email_code_signup",
         ).one().wording_version == "2026-11-email-first-marketing-consent-v1"
+
+
+def test_returning_email_code_uses_saved_profile_name(client, app, monkeypatch):
+    import app.customer.routes as customer_routes
+
+    monkeypatch.setattr(
+        customer_routes, "dispatch_authentication_email_now",
+        lambda message, **_kwargs: message,
+    )
+    account = CustomerAccount(
+        email="known-customer@example.com",
+        display_name="Amina Wanjiku",
+        email_verified_at=datetime.utcnow(),
+    )
+    with app.app_context():
+        db.session.add(account)
+        db.session.commit()
+        account_id = account.id
+
+    response = _email_code_auth(
+        client, "known-customer@example.com", complete_verification=False,
+        follow_redirects=False,
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        email = EmailMessage.query.filter_by(
+            account_id=account_id, kind="login_code",
+        ).one()
+        assert "Hi Amina," in email.text_body
+        assert "Hi there" not in email.text_body
+        assert "Hi Amina," in email.html_body
 
 
 def test_email_first_signup_sends_no_welcome_before_code_verification(client, app):
@@ -7626,7 +7658,7 @@ def test_order_received_email_renders_real_cart_and_secure_tracking_link(app, ap
     db.session.flush()
     image = ProductImage(product_id=product.id, filename="", storage_backend="cloudinary", cloudinary_public_id="catalog/socks", alt_text="Black and white socks", is_primary=True)
     product.images.append(image)
-    order = Order(reference="FITY-EMAIL-CART-1", customer_name="Email Buyer", customer_phone="0700123456", fulfilment_method="Collection", status="Order received", payment_status="Awaiting payment", total_cents=43000, delivery_fee_cents=4000, discount_cents=1000)
+    order = Order(reference="FITY-EMAIL-CART-1", customer_name="Checkout Name", customer_phone="0700123456", fulfilment_method="Collection", status="Order received", payment_status="Awaiting payment", total_cents=43000, delivery_fee_cents=4000, discount_cents=1000)
     order.items.extend([
         OrderItem(product=product, product_name=product.name, quantity=2, price_cents=15000, subtotal_cents=30000, variant_label="Black · Size 8", sku="SOCK-8"),
         OrderItem(product_name="Legacy product", quantity=1, price_cents=10000, subtotal_cents=10000),
@@ -7636,6 +7668,8 @@ def test_order_received_email_renders_real_cart_and_secure_tracking_link(app, ap
     app.config.update(CLOUDINARY_CLOUD_NAME="fity-test", PUBLIC_BASE_URL="https://fitystore.top")
     html_body, text_body = customer_mail._render_order_received_email(order, account)
     assert "FITY-EMAIL-CART-1" in html_body
+    assert "Thank you for shopping with FITY, Email Buyer." in html_body
+    assert "Checkout Name" not in html_body
     assert "Select this reference to copy it for your records." in html_body
     assert "View order status" in html_body
     assert "https://res.cloudinary.com/fity-test/image/upload/catalog/socks" in html_body

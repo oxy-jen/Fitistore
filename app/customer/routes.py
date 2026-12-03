@@ -466,16 +466,16 @@ def _send_registration_welcome_email(account):
         if consent_active:
             heading = "Welcome to the FityStores promotions community"
             paragraphs = [
-                f"Congratulations, {account.display_name or 'there'}! You're now part of the FityStores promotions community.",
+                "You're now part of the FityStores promotions community.",
                 "You've successfully opted in to receive updates about our latest arrivals, special offers, discounts and exciting product selections.",
                 "Stay connected and never miss what's new at FityStores.",
             ]
             button_url = _public_url("public.shop")
             button_text = "Explore the shop"
         elif invitation_url:
-            heading = f"Welcome to FityStores, {account.display_name or 'there'}"
+            heading = "Welcome to FityStores"
             paragraphs = [
-                f"Hi {account.display_name or 'there'}, your FityStores account was created successfully.",
+                "Your FityStores account was created successfully.",
                 "Would you like to hear about our latest offers?",
                 "Join the FityStores promotions community and receive updates about new arrivals, special offers, discounts and exciting products.",
                 "If you'd like to receive these updates, you can subscribe below. This invitation link expires in 24 hours; your email preference changes only after you confirm on our website.",
@@ -483,9 +483,9 @@ def _send_registration_welcome_email(account):
             button_url = invitation_url
             button_text = "Yes, I'd love to receive FityStores offers."
         else:
-            heading = f"Welcome to FityStores, {account.display_name or 'there'}"
+            heading = "Welcome to FityStores"
             paragraphs = [
-                f"Hi {account.display_name or 'there'}, your FityStores account was created successfully.",
+                "Your FityStores account was created successfully.",
                 "You can verify your email, view linked orders, and manage your account preferences on our website.",
             ]
             button_url = _public_url("public.shop")

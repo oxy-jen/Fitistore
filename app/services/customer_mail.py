@@ -1669,13 +1669,37 @@ def _marketing_suppression_reason(account):
     return None if decision.eligible else decision.reason_code
 
 
-def render_branded_email(heading: str, paragraphs: list[str], *, button_url: str = "", button_text: str = "", unsubscribe_url: str = "", kind: str = "", order_reference: str = "", order_progress=None, security_code: str = "") -> tuple[str, str]:
+def render_branded_email(heading: str, paragraphs: list[str], *, button_url: str = "", button_text: str = "", unsubscribe_url: str = "", kind: str = "", order_reference: str = "", order_progress=None, security_code: str = "", recipient_name: str = "") -> tuple[str, str]:
     paragraphs = [
         block.strip()
         for paragraph in paragraphs
         for block in paragraph.replace("\r\n", "\n").split("\n\n")
         if block.strip()
     ]
+    recipient_name = " ".join(str(recipient_name or "").split()).split(" ", 1)[0]
+    greeting = f"Hi {recipient_name}," if recipient_name else ""
+    if paragraphs and re.match(r"^\s*(?:hi|hello|dear)\b", paragraphs[0], re.IGNORECASE):
+        greeting_match = re.match(r"^(\s*(?:hi|hello|dear)\s+)there\b", paragraphs[0], re.IGNORECASE)
+        if greeting_match:
+            if recipient_name:
+                paragraphs[0] = re.sub(
+                    r"^(\s*(?:hi|hello|dear)\s+)there\b",
+                    lambda match: match.group(1) + recipient_name,
+                    paragraphs[0],
+                    count=1,
+                    flags=re.IGNORECASE,
+                )
+            else:
+                paragraphs[0] = re.sub(
+                    r"^\s*(?:hi|hello|dear)\s+there\b[,!:.]?\s*",
+                    "",
+                    paragraphs[0],
+                    count=1,
+                    flags=re.IGNORECASE,
+                )
+                if not paragraphs[0]:
+                    paragraphs.pop(0)
+        greeting = ""
     if kind in {"verify_code", "login_code"}:
         security_code = security_code if re.fullmatch(r"\d{6}", security_code or "") else ""
         if not security_code:
@@ -1717,9 +1741,11 @@ def render_branded_email(heading: str, paragraphs: list[str], *, button_url: str
         accent_color=accent_color,
         hero_background=hero_background,
         hero_text_color="#252525", order_reference=order_reference,
-        order_progress=order_progress or (),
+        order_progress=order_progress or (), greeting=greeting,
     )
     lines = [heading, ""]
+    if greeting:
+        lines.extend([greeting, ""])
     if security_code:
         lines.extend(["Your one-time code:", security_code, ""])
     if expiration_notice:
@@ -1739,10 +1765,19 @@ def render_branded_email(heading: str, paragraphs: list[str], *, button_url: str
 
 
 def queue_branded_email(recipient: str, subject: str, kind: str, idempotency_key: str, heading: str, paragraphs: list[str], *, account_id=None, order_id=None, campaign_id=None, button_url="", button_text="", unsubscribe_url="", order_reference="", order_progress=None, security_code="", commit: bool = True) -> EmailMessage:
+    account = db.session.get(CustomerAccount, account_id) if account_id is not None else None
+    display_name = (account.display_name or "").strip() if account is not None else ""
+    recipient_name = (
+        display_name
+        if account is not None and account.active
+        and display_name.casefold() != "deleted customer"
+        else ""
+    )
     html_body, text_body = render_branded_email(
         heading, paragraphs, button_url=button_url, button_text=button_text,
         unsubscribe_url=unsubscribe_url, kind=kind, order_reference=order_reference,
         order_progress=order_progress, security_code=security_code,
+        recipient_name=recipient_name,
     )
     return queue_email(recipient, subject, kind, idempotency_key, account_id=account_id, order_id=order_id, campaign_id=campaign_id, html_body=html_body, text_body=text_body, commit=commit)
 
@@ -1858,7 +1893,11 @@ def _render_order_received_email(order, account):
     else:
         support_url = base_url + url_for("public.contact", _external=False)
         support_label = "Need help? Contact us"
-    customer_name = (order.customer_name or account.display_name or "Customer").strip()
+    customer_name = (
+        (account.display_name or "").strip()
+        or (order.customer_name or "").strip()
+        or "Customer"
+    )
 
     payment_status = order.payment_status or "Awaiting payment"
     if payment_status == "Paid":
