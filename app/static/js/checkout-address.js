@@ -12,7 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const locationEditor = section.querySelector("[data-location-editor]");
   const savedName = section.querySelector("[data-saved-location-name]");
   const savedDetail = section.querySelector("[data-saved-location-detail]");
-  const motion = document.getElementById("fulfilment-motion");
+  const fulfilmentNote = document.getElementById("fulfilment-note");
   const typeValue = () => form.querySelector('[name="fulfilment_method"]:checked')?.value || "Collection";
   const selectedAddressType = () => typeValue() === "Nearby delivery" ? "door" : "pickup";
 
@@ -110,6 +110,25 @@ document.addEventListener("DOMContentLoaded", () => {
     const isDoor = method === "Nearby delivery";
     const isPickup = method === "Pickup point";
     const visible = isDoor || isPickup;
+    if (fulfilmentNote) {
+      fulfilmentNote.classList.toggle("is-delivery", visible);
+      fulfilmentNote.classList.toggle("is-collection", !visible);
+      const heading = fulfilmentNote.querySelector("strong");
+      const guidance = fulfilmentNote.querySelector("small");
+      const contact = fulfilmentNote.dataset.collectionContact?.trim();
+      if (heading) {
+        heading.textContent = visible
+          ? isPickup ? "Pickup point selected" : "Door delivery selected"
+          : "Collection selected";
+      }
+      if (guidance) {
+        guidance.textContent = visible
+          ? "Use your saved address or choose another location."
+          : contact
+            ? `Call the seller on ${contact} before setting off.`
+            : "Call the seller before setting off.";
+      }
+    }
     section.hidden = !visible;
     section.querySelectorAll("input, select, button").forEach((field) => { field.disabled = !visible; });
     if (!visible) return;
@@ -140,11 +159,6 @@ document.addEventListener("DOMContentLoaded", () => {
       setEditorEnabled(true);
       if (savedSelect) savedSelect.value = "";
     }
-    motion.classList.toggle("is-delivery", visible);
-    motion.classList.toggle("is-collection", !visible);
-    motion.innerHTML = visible
-      ? `<div class="checkout-delivery-track" aria-hidden="true"><svg viewBox="0 0 96 56"><path d="M13 34h6l7-13h34l12 13h8a5 5 0 0 1 5 5v7H10v-7a5 5 0 0 1 3-5Z"/><circle cx="25" cy="45" r="6"/><circle cx="72" cy="45" r="6"/></svg></div><div class="checkout-motion-copy"><strong>${isPickup ? "Pickup point selected" : "Door delivery selected"}</strong><small>Use your saved address or choose another location.</small></div>`
-      : `<span class="motion-icon walking" aria-hidden="true">●</span><div class="checkout-motion-copy"><strong>Collection selected</strong><small>Call the seller before setting off.</small></div>`;
   };
 
   savedSelect?.addEventListener("change", () => {

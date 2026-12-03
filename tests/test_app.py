@@ -3046,6 +3046,30 @@ def test_wishlist_is_authenticated_and_duplicate_safe(client, app):
     assert b"Plain Socks" in wishlist.data
 
 
+def test_checkout_prefills_contact_details_from_customer_profile(client, app):
+    from app.models import CustomerProfile
+
+    sign_in_verified_customer(client)
+    with app.app_context():
+        account = CustomerAccount.query.one()
+        account.display_name = "Saved Profile Name"
+        db.session.add(CustomerProfile(
+            account_id=account.id,
+            phone="0700123456",
+            display_name="Saved Profile Name",
+            referral_code="CHECKOUT-PROFILE",
+        ))
+        db.session.commit()
+
+    response = client.get("/checkout")
+    assert response.status_code == 200
+    assert b'value="Saved Profile Name"' in response.data
+    assert b'value="0700123456"' in response.data
+    assert b'id="fulfilment-note"' in response.data
+    assert b'id="fulfilment-motion"' not in response.data
+    assert b'<svg viewBox="0 0 64 64"' not in response.data
+
+
 def test_checkout_reuses_saved_pickup_address(client, app):
     sign_in_verified_customer(client)
     with app.app_context():

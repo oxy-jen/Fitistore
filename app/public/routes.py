@@ -2000,6 +2000,11 @@ def checkout():
             payment_attempt=payment_attempt,
             payment_method=payment_method,
         )
+    customer_profile = CustomerProfile.query.filter_by(account_id=account.id).first()
+    checkout_name = (account.display_name or "").strip()
+    if not checkout_name and customer_profile:
+        checkout_name = (customer_profile.display_name or "").strip()
+    checkout_phone = (customer_profile.phone or "").strip() if customer_profile else ""
     customer_addresses = CustomerAddress.query.filter_by(
         account_id=account.id,
     ).order_by(
@@ -2012,6 +2017,8 @@ def checkout():
         "checkout.html",
         title="Checkout",
         customer_addresses=customer_addresses,
+        checkout_name=checkout_name,
+        checkout_phone=checkout_phone,
         daraja_enabled=daraja_configured(current_app),
         payment_idempotency_key=token_urlsafe(32),
     )
