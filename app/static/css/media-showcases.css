@@ -183,28 +183,29 @@
   position:relative;
   isolation:isolate;
   border:1px solid rgba(255,255,255,.78);
-  background-color:rgba(211,255,232,.16);
-  background-image:
-    radial-gradient(ellipse at 12% 0%,rgba(255,255,255,.78),transparent 44%),
-    linear-gradient(124deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 30%,rgba(255,255,255,.03) 56%,rgba(214,255,234,.3) 68%,rgba(255,255,255,.2) 100%),
-    linear-gradient(135deg,rgba(24,105,73,.1),rgba(205,255,230,.16) 48%,rgba(12,75,54,.16) 100%);
+  background:
+    linear-gradient(112deg,rgba(255,255,255,.58) 0%,rgba(230,255,241,.13) 32%,rgba(255,255,255,.46) 47%,rgba(255,255,255,.09) 53%,rgba(176,243,203,.2) 72%,rgba(255,255,255,.34) 100%),
+    radial-gradient(ellipse at 14% 0%,rgba(255,255,255,.65),transparent 50%),
+    rgba(106,190,143,.12);
   box-shadow:0 12px 28px rgba(13,84,59,.18),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(30,104,75,.2);
-  -webkit-backdrop-filter:blur(18px) saturate(165%);
-  backdrop-filter:blur(18px) saturate(165%);
+  -webkit-backdrop-filter:blur(22px) saturate(180%);
+  backdrop-filter:blur(22px) saturate(180%);
 }
 #media-showcase-logo.media-showcase-shared::before{
   position:absolute;
   z-index:0;
-  right:clamp(.65rem,3vw,2rem);
-  bottom:-.08em;
-  color:rgba(17,89,61,.13);
+  right:clamp(.6rem,2.4vw,1.5rem);
+  bottom:.08em;
+  color:rgba(17,89,61,.22);
   content:"AD";
-  font-size:clamp(4rem,9vw,7.5rem);
+  font-size:clamp(5rem,12vw,9rem);
   font-weight:900;
   letter-spacing:-.1em;
   line-height:.8;
   pointer-events:none;
+  text-shadow:0 2px 14px rgba(12,75,54,.14);
   user-select:none;
+  -webkit-text-stroke:1px rgba(255,255,255,.24);
 }
 #media-showcase-logo.media-showcase-shared>:not(.media-showcase-player){
   position:relative;
@@ -212,8 +213,8 @@
 }
 #media-showcase-logo.media-showcase-shared .media-showcase-card{
   border-color:rgba(255,255,255,.72);
-  background:rgba(255,255,255,.42);
+  background:rgba(255,255,255,.34);
   box-shadow:0 5px 16px rgba(19,80,57,.1),inset 0 1px 0 rgba(255,255,255,.8);
-  -webkit-backdrop-filter:blur(10px);
-  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(12px) saturate(145%);
+  backdrop-filter:blur(12px) saturate(145%);
 }
