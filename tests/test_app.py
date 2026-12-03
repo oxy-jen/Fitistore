@@ -64,6 +64,20 @@ def _confirmed_customer_email_migration_args():
     ]
 
 
+def test_global_loading_skeletons_and_cart_placeholder(client):
+    homepage = client.get("/")
+    assert homepage.status_code == 200
+    assert b"loading-skeletons.css" in homepage.data
+    assert b"loading-skeletons.js" in homepage.data
+    assert b"data-fity-navigation-skeleton" in homepage.data
+    assert b'id="fity-product-skeleton-template"' in homepage.data
+
+    cart = client.get("/cart")
+    assert cart.status_code == 200
+    assert b'class="fity-cart-loading"' in cart.data
+    assert b"Loading your cart" in cart.data
+
+
 def test_homepage_renders(client):
     rv = client.get("/")
     assert rv.status_code == 200

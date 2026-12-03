@@ -1,4 +1,10 @@
 {% extends "base.html" %}{% block content %}
 <section class="page-head cart-page-head"><h1>Your cart</h1><p>Review stock, adjust quantities, save items for later, and choose collection or delivery before checkout.</p></section>
-<div id="cart-app" class="cart-panel"><div class="empty">Loading cart...</div></div>
+<div id="cart-app" class="cart-panel">
+  <div class="fity-cart-loading" role="status" aria-busy="true">
+    <span class="fity-skeleton-sr-only">Loading your cart</span>
+    <div class="fity-cart-loading-row" aria-hidden="true"><span class="fity-skeleton-block fity-cart-loading-row__check"></span><span class="fity-skeleton-block fity-cart-loading-row__image"></span><span class="fity-cart-loading-row__copy"><span class="fity-skeleton-block"></span><span class="fity-skeleton-block"></span></span><span class="fity-skeleton-block fity-cart-loading-row__price"></span></div>
+    <div class="fity-cart-loading-row" aria-hidden="true"><span class="fity-skeleton-block fity-cart-loading-row__check"></span><span class="fity-skeleton-block fity-cart-loading-row__image"></span><span class="fity-cart-loading-row__copy"><span class="fity-skeleton-block"></span><span class="fity-skeleton-block"></span></span><span class="fity-skeleton-block fity-cart-loading-row__price"></span></div>
+  </div>
+</div>
 {% endblock %}

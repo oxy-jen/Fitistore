@@ -130,6 +130,20 @@ document.addEventListener('DOMContentLoaded',()=>{
   let loading=false;
   const seen=new Set(Array.from(document.querySelectorAll('[data-product-card]')).map(card=>card.dataset.productCard));
   const categorySections=Array.from(document.querySelectorAll('[data-shop-category-section]'));
+  const appendProductSkeletons=()=>{
+    if(!grid)return [];
+    const skeleton=document.getElementById('fity-product-skeleton-template')?.content.firstElementChild;
+    if(!skeleton)return [];
+    const count=window.matchMedia('(max-width: 640px)').matches?2:4;
+    const placeholders=Array.from({length:count},()=>skeleton.cloneNode(true));
+    grid.setAttribute('aria-busy','true');
+    grid.append(...placeholders);
+    return placeholders;
+  };
+  const clearProductSkeletons=placeholders=>{
+    placeholders.forEach(placeholder=>placeholder.remove());
+    grid?.removeAttribute('aria-busy');
+  };
   document.querySelectorAll('[data-shop-category-toggle]').forEach(button=>{
     button.addEventListener('click',()=>{
       const items=document.getElementById(button.getAttribute('aria-controls'));
@@ -167,6 +181,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   async function loadProducts(){
     if(!grid||loading||grid.dataset.hasNext!=='true')return;
     loading=true;
+    const placeholders=appendProductSkeletons();
     if(status)status.textContent='Loading more products...';
     const params=new URLSearchParams(window.location.search);
     params.set('page',grid.dataset.nextPage||'2');
@@ -183,13 +198,14 @@ document.addEventListener('DOMContentLoaded',()=>{
       });
       grid.dataset.hasNext=data.has_next?'true':'false';
       grid.dataset.nextPage=data.next_page||'';
+      clearProductSkeletons(placeholders);
       if(empty)empty.hidden=grid.children.length>0;
       if(loadMore)loadMore.hidden=!data.has_next;
       if(status)status.textContent=data.has_next?'More products will load as you scroll.':'All matching products are loaded.';
     }catch(error){
       if(status)status.textContent='Could not load more products. Try again.';
       if(loadMore){loadMore.hidden=false;loadMore.innerHTML='<svg class="icon"><use href="#icon-refresh"></use></svg><span>Retry</span>';}
-    }finally{loading=false;}
+    }finally{clearProductSkeletons(placeholders);loading=false;}
   }
   if(loadMore){loadMore.addEventListener('click',loadProducts)}
   if(grid&&'IntersectionObserver' in window){

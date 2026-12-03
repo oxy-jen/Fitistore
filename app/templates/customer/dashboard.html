@@ -90,10 +90,22 @@
   if (!ids.length) return;
   const query = new URLSearchParams();
   ids.forEach(id => query.append('id', String(id)));
+  const skeletonTemplate = document.getElementById('fity-product-skeleton-template');
+  const skeletonCard = skeletonTemplate?.content.firstElementChild;
+  const loadingStatus = document.createElement('span');
+  loadingStatus.className = 'fity-skeleton-sr-only';
+  loadingStatus.setAttribute('role', 'status');
+  loadingStatus.textContent = 'Loading recently viewed products';
+  const skeletonCards = skeletonCard
+    ? Array.from({length: Math.min(ids.length, 4)}, () => skeletonCard.cloneNode(true))
+    : [];
+  list.replaceChildren(loadingStatus, ...skeletonCards);
+  list.setAttribute('aria-busy', 'true');
   fetch(section.dataset.endpoint + '?' + query.toString(), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
     .then(response => response.ok ? response.json() : Promise.reject())
     .then(data => {
       list.replaceChildren();
+      list.removeAttribute('aria-busy');
       if (!data.products || !data.products.length) {
         const empty = document.createElement('p'); empty.className = 'account-muted'; empty.textContent = 'No recently viewed products are currently available.'; list.append(empty); return;
       }
@@ -103,7 +115,10 @@
         const name = document.createElement('span'); name.textContent = product.name; link.append(name); list.append(link);
       });
     })
-    .catch(() => { list.textContent = 'Recently viewed products could not be loaded right now.'; });
+    .catch(() => {
+      list.textContent = 'Recently viewed products could not be loaded right now.';
+      list.removeAttribute('aria-busy');
+    });
 })();
 </script>
 <script>
