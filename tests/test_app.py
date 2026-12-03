@@ -8665,6 +8665,25 @@ def test_google_login_redirect_uri_uses_configured_canonical_host(client, app):
     assert b'data-login_uri="https://fitystore.top/account/google"' in response.data
 
 
+def test_customer_login_brand_layout_places_google_consents_before_google_button(client, app):
+    app.config["GOOGLE_CLIENT_ID"] = "web-client-id"
+    response = client.get("/account/login")
+
+    assert response.status_code == 200
+    assert b"fity-login-story" in response.data
+    assert b"humaaans-shopper-a.svg" in response.data
+    assert b"humaaans-shopper-b.svg" in response.data
+    assert b"Sign in to your account" in response.data
+    assert b"brand-two-column-login-20261203-v2" in response.data
+    assert response.data.index(b'fity-login-google-consents') < response.data.index(b'class="g_id_signin"')
+    assert b'aria-label="Google sign-in preferences"' in response.data
+
+    stylesheet = client.get("/static/css/customer-login.css").data
+    assert b"@media (max-width: 700px)" in stylesheet
+    assert b".fity-login-story" in stylesheet
+    assert b"display: none" in stylesheet
+
+
 def test_admin_account_controls_do_not_manually_verify_email(client, app, app_context):
     account = CustomerAccount(email="admin-view@example.com", display_name="Admin View")
     db.session.add(account)

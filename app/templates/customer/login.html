@@ -3,14 +3,37 @@
 <!-- From Uiverse.io by Yaya12085 - https://uiverse.io/Yaya12085/ordinary-octopus-24
 MIT License, Copyright (c) https://daisyui.com/ -->
 <section class="account-page fity-login-page">
-  <div class="account-intro">
+  <div class="account-intro fity-login-story">
     <p class="eyebrow">FityStores account</p>
-    <h1>Shop first. Sign in in moments.</h1>
-    <p>Enter your email, verify a code, and get back to shopping.</p>
+    <h2>Find your next favourite.</h2>
+    <p>Everyday style, thoughtful picks, and a smoother way to shop - all in one place.</p>
+    <ul class="fity-login-benefits" aria-label="FityStores benefits">
+      <li><span aria-hidden="true">01</span> Discover everyday essentials</li>
+      <li><span aria-hidden="true">02</span> Shop with confidence</li>
+    </ul>
+    <!-- Character art by Pablo Stanley, Humaaans, CC0: https://www.humaaans.com/ -->
+    <div class="fity-login-art" aria-hidden="true">
+      <img class="fity-login-shopper fity-login-shopper--one" src="{{ url_for('static', filename='images/account-login/humaaans-shopper-a.svg') }}" alt="" width="354" height="424" loading="lazy" decoding="async">
+      <img class="fity-login-shopper fity-login-shopper--two" src="{{ url_for('static', filename='images/account-login/humaaans-shopper-b.svg') }}" alt="" width="306" height="391" loading="lazy" decoding="async">
+      <span class="fity-login-shopping-bag">
+        <svg viewBox="0 0 48 48" focusable="false"><path d="M10 17h28l-2 24H12L10 17Z"></path><path d="M18 18v-4a6 6 0 0 1 12 0v4"></path><path d="m20 29 3 3 6-7"></path></svg>
+        <span>Good finds<br>start here</span>
+      </span>
+      <span class="fity-login-art-spark fity-login-art-spark--one"></span>
+      <span class="fity-login-art-spark fity-login-art-spark--two"></span>
+    </div>
+    <p class="fity-login-art-credit">Character illustration: Humaaans by Pablo Stanley - CC0</p>
   </div>
   <div class="account-panel fity-login-panel">
+    <a class="fity-login-brand" href="{{ url_for('public.home') }}" aria-label="FityStores home">
+      <img src="{{ url_for('static', filename='images/mainLogo-160.png') }}" width="48" height="48" alt="">
+      <span>FityStores</span>
+    </a>
+    <p class="fity-login-welcome">Welcome back</p>
+    <h1>Sign in to your account</h1>
+    <p class="fity-login-panel-intro">Choose how you'd like to continue.</p>
     <h2>Continue with email</h2>
-    <p class="fity-login-terms-note">We updated our Terms. Please review them before you continue.</p>
+    <p class="fity-login-terms-note">Review our updated Terms before signing in.</p>
     <form method="post" action="{{ url_for('customer.email_code_login') }}" class="account-form fity-login-form" data-code-loading-form data-loading-message="Sending your verification code...">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ next_url }}">
@@ -23,12 +46,13 @@ MIT License, Copyright (c) https://daisyui.com/ -->
         <span>Send me FityStores offers</span>
         <span class="fity-login-switch"><input type="checkbox" name="marketing_opt_in" value="yes"><span aria-hidden="true"></span></span>
       </label>
-      <button class="btn primary wide fity-login-submit" type="submit">Continue</button>
+      <button class="btn primary wide fity-login-submit" type="submit">Continue with email</button>
       {% include "partials/verification_code_loader.html" %}
     </form>
-    <div class="account-divider fity-login-divider"><span>or continue with Google</span></div>
+    <div class="account-divider fity-login-divider"><span>or continue with</span></div>
     {% if google_client_id %}
-      <div class="fity-login-google-consents">
+      <div class="fity-login-google-consents" role="group" aria-label="Google sign-in preferences">
+        <p class="fity-login-google-consents-title">Before you continue with Google</p>
         <label class="fity-login-toggle">
           <span>I agree to the updated <a href="{{ url_for('public.terms') }}">Terms</a> and acknowledge the <a href="{{ url_for('public.privacy_policy') }}">Privacy Notice</a></span>
           <span class="fity-login-switch"><input type="checkbox" name="accept_terms" value="yes" form="google-signin-form" required><span aria-hidden="true"></span></span>
