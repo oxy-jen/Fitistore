@@ -24,6 +24,8 @@ from app.models import (
 from app.services.formatting import money
 from app.services.product_images import product_display_image, product_image_url
 from app.services.support_chat import (
+    personalize_support_greeting,
+    support_conversation_customer_name,
     support_order_detail_prompt,
     support_order_detail_step,
 )
@@ -104,6 +106,37 @@ _HUMAN_TERMS = (
     "connect me to a person", "connect me with a person",
     "connect me to customer care", "connect me with customer care",
     "i need an agent", "i need a person",
+)
+_HANDOVER_CANCEL_TERMS = (
+    "i don't need a human", "i do not need a human", "i dont need a human",
+    "i don't need human", "i do not need human",
+    "i don't need an agent", "i do not need an agent",
+    "i don't need a person", "i do not need a person",
+    "i no longer need a human", "i no longer need an agent",
+    "i don't want a human", "i do not want a human",
+    "i don't want an agent", "i do not want an agent",
+    "stop looking for a human", "stop looking for human",
+    "stop looking for an agent", "stop looking for agent",
+    "stop searching for a human", "stop searching for human",
+    "stop searching for an agent", "stop searching for agent",
+    "stop looking for customer care", "stop searching for customer care",
+    "do not connect me to a human", "don't connect me to a human",
+    "do not connect me to an agent", "don't connect me to an agent",
+    "cancel the agent request", "cancel my agent request",
+    "cancel the human request", "i changed my mind about an agent",
+    "no human needed", "no agent needed",
+)
+_WAITING_FRUSTRATION_TERMS = (
+    "you are taking long", "you re taking long",
+    "you are taking too long", "you re taking too long",
+    "taking too long", "taking a long time", "you are taking forever",
+    "you re taking forever", "this is taking long", "this is taking too long",
+    "this is taking forever", "it s taking too long",
+    "waiting too long", "i have been waiting", "i ve been waiting",
+    "still waiting", "where is the agent", "where is the human",
+    "why is it taking", "why are you taking so long",
+    "you are slow", "you re slow", "any update", "no one is coming",
+    "this is frustrating", "i am getting frustrated", "i m getting frustrated",
 )
 _HUMAN_REPLY = {"label": "Connect me to customer care", "action": "escalate"}
 _TOPIC_REPLIES = (
@@ -601,6 +634,8 @@ def support_human_handover_requested(
     current_message_id: int | None = None,
 ) -> bool:
     normalized = _normalize(question)
+    if support_human_handover_cancel_requested(question):
+        return False
     if _has_any(normalized, _HUMAN_TERMS) or _has_any(
         normalized, _AUTO_HANDOVER_TERMS
     ):
@@ -609,6 +644,14 @@ def support_human_handover_requested(
         return False
     context = _conversation_context(conversation, current_message_id)
     return _assistant_offered_handover(context)
+
+
+def support_human_handover_cancel_requested(question: str) -> bool:
+    return _has_any(_normalize(question), _HANDOVER_CANCEL_TERMS)
+
+
+def support_waiting_frustration_requested(question: str) -> bool:
+    return _has_any(_normalize(question), _WAITING_FRUSTRATION_TERMS)
 
 
 def support_bot_should_close_conversation(question: str) -> bool:
@@ -2026,6 +2069,18 @@ def _answer_support_question(
     normalized = _normalize(question)
     if not normalized:
         return "Tell me what you would like help with.", []
+    if support_human_handover_cancel_requested(question):
+        name = (
+            support_conversation_customer_name(conversation)
+            if conversation
+            else ""
+        )
+        thanks = f"Thanks for letting me know, {name}." if name else "Thanks for letting me know."
+        return (
+            f"{thanks} I’m glad I could help. I won’t connect you to an agent. "
+            "I’m here if you need anything else.",
+            [],
+        )
     if support_human_handover_requested(
         question,
         conversation=conversation,
@@ -2034,9 +2089,15 @@ def _answer_support_question(
         trace = _ACTIVE_TRACE.get()
         if trace is not None:
             trace["escalated"] = True
+        name = (
+            support_conversation_customer_name(conversation)
+            if conversation
+            else ""
+        )
+        name_prefix = f"{name}, " if name else ""
         return (
-            "I’m sorry you need extra help. I’ll connect you with customer care so a "
-            "person can assist.",
+            f"{name_prefix}I’m sorry you need extra help. I’ll connect you with "
+            "customer care so a person can assist.",
             [_HUMAN_REPLY],
         )
     if _is_broad_help_request(question):
@@ -2189,6 +2250,13 @@ def answer_support_question(
                 answer[0],
                 [reply for reply in answer[1] if reply not in _TOPIC_REPLIES],
             )
+        if conversation:
+            customer_name = support_conversation_customer_name(conversation)
+            if customer_name:
+                answer = (
+                    personalize_support_greeting(answer[0], customer_name),
+                    answer[1],
+                )
     except Exception:
         trace["response_source"] = "fallback"
         trace["fallback_reason"] = "response_error"

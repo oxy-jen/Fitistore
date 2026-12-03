@@ -72,6 +72,42 @@ def _topic_replies() -> list[dict[str, str]]:
     )
 
 
+def support_conversation_customer_name(conversation: SupportConversation) -> str:
+    first_name = (conversation.customer_first_name or "").strip()
+    if first_name:
+        return first_name
+    profile_name = (
+        (conversation.account.display_name or "").strip()
+        if conversation.account
+        else ""
+    )
+    return profile_name.split(maxsplit=1)[0] if profile_name else ""
+
+
+def personalize_support_greeting(answer: str, first_name: str) -> str:
+    if not first_name:
+        return answer
+    personalized_greetings = (
+        ("Hello again!", f"Hello again, {first_name}!"),
+        ("Hi again!", f"Hi again, {first_name}!"),
+        ("Good afternoon!", f"Good afternoon, {first_name}!"),
+        ("Good morning!", f"Good morning, {first_name}!"),
+        ("Good evening!", f"Good evening, {first_name}!"),
+        ("Safi kabisa!", f"Safi kabisa, {first_name}!"),
+        ("Hi there!", f"Hi, {first_name}!"),
+        ("Niaje!", f"Niaje, {first_name}!"),
+        ("Habari!", f"Habari, {first_name}!"),
+        ("Sasa!", f"Sasa, {first_name}!"),
+        ("Hello!", f"Hello, {first_name}!"),
+        ("Hey!", f"Hey, {first_name}!"),
+        ("Poa!", f"Poa, {first_name}!"),
+    )
+    for greeting, personalized in personalized_greetings:
+        if answer.startswith(greeting):
+            return personalized + answer[len(greeting):]
+    return answer
+
+
 def support_bot_opening(
     topic: str,
     first_name: str,
@@ -113,12 +149,30 @@ def support_bot_opening(
             "automated assistant",
         )
     )
+    customer_name = (
+        first_name.strip()
+        or (
+            support_conversation_customer_name(conversation)
+            if conversation
+            else ""
+        )
+    )
+    if starts_with_welcome:
+        body = personalize_support_greeting(answer, customer_name)
+    elif customer_name and customer_name.casefold() in answer.casefold():
+        body = answer
+    elif identifies_assistant and customer_name:
+        body = f"Hi {customer_name}, {answer}"
+    elif identifies_assistant:
+        body = answer
+    else:
+        body = (
+            f"Hi {customer_name}, I’m the FityStores virtual assistant. {answer}"
+            if customer_name
+            else f"I’m the FityStores virtual assistant. {answer}"
+        )
     return {
-        "body": (
-            answer
-            if starts_with_welcome or identifies_assistant
-            else f"Hi {first_name}, I’m the FityStores virtual assistant. {answer}"
-        ),
+        "body": body,
         "quick_replies": replies,
     }
 

@@ -78,15 +78,18 @@ from app.services.support_chat import (
     support_order_handoff_replies,
     support_order_detail_step,
     support_order_details_help_requested,
+    support_conversation_customer_name,
 )
 from app.services.support_bot_knowledge import (
     answer_support_question,
     current_support_bot_trace,
     support_bot_context_reset_requested,
     support_bot_handover_offered,
+    support_human_handover_cancel_requested,
     support_human_handover_requested,
     support_bot_retry_quick_replies,
     support_bot_should_close_conversation,
+    support_waiting_frustration_requested,
     update_unknown_question_status,
 )
 from app.services.support_bot_engine import (
@@ -1165,6 +1168,11 @@ def customer_waiting_reassurance(public_id: str):
         waiting_message = _SUPPORT_WAIT_MESSAGES[
             (interval_index - 1) % len(_SUPPORT_WAIT_MESSAGES)
         ]
+        customer_name = support_conversation_customer_name(conversation)
+        if customer_name and "! " in waiting_message:
+            opening, remainder = waiting_message.split("! ", 1)
+            remainder = remainder[0].lower() + remainder[1:]
+            waiting_message = f"{opening}! {customer_name}, {remainder}"
         namespace = uuid5(NAMESPACE_URL, str(current_app.secret_key))
         client_message_id = str(uuid5(
             namespace,
@@ -1431,7 +1439,10 @@ def customer_send_message(public_id: str):
                     ),
                     "conversation": (
                         conversation_payload(conversation)
-                        if conversation.status == "closed"
+                        if (
+                            conversation.status == "closed"
+                            or support_human_handover_cancel_requested(body)
+                        )
                         else None
                     ),
                 }
@@ -1466,7 +1477,75 @@ def customer_send_message(public_id: str):
     quick_replies = []
     connect_to_agent = False
     close_conversation = False
-    if conversation.status == "waiting" and not conversation.escalation_requested_at:
+    handover_interruption_handled = False
+    if (
+        conversation.status == "waiting"
+        and conversation.escalation_requested_at
+        and not attachment
+    ):
+        customer_name = support_conversation_customer_name(conversation)
+        if support_human_handover_cancel_requested(body):
+            now = datetime.utcnow()
+            cancellation = db.session.execute(
+                update(SupportConversation)
+                .where(
+                    SupportConversation.id == conversation.id,
+                    SupportConversation.status == "waiting",
+                    SupportConversation.assigned_admin_id.is_(None),
+                    SupportConversation.escalation_requested_at.is_not(None),
+                )
+                .values(escalation_requested_at=None, updated_at=now)
+            )
+            if cancellation.rowcount:
+                name_part = f", {customer_name}" if customer_name else ""
+                answer = (
+                    f"Thanks for letting me know{name_part}. I’m glad I could help. "
+                    "I won’t connect you to an agent. I’m here if you need anything else."
+                )
+                conversation.escalation_requested_at = None
+                conversation.updated_at = now
+                handover_interruption_handled = True
+            else:
+                db.session.refresh(conversation)
+        elif support_waiting_frustration_requested(body):
+            name_prefix = f"{customer_name}, " if customer_name else ""
+            answer = (
+                f"{name_prefix}I’m sorry the wait is taking so long. I understand "
+                "it’s frustrating. Your request is still in the customer-care queue, "
+                "and someone will join as soon as they’re available. Thank you for "
+                "your patience."
+            )
+            handover_interruption_handled = True
+
+        if handover_interruption_handled:
+            try:
+                bot_message, bot_created = _store_bot_message(
+                    conversation,
+                    answer,
+                    client_message_id,
+                )
+            except SQLAlchemyError:
+                db.session.rollback()
+                logger.exception(
+                    "support_bot_reply_create_failed conversation_id=%s",
+                    conversation.id,
+                )
+                return jsonify(
+                    {
+                        "error": (
+                            "Your message was saved, but the FityStores assistant "
+                            "could not reply."
+                        )
+                    }
+                ), 503
+            if bot_created:
+                _emit_message(conversation, bot_message)
+
+    if (
+        conversation.status == "waiting"
+        and not conversation.escalation_requested_at
+        and not handover_interruption_handled
+    ):
         try:
             order_detail_step = _latest_order_detail_step(conversation)
             order_followup_stage = (
@@ -1571,7 +1650,7 @@ def customer_send_message(public_id: str):
             "connect_to_agent": connect_to_agent,
             "conversation": (
                 conversation_payload(conversation)
-                if close_conversation
+                if close_conversation or handover_interruption_handled
                 else None
             ),
         }
@@ -1651,12 +1730,20 @@ def customer_request_agent(public_id: str):
                 ),
                 sender_account_id=customer.id,
             )
+        customer_name = support_conversation_customer_name(conversation)
+        queue_message = (
+            f"You’re in the customer care queue, {customer_name}. "
+            "Our agents are helping other customers and will join this chat as soon "
+            "as someone is available."
+            if customer_name
+            else (
+                "You’re in the customer care queue. Our agents are helping other "
+                "customers and will join this chat as soon as someone is available."
+            )
+        )
         bot_message, bot_created = _store_bot_message(
             conversation,
-            (
-                "You’re in the customer care queue. Our agents are helping other customers "
-                "and will join this chat as soon as someone is available."
-            ),
+            queue_message,
             request_id,
         )
     except SQLAlchemyError:

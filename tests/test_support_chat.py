@@ -186,6 +186,118 @@ def test_support_quick_replies_only_show_topics_for_explicit_general_help(suppor
     assert normal_reply.json["quick_replies"] == []
 
 
+def test_customer_declining_human_handover_does_not_escalate(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+
+    started = _start_chat(
+        client,
+        topic="general",
+        body="I don't need a human",
+    )
+
+    assert started.status_code == 201
+    assert started.json["connect_to_agent"] is False
+    assert started.json["conversation"]["escalation_requested"] is False
+    assert "Amina" in started.json["bot_message"]["body"]
+    assert "glad i could help" in started.json["bot_message"]["body"].lower()
+
+
+@pytest.mark.parametrize(
+    "cancellation",
+    ("I don't need a human", "Stop looking for a human"),
+)
+def test_customer_can_cancel_pending_agent_search_by_message(support_app, cancellation):
+    import app.support.routes as support_routes
+    from app.models import SupportAgentPresence
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(client, topic="general", body="Hello")
+    conversation_id = started.json["conversation"]["id"]
+    queued = client.post(f"/support/conversations/{conversation_id}/escalate")
+    assert queued.status_code == 201
+    assert queued.json["conversation"]["escalation_requested"] is True
+
+    cancelled = _reply_to_chat(client, conversation_id, cancellation)
+
+    assert cancelled.status_code == 201
+    assert cancelled.json["conversation"]["escalation_requested"] is False
+    assert cancelled.json["conversation"]["status"] == "waiting"
+    assert "Amina" in cancelled.json["bot_message"]["body"]
+    assert "connect you to an agent" in cancelled.json["bot_message"]["body"].lower()
+    reassurance = client.post(
+        f"/support/conversations/{conversation_id}/reassurance"
+    )
+    assert reassurance.status_code == 200
+    assert reassurance.json["active"] is False
+    with support_app.app_context():
+        agent = AdminUser(
+            username="cancelled-queue-agent",
+            email="cancelled-queue-agent@example.test",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+            active=True,
+            email_verified_at=datetime.utcnow(),
+        )
+        db.session.add(agent)
+        db.session.flush()
+        db.session.add(
+            SupportAgentPresence(
+                admin_id=agent.id,
+                status="available",
+                heartbeat_at=datetime.utcnow(),
+            )
+        )
+        db.session.commit()
+
+        assert support_routes._dispatch_waiting_conversations(datetime.utcnow()) == []
+
+
+def test_waiting_frustration_is_acknowledged_without_cancelling_agent_search(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(client, topic="general", body="Hello")
+    conversation_id = started.json["conversation"]["id"]
+    queued = client.post(f"/support/conversations/{conversation_id}/escalate")
+    assert queued.status_code == 201
+    escalation_started_at = queued.json["conversation"]["escalation_requested_at"]
+
+    response = _reply_to_chat(
+        client,
+        conversation_id,
+        "You are taking long",
+    )
+
+    assert response.status_code == 201
+    assert response.json["conversation"]["escalation_requested"] is True
+    assert response.json["conversation"]["escalation_requested_at"] == escalation_started_at
+    assert "Amina" in response.json["bot_message"]["body"]
+    assert "sorry" in response.json["bot_message"]["body"].lower()
+    assert "patience" in response.json["bot_message"]["body"].lower()
+
+
+def test_handover_messages_fall_back_to_customer_profile_name(support_app):
+    from app.models import SupportConversation
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(client, topic="general", body="Hello")
+    conversation_id = started.json["conversation"]["id"]
+    with support_app.app_context():
+        conversation = SupportConversation.query.filter_by(
+            public_id=conversation_id
+        ).one()
+        conversation.customer_first_name = ""
+        conversation.customer_last_name = ""
+        db.session.commit()
+
+    queued = client.post(f"/support/conversations/{conversation_id}/escalate")
+
+    assert queued.status_code == 201
+    assert "Account" in queued.json["bot_message"]["body"]
+
+
 def test_customer_chat_is_linked_to_account_and_not_exposed_to_guests(support_app):
     customer = support_app.test_client()
     guest = support_app.test_client()
@@ -677,6 +789,7 @@ def test_waiting_reassurance_is_delayed_idempotent_and_resets_after_customer_mes
     assert first.status_code == repeated.status_code == 200
     assert first.json["message"]["id"] == repeated.json["message"]["id"]
     assert first.json["message"]["body"].startswith("We're still here!")
+    assert "Amina," in first.json["message"]["body"]
     with support_app.app_context():
         assert SupportMessage.query.filter_by(
             conversation_id=conversation_pk,
@@ -2206,7 +2319,7 @@ def test_support_bot_uses_live_product_inventory_and_remembers_product_context(s
         json={"body": "Hello", "client_message_id": str(uuid4())},
     )
     assert greeting.status_code == 201
-    assert "Hi again! We were looking at Ankle Socks." in greeting.json["bot_message"]["body"]
+    assert "Hi again, Amina! We were looking at Ankle Socks." in greeting.json["bot_message"]["body"]
     assert "Welcome to FityStores" not in greeting.json["bot_message"]["body"]
 
     cheaper = client.post(
@@ -2272,7 +2385,7 @@ def test_support_bot_handles_conversation_bank_and_human_handover(support_app):
     )
     assert greeting.status_code == 201
     assert greeting.json["bot_message"]["body"] == (
-        "Good morning! Welcome to FityStores. How can I help?"
+        "Good morning, Amina! Welcome to FityStores. How can I help?"
     )
 
     repeated = client.post(
@@ -2281,7 +2394,7 @@ def test_support_bot_handles_conversation_bank_and_human_handover(support_app):
     )
     assert repeated.status_code == 201
     repeated_answer = repeated.json["bot_message"]["body"]
-    assert "Hello again!" in repeated_answer
+    assert "Hello again, Amina!" in repeated_answer
     assert "Welcome to FityStores" not in repeated_answer
 
     privacy_client = support_app.test_client()
