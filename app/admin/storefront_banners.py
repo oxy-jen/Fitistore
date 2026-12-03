@@ -92,6 +92,10 @@ def _form_values(*, default_name=""):
     if text_background not in {"transparent", "white"}:
         return None, "Choose a valid text background."
     values["text_background"] = text_background
+    background_color = (request.form.get("background_color") or "#ffffff").strip().lower()
+    if not re.fullmatch(r"#[0-9a-f]{6}", background_color):
+        return None, "Choose a valid banner background color."
+    values["background_color"] = background_color
 
     for field, minimum, maximum, default, label in (
         ("image_zoom_percent", 50, 100, 100, "Image scale"),

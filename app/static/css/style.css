@@ -1108,10 +1108,10 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-banner-slide--image-only .home-banner-image-actions .home-track-button{border-color:rgba(255,255,255,.84);background:rgba(12,13,16,.72);color:#fff}
 
 /* Managed banners keep the complete image visible and use only admin-selected overlays. */
-.storefront-banner-carousel{width:100%;max-width:none;height:var(--banner-height,340px);min-height:0;padding:0;overflow:hidden;background:#fff;color:#17191d}
+.storefront-banner-carousel{display:block;width:100%;max-width:none;height:var(--banner-height,340px);min-height:0;padding:0;overflow:hidden;background:var(--banner-background-color,#fff);color:#17191d}
 .storefront-banner-carousel[data-banner-full-width]{width:100vw;max-width:100vw;margin-inline:calc(50% - 50vw);border-radius:0}
-.storefront-banner-carousel .home-banner-slide{display:block;padding:0;background:#fff}
-.storefront-banner-carousel .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));transform:scale(min(var(--banner-image-zoom,1),1));filter:none;background:#fff}
+.storefront-banner-carousel .home-banner-slide{display:block;padding:0;background:var(--banner-background-color,#fff)}
+.storefront-banner-carousel .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));transform:scale(min(var(--banner-image-zoom,1),1));filter:none;background:var(--banner-background-color,#fff)}
 .storefront-banner-carousel:hover .home-banner-photo{transform:scale(min(var(--banner-image-zoom,1),1))}
 .storefront-banner-carousel .home-banner-slide::before{display:block;background:rgba(0,0,0,var(--banner-darken,0));}
 .storefront-banner-carousel .home-banner-copy{position:absolute;left:var(--banner-text-x,28%);top:var(--banner-text-y,50%);z-index:3;width:min(52%,560px);max-width:560px;max-height:100%;overflow:auto;padding:0;transform:translateY(-50%);pointer-events:none}

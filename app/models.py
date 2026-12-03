@@ -174,6 +174,7 @@ class StorefrontBanner(TimestampMixin, db.Model):
     text_position_y = db.Column(db.Integer, nullable=False, default=50, server_default="50")
     overlay_opacity = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     text_background = db.Column(db.String(16), nullable=False, default="transparent", server_default="transparent")
+    background_color = db.Column(db.String(7), nullable=False, default="#ffffff", server_default="#ffffff")
     theme = db.Column(db.String(8), nullable=False, default="dark", server_default="dark")
     button_label = db.Column(db.String(60), nullable=False, default="", server_default="")
     button_url = db.Column(db.String(1000), nullable=False, default="", server_default="")

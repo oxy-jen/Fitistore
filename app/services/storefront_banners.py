@@ -276,6 +276,7 @@ def _add_banner_text_columns(connection):
         ("text_position_y", "INTEGER NOT NULL DEFAULT 50"),
         ("overlay_opacity", "INTEGER NOT NULL DEFAULT 0"),
         ("text_background", "VARCHAR(16) NOT NULL DEFAULT 'transparent'"),
+        ("background_color", "VARCHAR(7) NOT NULL DEFAULT '#ffffff'"),
     ):
         if column_name in columns:
             continue

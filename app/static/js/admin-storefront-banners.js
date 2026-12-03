@@ -17,6 +17,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
   const textX = form.querySelector('[data-banner-text-x]');
   const textY = form.querySelector('[data-banner-text-y]');
   const darken = form.querySelector('[data-banner-darken]');
+  const backgroundColor = form.querySelector('[data-banner-background-color]');
   const imageUpload = form.querySelector('[data-banner-image-upload]');
   let previewUrl = '';
   let dragOffset = null;
@@ -77,6 +78,9 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     const darkenPercent = readNumber(darken, 0, 0, 80);
 
     preview.style.setProperty('--banner-height', `${heightPixels}px`);
+    const color = /^#[0-9a-f]{6}$/i.test(backgroundColor?.value || '') ? backgroundColor.value : '#ffffff';
+    preview.style.setProperty('--banner-background-color', color);
+    slide.style.setProperty('--banner-background-color', color);
     slide.style.setProperty('--banner-image-zoom', String(zoomPercent / 100));
     slide.style.setProperty('--banner-image-offset-x', `${horizontalOffset}%`);
     slide.style.setProperty('--banner-image-offset-y', `${verticalOffset}%`);
@@ -126,7 +130,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     form.querySelector('[data-banner-text-y-value]')?.replaceChildren(`${y}%`);
   }
 
-  [height, zoom, offsetX, offsetY, textX, textY, darken].forEach(input => {
+  [height, zoom, offsetX, offsetY, textX, textY, darken, backgroundColor].forEach(input => {
     input?.addEventListener('input', updatePreview);
   });
   ['eyebrow', 'heading', 'heading_accent', 'description', 'button_label', 'secondary_button_label', 'theme', 'text_background']

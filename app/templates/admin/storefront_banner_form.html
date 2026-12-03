@@ -7,6 +7,7 @@
 {% set preview_description = values.get('description', banner.description if banner else '') %}
 {% set preview_theme = values.get('theme', banner.theme if banner else 'dark') %}
 {% set preview_text_background = values.get('text_background', banner.text_background if banner else 'transparent') %}
+{% set preview_background_color = values.get('background_color', banner.background_color if banner else '#ffffff') %}
 {% set preview_button_label = values.get('button_label', banner.button_label if banner else '') %}
 {% set preview_secondary_button_label = values.get('secondary_button_label', banner.secondary_button_label if banner else '') %}
 <section class="page-head admin-head">
@@ -37,10 +38,10 @@
     <div class="storefront-banner-preview-stage" data-preview-stage data-preview-size="desktop">
       <div class="market-banner home-banner storefront-banner-live-preview{% if full_width %} storefront-banner-live-preview--full{% endif %}"
            data-banner-preview
-           style="--banner-height: {{ banner.banner_height_px if banner else 340 }}px;">
+           style="--banner-height: {{ banner.banner_height_px if banner else 340 }}px; --banner-background-color: {{ preview_background_color }};">
         <article class="home-banner-slide home-banner-slide--{{ preview_theme }}{% if not (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) %} home-banner-slide--image-only{% endif %}{% if full_width %} storefront-banner-live-preview__slide--full{% endif %}"
                  data-banner-preview-slide
-                 style="--banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%; --banner-text-x: {{ banner.text_position_x if banner else 28 }}%; --banner-text-y: {{ banner.text_position_y if banner else 50 }}%; --banner-darken: {{ (banner.overlay_opacity if banner else 0) / 100 }};">
+                 style="--banner-background-color: {{ preview_background_color }}; --banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%; --banner-text-x: {{ banner.text_position_x if banner else 28 }}%; --banner-text-y: {{ banner.text_position_y if banner else 50 }}%; --banner-darken: {{ (banner.overlay_opacity if banner else 0) / 100 }};">
           <img class="home-banner-photo" data-banner-preview-image alt="{{ banner.image_alt or banner.name if banner else 'Banner preview' }}"
                {% if image_url %}src="{{ image_url }}"{% else %}hidden{% endif %}>
           <div class="storefront-banner-preview-copy home-banner-copy{% if preview_text_background == 'white' %} home-banner-copy--white{% endif %}"
@@ -111,6 +112,10 @@
           <output data-banner-height-value>{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}px</output>
         </span>
         <small>Choose the desktop banner height. It scales to fit smaller screens.</small>
+      </label>
+      <label>Banner background color
+        <input type="color" name="background_color" value="{{ preview_background_color }}" data-banner-background-color>
+        <small>Shows behind the image when it does not cover the full banner.</small>
       </label>
       <label>Image scale
         <span class="storefront-banner-adjustment">
