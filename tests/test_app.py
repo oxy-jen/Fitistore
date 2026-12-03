@@ -77,7 +77,7 @@ def test_global_loading_skeletons_and_cart_placeholder(client):
     assert b'class="fity-cart-loading"' in cart.data
     assert b"Loading your cart" in cart.data
     assert b"Shopping Cart" in cart.data
-    assert b"cart-experience.css?v=shopping-cart-layout-v3" in cart.data
+    assert b"cart-experience.css?v=shopping-cart-layout-v4" in cart.data
     cart_styles = client.get("/static/css/cart-experience.css")
     assert cart_styles.status_code == 200
     assert b"grid-template-columns: minmax(0, 7fr) minmax(210px, 3fr);" in cart_styles.data
