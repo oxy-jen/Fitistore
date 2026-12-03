@@ -1595,3 +1595,11 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .fity-otp-feedback--error .fity-otp-feedback__text strong{color:#a71f1f}
 .fity-otp-feedback__text span{font-size:.86rem;line-height:1.45}
 @media(prefers-reduced-motion:reduce){.fity-otp-feedback{transition:none}.fity-otp-feedback:hover{transform:none}}
+
+.receipt-track-box--important{border:2px solid rgba(229,35,53,.34);background:linear-gradient(135deg,#fff 0%,#fff5f6 100%);box-shadow:0 10px 24px rgba(229,35,53,.08)}
+.receipt-track-code{display:grid;gap:.5rem;min-width:0}
+.receipt-track-code>label{color:var(--red);font-size:.82rem;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
+.receipt-track-code input{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:clamp(.9rem,2.4vw,1.05rem);font-weight:900;letter-spacing:.04em;color:#20242a}
+.receipt-track-instruction{margin:0;color:var(--muted);font-size:.86rem;line-height:1.45}
+.receipt-track-instruction strong{color:var(--text)}
+.receipt-track-box--important>.btn{min-height:44px;box-shadow:none}

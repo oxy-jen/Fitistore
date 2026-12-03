@@ -2920,6 +2920,9 @@ def test_send_money_checkout_submits_order_for_admin_without_whatsapp(client, ap
     assert b"staff must verify the receipt and amount" in rv.data
     assert b"Open tracking" in rv.data
     assert b"Open WhatsApp" not in rv.data
+    assert b"Copy and save this code now." in rv.data
+    assert b'data-copy-link="' in rv.data
+    assert b"Keep it private; do not share it publicly." in rv.data
     assert b"A payment reference or screenshot alone does not confirm payment." in rv.data
     assert b"payment-policy" in rv.data
     with app.app_context():
@@ -2928,6 +2931,7 @@ def test_send_money_checkout_submits_order_for_admin_without_whatsapp(client, ap
         assert order.payment_status != "Paid"
         assert order.payment_attempts[0].payment_method == "Manual M-Pesa"
         assert order.payment_reference == "ABCD123456"
+        assert order.tracking_token.encode() in rv.data
         reference = order.reference
     client.post("/account/logout")
     client.post("/admin/login", data={"username": "owner", "password": "secret123"})

@@ -71,8 +71,15 @@
       </ol>
     </section>
 
-    <section class="receipt-track-box">
-      <div><span>Private tracking code</span><strong>{{ order.tracking_token }}</strong></div>
+    <section class="receipt-track-box receipt-track-box--important" aria-label="Save your private tracking code">
+      <div class="receipt-track-code">
+        <label for="receipt-tracking-code">Private tracking code — copy and save this</label>
+        <div class="share-link-box">
+          <input id="receipt-tracking-code" type="text" readonly value="{{ order.tracking_token }}" aria-label="Private tracking code">
+          <button class="btn" type="button" data-copy-link="{{ order.tracking_token }}" aria-label="Copy private tracking code">Copy</button>
+        </div>
+        <p class="receipt-track-instruction"><strong>Copy and save this code now.</strong> You’ll need it with your order reference to track your order. Keep it private; do not share it publicly.</p>
+      </div>
       <a class="btn" href="{{ url_for('public.track_order', reference=order.reference, tracking_token=order.tracking_token) }}"><svg class="icon"><use href="#icon-truck"></use></svg><span>{{ 'Track order and map' if order.fulfilment_method != 'Collection' and order.delivery_latitude is not none and order.delivery_longitude is not none else 'Open tracking' }}</span></a>
     </section>
 
