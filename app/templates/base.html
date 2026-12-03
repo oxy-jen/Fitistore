@@ -41,7 +41,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loading-skeletons.css') }}?v=fity-loading-skeletons-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-gallery-purchase-dock-20261126-v2">
   {% if request.endpoint == 'public.cart' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/cart-experience.css') }}?v=shopping-cart-layout-v3">{% endif %}
-  {% if request.endpoint in ['public.checkout', 'public.checkout_ready'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/checkout-experience.css') }}?v=compact-mpesa-status-v5">{% endif %}
+  {% if request.endpoint in ['public.checkout', 'public.checkout_ready'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/checkout-experience.css') }}?v=checkout-confirmation-layout-v6">{% endif %}
   {% if request.endpoint == 'admin.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-mpesa-dashboard.css') }}?v=mpesa-analytics-cards-v2">{% endif %}
   {% if request.endpoint in ['public.checkout', 'public.track_order', 'admin.orders', 'customer.address_book'] %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endif %}
   {% if request.endpoint == 'support_admin.dashboard' or (not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin')) %}

@@ -112,8 +112,42 @@
     </aside>
   </form>
 </section>
-<section class="receipt-review" id="checkout-review" hidden aria-labelledby="review-title"><div class="receipt-review-card"><div class="receipt-motion" id="receipt-motion" aria-hidden="true"></div><p class="eyebrow">Final check</p><h2 id="review-title">Is this information correct?</h2><div id="receipt-review-content"></div><p class="review-note">STK payments are confirmed only after Safaricom verifies the transaction. Send Money payments are reviewed by FityStores.</p><p class="review-note" id="review-payment-action" aria-live="polite" hidden></p><div class="actions"><button class="btn" type="button" id="edit-checkout">Edit information</button><button class="btn primary" type="button" id="confirm-checkout"><span id="confirm-checkout-label">Continue</span></button></div></div></section>
-<script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-payment-cta-v3"></script>
+<section class="receipt-review checkout-confirmation" id="checkout-review" hidden aria-labelledby="review-title">
+  <div class="receipt-review-card">
+    <ol class="checkout-progress" aria-label="Checkout progress">
+      <li class="is-complete"><span>1</span><strong>Information</strong></li>
+      <li class="is-complete"><span>2</span><strong>Delivery</strong></li>
+      <li class="is-complete"><span>3</span><strong>Payment</strong></li>
+      <li class="is-current" aria-current="step"><span>4</span><strong>Confirmation</strong></li>
+    </ol>
+    <header class="checkout-confirmation-heading">
+      <p class="checkout-confirmation-kicker">Order review</p>
+      <h2 id="review-title">Confirmation</h2>
+      <p>Check your purchase and contact details before continuing.</p>
+    </header>
+    <p class="checkout-review-error" id="checkout-review-error" role="alert" hidden></p>
+    <div class="checkout-confirmation-layout">
+      <div class="checkout-confirmation-details">
+        <section class="checkout-confirmation-section" aria-labelledby="review-purchase-title">
+          <h3 id="review-purchase-title">Purchase information</h3>
+          <div class="checkout-review-purchase" id="review-purchase-items"></div>
+        </section>
+        <div id="receipt-review-content"></div>
+        <p class="review-note">STK payments are confirmed only after Safaricom verifies the transaction. Send Money payments are reviewed by FityStores.</p>
+        <p class="review-note" id="review-payment-action" aria-live="polite" hidden></p>
+        <div class="actions checkout-review-actions">
+          <button class="btn" type="button" id="edit-checkout">Edit information</button>
+          <button class="btn primary" type="button" id="confirm-checkout"><span id="confirm-checkout-label">Continue</span></button>
+        </div>
+      </div>
+      <aside class="checkout-review-summary" aria-labelledby="review-summary-title">
+        <h3 id="review-summary-title">Order summary</h3>
+        <div id="review-order-summary"></div>
+      </aside>
+    </div>
+  </div>
+</section>
+<script defer src="{{ url_for('static', filename='js/checkout-review.js') }}?v=checkout-confirmation-layout-v4"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script defer src="{{ url_for('static', filename='js/address-map.js') }}?v=customer-address-picker-lazy-v3"></script>
 <script defer src="{{ url_for('static', filename='js/checkout-address.js') }}?v=checkout-address-floating-labels-v2"></script>

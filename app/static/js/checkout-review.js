@@ -5,14 +5,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const addressField = document.getElementById("delivery-address-field");
   const review = document.getElementById("checkout-review");
   const content = document.getElementById("receipt-review-content");
+  const purchaseItems = document.getElementById("review-purchase-items");
+  const orderSummary = document.getElementById("review-order-summary");
+  const reviewError = document.getElementById("checkout-review-error");
   const paymentAction = document.getElementById("review-payment-action");
   const confirmLabel = document.getElementById("confirm-checkout-label");
+  const submitButton = form.querySelector('[type="submit"]');
   const firstName = form.elements.customer_first_name;
   const lastName = form.elements.customer_last_name;
   const customerName = form.elements.customer_name;
   const radioValue = () => form.querySelector('[name="fulfilment_method"]:checked')?.value || "Collection";
-  const carSvg = '<svg viewBox="0 0 96 56"><path d="M13 34h6l7-13h34l12 13h8a5 5 0 0 1 5 5v7H10v-7a5 5 0 0 1 3-5Z"/><path class="car-window" d="m30 24-5 10h19V24Zm18 0v10h19l-9-10Z"/><circle class="car-wheel" cx="25" cy="45" r="6"/><circle class="car-wheel" cx="72" cy="45" r="6"/></svg>';
-  const walkSvg = '<svg viewBox="0 0 64 64"><circle cx="33" cy="9" r="6"/><path class="walker-body" d="m31 18 9 17-8 6-11-13 4-9Z"/><path class="walker-arm" d="m27 21-11 8-5 11"/><path class="walker-arm" d="m37 22 11 8 4 8"/><path class="walker-leg-a" d="m32 39-9 12-7 8"/><path class="walker-leg-b" d="m33 40 9 10 10 3"/></svg>';
   const escapeHtml = (value) => String(value || "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
     "<": "&lt;",
@@ -20,6 +22,44 @@ document.addEventListener("DOMContentLoaded", () => {
     '"': "&quot;",
     "'": "&#39;",
   })[character]);
+  const formatMoney = (value) => value === null || value === undefined
+    ? "Price to be confirmed"
+    : `KSh ${(value / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const renderPurchase = (data) => {
+    const lines = data.lines || [];
+    const issues = data.issues || [];
+    const tableRows = [
+      ...lines.map((line) => `<tr>
+        <td><div class="checkout-review-product">${line.image_url ? `<img src="${escapeHtml(line.image_url)}" alt="${escapeHtml(line.image_alt || line.name)}" loading="lazy">` : ""}<span><strong>${escapeHtml(line.name)}</strong>${line.variant_label ? `<small>${escapeHtml(line.variant_label)}</small>` : ""}</span></div></td>
+        <td>${escapeHtml(line.quantity)}</td>
+        <td>${escapeHtml(formatMoney(line.price_cents))}</td>
+        <td>${escapeHtml(formatMoney(line.subtotal_cents))}</td>
+      </tr>`),
+      ...issues.map((issue) => `<tr class="checkout-review-unavailable">
+        <td><div class="checkout-review-product"><span><strong>${escapeHtml(issue.name)}</strong><small>${escapeHtml(issue.reason)}</small></span></div></td>
+        <td>${escapeHtml(issue.quantity)}</td><td>—</td><td>Unavailable</td>
+      </tr>`),
+    ].join("");
+    const emptyMessage = '<p class="checkout-review-empty">No selected items yet. Add products from the shop first.</p>';
+    purchaseItems.innerHTML = tableRows
+      ? `<div class="checkout-review-table-wrap"><table class="checkout-review-table">
+          <thead><tr><th>Product</th><th>Qty</th><th>Price</th><th>Subtotal</th></tr></thead>
+          <tbody>${tableRows}</tbody>
+        </table></div>`
+      : emptyMessage;
+
+    const summaryRows = lines.map((line) => `<div class="checkout-review-summary-line">
+      <span>${escapeHtml(line.name)}${line.variant_label ? `<small>${escapeHtml(line.variant_label)}</small>` : ""}<small>Qty ${escapeHtml(line.quantity)}</small></span>
+      <strong>${escapeHtml(formatMoney(line.subtotal_cents))}</strong>
+    </div>`).join("");
+    const issueRows = issues.map((issue) => `<div class="checkout-review-summary-line checkout-review-unavailable">
+      <span>${escapeHtml(issue.name)}<small>${escapeHtml(issue.reason)}</small></span><strong>Unavailable</strong>
+    </div>`).join("");
+    const itemCount = lines.reduce((total, line) => total + Number(line.quantity || 0), 0);
+    orderSummary.innerHTML = `<div class="checkout-review-summary-items">${summaryRows}${issueRows || (!summaryRows ? emptyMessage : "")}</div>
+      <div class="checkout-review-summary-total"><span>Subtotal (${itemCount} ${itemCount === 1 ? "item" : "items"})</span><strong>${escapeHtml(formatMoney(data.total_cents))}</strong></div>
+      <div class="checkout-review-summary-total checkout-review-summary-grand"><span>Total</span><strong>${escapeHtml(formatMoney(data.total_cents))}</strong></div>`;
+  };
   const get = (name) => form.elements[name]?.value || "";
   const syncCustomerName = () => {
     if (customerName) customerName.value = [firstName?.value, lastName?.value].filter(Boolean).join(" ").trim();
@@ -27,12 +67,14 @@ document.addEventListener("DOMContentLoaded", () => {
   let confirmed = false;
   firstName?.addEventListener("input", syncCustomerName);
   lastName?.addEventListener("input", syncCustomerName);
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     syncCustomerName();
     document.getElementById("cart-json").value = JSON.stringify(activeCartItems());
     if (confirmed) return;
     event.preventDefault();
     if (!form.reportValidity()) return;
+    reviewError.hidden = true;
+    submitButton.disabled = true;
 
     const delivery = radioValue() === "Nearby delivery";
     const pickup = radioValue() === "Pickup point";
@@ -45,14 +87,34 @@ document.addEventListener("DOMContentLoaded", () => {
         const status = addressField.querySelector("[data-place-status]");
         status.textContent = "Choose a place or click the map to set your location before continuing.";
         status.scrollIntoView({ behavior: "smooth", block: "center" });
+        submitButton.disabled = false;
         return;
       }
       if (pickup && !locationLabel) {
         const status = addressField.querySelector("[data-place-status]");
         status.textContent = "Choose a search result or map point for your pickup location.";
         status.scrollIntoView({ behavior: "smooth", block: "center" });
+        submitButton.disabled = false;
         return;
       }
+    }
+    let cartData;
+    try {
+      cartData = await validateCart(activeCartItems());
+      if (!cartData || !Array.isArray(cartData.lines)) {
+        throw new Error("The cart validation response was incomplete.");
+      }
+    } catch (error) {
+      console.error("Could not validate checkout items.", error);
+      reviewError.textContent = "We couldn’t verify current stock and prices. Please try again.";
+      reviewError.hidden = false;
+      submitButton.disabled = false;
+      return;
+    }
+    renderPurchase(cartData);
+    if (cartData.errors?.length) {
+      reviewError.textContent = cartData.errors.join(" ");
+      reviewError.hidden = false;
     }
     const address = [
       ["Country", get("delivery_country")],
@@ -97,16 +159,10 @@ document.addEventListener("DOMContentLoaded", () => {
       ...paymentRows,
     ];
 
-    content.innerHTML = `<div class="review-receipt">${rows.map(([label, value]) => `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join("")}</div><div class="review-items"><strong>Items</strong><div id="review-items-loading">Checking stock and prices…</div></div>`;
-    const summary = document.getElementById("checkout-summary");
-    if (summary) document.getElementById("review-items-loading").textContent = summary.innerText;
-
-    const icon = document.getElementById("receipt-motion");
-    icon.innerHTML = delivery || pickup ? carSvg : walkSvg;
-    icon.classList.toggle("walking", !delivery && !pickup);
-    icon.classList.toggle("delivery", delivery || pickup);
+    content.innerHTML = `<div class="review-receipt">${rows.map(([label, value]) => `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join("")}</div>`;
     form.hidden = true;
     review.hidden = false;
+    submitButton.disabled = false;
     review.scrollIntoView({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "start",

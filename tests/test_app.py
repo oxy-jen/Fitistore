@@ -3763,7 +3763,7 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     assert b"Format: 07XXXXXXXX" not in checkout_page.data
     assert b"Review order and continue" in checkout_page.data
     assert b"After reviewing your order, click" not in checkout_page.data
-    assert b"checkout-payment-cta-v3" in checkout_page.data
+    assert b"checkout-confirmation-layout-v4" in checkout_page.data
     assert b'name="payment_idempotency_key"' in checkout_page.data
     assert b'id="delivery-map"' in checkout_page.data
     assert b'name="delivery_latitude"' in checkout_page.data
