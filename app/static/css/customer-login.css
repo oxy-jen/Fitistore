@@ -246,16 +246,20 @@ MIT License, Copyright (c) https://daisyui.com/ */
   margin: 0;
 }
 
+/* From Uiverse.io by alexruix - https://uiverse.io/alexruix/slippery-snail-18
+MIT License, Copyright (c) alexruix (Alex Ruiz) */
+.fity-login-input-group {
+  position: relative;
+}
+
 .fity-login-email {
-  display: grid;
-  gap: .45rem;
   margin: .8rem 0 .7rem;
   color: #292e33;
   font-size: .85rem;
   font-weight: 750;
 }
 
-.fity-login-email input {
+.fity-login-email-field {
   box-sizing: border-box;
   width: 100%;
   min-height: 50px;
@@ -266,6 +270,7 @@ MIT License, Copyright (c) https://daisyui.com/ */
   box-shadow: none;
   color: #17191d;
   font: inherit;
+  transition: border-color 150ms cubic-bezier(.4, 0, .2, 1);
 }
 
 .account-page .fity-login-form .fity-login-email input[type="email"] {
@@ -275,20 +280,36 @@ MIT License, Copyright (c) https://daisyui.com/ */
   box-shadow: none;
 }
 
+.account-page .fity-login-form .fity-login-email input[type="email"]:focus,
+.account-page .fity-login-form .fity-login-email input[type="email"]:valid {
+  border-color: var(--login-green);
+}
+
 .account-page .fity-login-form .fity-login-email input[type="email"]:focus {
-  border-color: var(--login-green);
   outline: 3px solid rgba(8, 123, 61, .14);
   outline-offset: 1px;
 }
 
-.fity-login-email input::placeholder {
-  color: #969da4;
+.fity-login-email .fity-login-user-label {
+  position: absolute;
+  top: 0;
+  left: .9rem;
+  padding: 0 .2rem;
+  background: #fff;
+  color: #737b83;
+  font-size: .85rem;
+  font-weight: 600;
+  pointer-events: none;
+  transform: translateY(1.05rem);
+  transform-origin: left center;
+  transition: transform 150ms cubic-bezier(.4, 0, .2, 1), color 150ms cubic-bezier(.4, 0, .2, 1);
 }
 
-.fity-login-email input:focus {
-  border-color: var(--login-green);
-  outline: 3px solid rgba(8, 123, 61, .14);
-  outline-offset: 1px;
+.fity-login-email-field:focus + .fity-login-user-label,
+.fity-login-email-field:valid + .fity-login-user-label,
+.fity-login-email-field:not(:placeholder-shown) + .fity-login-user-label {
+  color: var(--login-green);
+  transform: translateY(-50%) scale(.8);
 }
 
 .fity-login-toggle {

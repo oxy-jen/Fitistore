@@ -8689,9 +8689,11 @@ def test_customer_login_brand_layout_places_google_consents_before_google_button
     assert b"fity-login-terms-note" not in response.data
     assert b"fity-login-art-credit" not in response.data
     assert b"Before you continue with Google" not in response.data
+    assert b'id="customer-login-email" class="fity-login-email-field" type="email"' in response.data
+    assert b'for="customer-login-email">Email address</label>' in response.data
     assert response.data.count(b"I agree to <a") == 2
     assert b"Email me offers" in response.data
-    assert b"brand-two-column-login-20261203-v4" in response.data
+    assert b"brand-two-column-login-20261203-v5" in response.data
     assert response.data.index(b'fity-login-google-consents') < response.data.index(b'class="g_id_signin"')
     assert b'aria-label="Google sign-in preferences"' in response.data
 
@@ -8700,6 +8702,8 @@ def test_customer_login_brand_layout_places_google_consents_before_google_button
     assert b".fity-login-story" in stylesheet
     assert b"display: none" in stylesheet
     assert b".account-page .fity-login-form .fity-login-email input[type=\"email\"]" in stylesheet
+    assert b".fity-login-email-field:focus + .fity-login-user-label" in stylesheet
+    assert b"cubic-bezier(.4, 0, .2, 1)" in stylesheet
     assert b".account-page .fity-login-form .fity-login-submit" in stylesheet
     assert b".fity-login-panel .g_id_signin > div" in stylesheet
 

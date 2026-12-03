@@ -28,7 +28,10 @@ MIT License, Copyright (c) https://daisyui.com/ -->
     <form method="post" action="{{ url_for('customer.email_code_login') }}" class="account-form fity-login-form" data-code-loading-form data-loading-message="Sending your verification code...">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ next_url }}">
-      <label class="fity-login-email">Email address<input type="email" name="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required></label>
+      <div class="fity-login-email fity-login-input-group">
+        <input id="customer-login-email" class="fity-login-email-field" type="email" name="email" maxlength="254" autocomplete="email" placeholder=" " required>
+        <label class="fity-login-user-label" for="customer-login-email">Email address</label>
+      </div>
       <label class="fity-login-toggle">
         <span>I agree to <a href="{{ url_for('public.terms') }}">Terms</a> &amp; <a href="{{ url_for('public.privacy_policy') }}">Privacy Policy</a></span>
         <span class="fity-login-switch"><input type="checkbox" name="accept_terms" value="yes" required><span aria-hidden="true"></span></span>
