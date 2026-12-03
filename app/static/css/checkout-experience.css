@@ -211,6 +211,7 @@
   border: 1px solid #e2dddd;
   border-radius: 3px;
   background: #fff;
+  box-shadow: none;
 }
 
 .checkout-page--redesign .checkout-fulfilment legend {
@@ -227,13 +228,16 @@
   margin: 0;
   padding: .55rem;
   border: 1px solid transparent;
+  border-radius: 3px;
   background: #fff;
+  box-shadow: none;
   font-size: .88rem;
 }
 
 .checkout-page--redesign .checkout-fulfilment label:has(input:checked) {
   border-color: #d7e9dd;
   background: #f5fbf7;
+  box-shadow: none;
 }
 
 .checkout-page--redesign .checkout-fulfilment input[type="radio"],

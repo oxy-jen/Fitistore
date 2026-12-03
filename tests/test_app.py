@@ -3147,6 +3147,26 @@ def test_checkout_prefills_contact_details_from_customer_profile(client, app):
     assert b'<svg viewBox="0 0 64 64"' not in response.data
 
 
+def test_checkout_fulfilment_background_is_flat_and_consistent(client):
+    styles = client.get("/static/css/checkout-experience.css").data
+
+    assert re.search(
+        rb"\.checkout-page--redesign \.checkout-fulfilment\s*\{[^}]*"
+        rb"background:\s*#fff;[^}]*box-shadow:\s*none;",
+        styles,
+    )
+    assert re.search(
+        rb"\.checkout-page--redesign \.checkout-fulfilment label\s*\{[^}]*"
+        rb"background:\s*#fff;[^}]*box-shadow:\s*none;",
+        styles,
+    )
+    assert re.search(
+        rb"\.checkout-page--redesign \.checkout-fulfilment label:has\(input:checked\)"
+        rb"\s*\{[^}]*background:\s*#f5fbf7;[^}]*box-shadow:\s*none;",
+        styles,
+    )
+
+
 def test_checkout_reuses_saved_pickup_address(client, app):
     sign_in_verified_customer(client)
     with app.app_context():
