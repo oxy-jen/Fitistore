@@ -270,7 +270,7 @@ class Product(TimestampMixin, db.Model):
 
     @property
     def available_quantity(self):
-        return max(0, (self.stock_quantity or 0) - (self.reserved_quantity or 0))
+        return max(0, self.stock_quantity or 0)
 
     @property
     def active_variants(self):
@@ -574,7 +574,7 @@ class ProductVariant(TimestampMixin, db.Model):
 
     @property
     def available_quantity(self):
-        return max(0, (self.stock_quantity or 0) - (self.reserved_quantity or 0))
+        return max(0, self.stock_quantity or 0)
 
     @property
     def effective_price_cents(self):

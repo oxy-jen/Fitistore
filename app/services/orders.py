@@ -1,8 +1,9 @@
 from datetime import datetime
+import json
 from secrets import token_hex
-from sqlalchemy import func, select
+from sqlalchemy import select
 from app.extensions import db
-from app.models import CustomerProfile, Expense, FinancialAuditEvent, LoyaltyTransaction, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductVariant, RefundRequest
+from app.models import CustomerCart, CustomerOrderLink, CustomerProfile, Expense, FinancialAuditEvent, InventoryMovement, LoyaltyTransaction, Order, OrderItem, OrderStatusHistory, PaymentAttempt, PaymentTransaction, Product, ProductVariant, RefundRequest
 from .cart import validate_cart
 from .referrals import normalize_phone
 
@@ -10,6 +11,11 @@ FULFILMENT_STATUSES = ["Order received", "Awaiting payment", "Payment confirmed"
 PAYMENT_STATUSES = ["Awaiting payment", "Payment reported", "Processing", "Paid", "Failed", "Cancelled", "Unknown", "Reconciliation required", "Refund requested", "Refund processing", "Partially refunded", "Refunded", "Refund failed"]
 COMPLETED_STATUSES = ["Completed"]
 ACTIVE_SALE_STATUSES = ["Payment confirmed", "Preparing order", "Ready for collection", "Out for delivery", "Completed"]
+RETURN_TO_CART_PAYMENT_STATUSES = {
+    "Awaiting payment", "Payment reported", "Processing", "Failed", "Cancelled",
+    "Unknown", "Reconciliation required", "Refund requested", "Refund processing",
+    "Partially refunded", "Refunded", "Refund failed",
+}
 TRACKING_STEP_COPY = {
     "Order received": "Your order has been received and is waiting for seller review.",
     "Awaiting payment": "The seller is checking payment or waiting for payment details.",
@@ -205,10 +211,6 @@ def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_m
         status="Order received",
     )
     for line in validation.lines:
-        if line.variant:
-            line.variant.reserved_quantity = (line.variant.reserved_quantity or 0) + line.quantity
-        else:
-            line.product.reserved_quantity = (line.product.reserved_quantity or 0) + line.quantity
         item = OrderItem(
             product=line.product,
             product_name=line.product.name,
@@ -246,9 +248,267 @@ def create_checkout_order(raw_items, customer_name, customer_phone, fulfilment_m
     db.session.commit()
     return order, validation
 
+
+def _order_cart_quantities(order):
+    quantities = {}
+    for item in order.items:
+        if not item.product_id:
+            continue
+        key = (item.product_id, item.variant_id, item.size or "", item.color or "")
+        quantities[key] = quantities.get(key, 0) + item.quantity
+    return quantities
+
+
+def _update_customer_cart_for_order(order, restore):
+    link = CustomerOrderLink.query.filter_by(order_id=order.id).first()
+    if not link:
+        return False
+
+    cart = CustomerCart.query.filter_by(account_id=link.account_id).first()
+    if not cart:
+        cart = CustomerCart(
+            account_id=link.account_id,
+            items_json="[]",
+            episode_key=token_hex(24),
+        )
+        db.session.add(cart)
+
+    last_event = OrderStatusHistory.query.filter_by(
+        order_id=order.id,
+        field="cart",
+    ).order_by(OrderStatusHistory.id.desc()).first()
+    if restore and last_event and last_event.new_value == "restored":
+        return False
+    if not restore and last_event and last_event.new_value == "consumed":
+        return False
+
+    items = json.loads(cart.items_json or "[]")
+    if not isinstance(items, list):
+        raise ValueError("The saved customer cart is invalid and could not be updated.")
+    quantities = _order_cart_quantities(order)
+    if restore:
+        for (product_id, variant_id, size, color), quantity in quantities.items():
+            matching = [
+                item for item in items
+                if isinstance(item, dict)
+                and item.get("product_id") == product_id
+                and item.get("variant_id") == variant_id
+                and (not size or not item.get("size") or item.get("size") == size)
+                and (not color or not item.get("color") or item.get("color") == color)
+            ]
+            selected_matching = [
+                item for item in matching if item.get("selected") is not False
+            ]
+            if selected_matching:
+                current = sum(
+                    max(0, int(item.get("quantity", 0)))
+                    for item in selected_matching
+                )
+                if last_event and last_event.new_value == "consumed":
+                    selected_matching[0]["quantity"] = current + quantity
+                    for duplicate in selected_matching[1:]:
+                        items.remove(duplicate)
+                elif current < quantity:
+                    selected_matching[0]["quantity"] = quantity
+            else:
+                items.append({
+                    "product_id": product_id,
+                    "variant_id": variant_id,
+                    "quantity": quantity,
+                    "selected": True,
+                })
+    else:
+        for (product_id, variant_id, size, color), quantity in quantities.items():
+            remaining = quantity
+            for item in list(items):
+                if (
+                    not isinstance(item, dict)
+                    or item.get("product_id") != product_id
+                    or item.get("variant_id") != variant_id
+                    or item.get("selected") is False
+                    or (size and item.get("size") and item.get("size") != size)
+                    or (color and item.get("color") and item.get("color") != color)
+                ):
+                    continue
+                available = max(0, int(item.get("quantity", 0)))
+                removed = min(available, remaining)
+                item["quantity"] = available - removed
+                remaining -= removed
+                if item["quantity"] == 0:
+                    items.remove(item)
+                if remaining == 0:
+                    break
+
+    cart.items_json = json.dumps(items, separators=(",", ":"), sort_keys=True)
+    cart.checkout_until = None
+    cart.reminder_sent_at = None
+    cart.episode_key = token_hex(24)
+    cart.updated_at = datetime.utcnow()
+    db.session.add(OrderStatusHistory(
+        order=order,
+        field="cart",
+        old_value=last_event.new_value if last_event else "",
+        new_value="restored" if restore else "consumed",
+        note="Customer cart restored for order status." if restore else "Paid order quantities removed from the customer cart.",
+    ))
+    return True
+
+
+def apply_order_inventory_sale(order, admin=None, strict=False):
+    latest = OrderStatusHistory.query.filter_by(
+        order_id=order.id,
+        field="inventory",
+    ).order_by(OrderStatusHistory.id.desc()).first()
+    if latest and latest.new_value == "sold":
+        return True
+
+    grouped = {}
+    for item in order.items:
+        stock_item = item.variant or item.product
+        if not stock_item:
+            continue
+        model = ProductVariant if item.variant else Product
+        key = (model.__tablename__, stock_item.id)
+        if key not in grouped:
+            grouped[key] = (model, item.quantity)
+        else:
+            current_model, quantity = grouped[key]
+            grouped[key] = (current_model, quantity + item.quantity)
+
+    locked_items = []
+    for (table_name, stock_id), (model, quantity) in sorted(grouped.items()):
+        stock_item = db.session.execute(
+            select(model).where(model.id == stock_id).with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if not stock_item:
+            continue
+        if (stock_item.stock_quantity or 0) < quantity:
+            if strict:
+                raise ValueError("There is not enough stock to move this paid order into fulfilment.")
+            if not latest or latest.new_value != "unavailable":
+                db.session.add(OrderStatusHistory(
+                    order=order,
+                    field="inventory",
+                    old_value=latest.new_value if latest else "",
+                    new_value="unavailable",
+                    note="Payment was confirmed, but available stock was insufficient to deduct the order.",
+                ))
+                db.session.add(FinancialAuditEvent(
+                    admin=admin if getattr(admin, "is_authenticated", False) else None,
+                    event_type="paid_order_stock_unavailable",
+                    entity_type="Order",
+                    entity_id=order.id,
+                    note=f"Payment was confirmed for {order.reference}, but there was not enough stock to deduct.",
+                ))
+            return False
+        locked_items.append((model, stock_item, quantity))
+
+    for model, stock_item, quantity in locked_items:
+        stock_item.stock_quantity -= quantity
+        stock_item.reserved_quantity = max(
+            0,
+            (stock_item.reserved_quantity or 0) - quantity,
+        )
+        product_id = stock_item.product_id if model is ProductVariant else stock_item.id
+        db.session.add(InventoryMovement(
+            product_id=product_id,
+            variant_id=stock_item.id if model is ProductVariant else None,
+            change=-quantity,
+            quantity_after=stock_item.stock_quantity,
+            reason=f"Paid order {order.reference}",
+            admin=admin if getattr(admin, "is_authenticated", False) else None,
+        ))
+    db.session.add(OrderStatusHistory(
+        order=order,
+        field="inventory",
+        old_value=latest.new_value if latest else "",
+        new_value="sold",
+        note="Inventory deducted after payment confirmation.",
+    ))
+    return True
+
+
+def restore_order_inventory(order, admin=None, reason="Order cancelled"):
+    latest = OrderStatusHistory.query.filter_by(
+        order_id=order.id,
+        field="inventory",
+    ).order_by(OrderStatusHistory.id.desc()).first()
+    if not latest or latest.new_value != "sold":
+        return False
+
+    grouped = {}
+    for item in order.items:
+        stock_item = item.variant or item.product
+        if not stock_item:
+            continue
+        model = ProductVariant if item.variant else Product
+        key = (model.__tablename__, stock_item.id)
+        if key not in grouped:
+            grouped[key] = (model, item.quantity)
+        else:
+            current_model, quantity = grouped[key]
+            grouped[key] = (current_model, quantity + item.quantity)
+
+    for (table_name, stock_id), (model, quantity) in sorted(grouped.items()):
+        stock_item = db.session.execute(
+            select(model).where(model.id == stock_id).with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if not stock_item:
+            continue
+        stock_item.stock_quantity = (stock_item.stock_quantity or 0) + quantity
+        product_id = stock_item.product_id if model is ProductVariant else stock_item.id
+        db.session.add(InventoryMovement(
+            product_id=product_id,
+            variant_id=stock_item.id if model is ProductVariant else None,
+            change=quantity,
+            quantity_after=stock_item.stock_quantity,
+            reason=f"{reason}: {order.reference}",
+            admin=admin if getattr(admin, "is_authenticated", False) else None,
+        ))
+    db.session.add(OrderStatusHistory(
+        order=order,
+        admin=admin if getattr(admin, "is_authenticated", False) else None,
+        field="inventory",
+        old_value="sold",
+        new_value="restored",
+        note=f"Inventory restored: {reason}.",
+    ))
+    return True
+
+
+def handle_order_payment_status_change(order, previous_status, admin=None):
+    if order.payment_status == "Paid":
+        _update_customer_cart_for_order(order, restore=False)
+        apply_order_inventory_sale(order, admin=admin)
+        if order.status in {"Order received", "Awaiting payment"}:
+            previous_order_status = order.status
+            order.status = "Payment confirmed"
+            db.session.add(OrderStatusHistory(
+                order=order,
+                admin=admin if getattr(admin, "is_authenticated", False) else None,
+                field="status",
+                old_value=previous_order_status,
+                new_value=order.status,
+                note="Payment was verified.",
+            ))
+    elif order.payment_status in RETURN_TO_CART_PAYMENT_STATUSES:
+        _update_customer_cart_for_order(order, restore=True)
+        if order.payment_status in {
+            "Failed", "Cancelled", "Unknown", "Reconciliation required", "Refunded",
+        }:
+            restore_order_inventory(
+                order,
+                admin=admin,
+                reason="Full refund" if order.payment_status == "Refunded" else "Payment no longer confirmed",
+            )
+
+
 def update_order_status(order, status=None, payment_status=None, notes=None, admin=None):
     db.session.refresh(order, with_for_update=True)
     changes = []
+    previous_payment_status = order.payment_status
     status_changed = bool(status and status != order.status)
     if status_changed:
         validate_order_status_transition(order, status, payment_status=payment_status)
@@ -261,13 +521,24 @@ def update_order_status(order, status=None, payment_status=None, notes=None, adm
         order.notes = notes
     for field, old, new in changes:
         db.session.add(OrderStatusHistory(order=order, admin=admin if getattr(admin, "is_authenticated", False) else None, field=field, old_value=old, new_value=new, note=notes or ""))
+    if payment_status and payment_status != previous_payment_status:
+        handle_order_payment_status_change(order, previous_payment_status, admin=admin)
+    if status_changed and status in {
+        "Payment confirmed", "Preparing order", "Ready for collection",
+        "Out for delivery", "Completed",
+    } and order.payment_status == "Paid":
+        apply_order_inventory_sale(order, admin=admin, strict=True)
     if status_changed and status == "Completed":
         release_reserved_stock(order, complete_sale=True)
     if status_changed and status == "Cancelled":
         release_reserved_stock(order, complete_sale=False)
+        restore_order_inventory(order, admin=admin)
+        _update_customer_cart_for_order(order, restore=True)
     return changes
 
 def release_reserved_stock(order, complete_sale):
+    if complete_sale:
+        return apply_order_inventory_sale(order, strict=True)
     quantities_by_stock = {}
     for item in order.items:
         stock_item = item.variant or item.product
@@ -290,12 +561,6 @@ def release_reserved_stock(order, complete_sale):
             continue
         reserved_release = min(max(stock_item.reserved_quantity or 0, 0), quantity)
         stock_item.reserved_quantity = max(0, (stock_item.reserved_quantity or 0) - reserved_release)
-        if complete_sale:
-            if stock_item.stock_quantity < quantity:
-                raise ValueError("Reserved inventory is no longer sufficient to complete this order.")
-            new_quantity = stock_item.stock_quantity - quantity
-            if new_quantity != stock_item.stock_quantity:
-                stock_item.stock_quantity = new_quantity
         db.session.add(stock_item)
 
 def sales_summary(start=None, end=None):

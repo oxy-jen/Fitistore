@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 from app.extensions import db, csrf
 from app.models import CartAddCount, Category, CategoryThumbnail, CustomerAccount, CustomerAddress, CustomerCart, CustomerConsentEvent, CustomerOrderLink, CustomerProfile, EmailCampaignRecipient, EmailMessage, FinancialAuditEvent, LoyaltyTransaction, Order, OrderItem, OrderLocationUpdate, PaymentAttempt, PaymentTransaction, Product, ProductContentSection, ProductDetails, ProductImage, ProductLike, ProductEnquiry, ProductSuggestion, ProductVariant, ProductVariantDetails, ReferralClick, RestockAlert, Review, UpcomingProduct, UpcomingProductVote
 from app.services.cart import validate_cart
-from app.services.orders import create_checkout_order, order_progress_steps as tracking_steps_for
+from app.services.orders import create_checkout_order, handle_order_payment_status_change, order_progress_steps as tracking_steps_for
 from app.services.settings import current_settings
 from app.services.mamba_collection import mamba_products_query
 from app.services.media_showcases import showcases_by_placement
@@ -1528,6 +1528,21 @@ def api_toggle_product_like(product_id):
     return jsonify({"ok": True, "liked": liked, "like_count": like_count})
 
 
+@public_bp.get("/api/cart/snapshot")
+def api_get_customer_cart():
+    account = current_user._get_current_object()
+    if not isinstance(account, CustomerAccount) or not account.active or not account.email_verified_at:
+        return jsonify({"ok": False, "reason": "sign_in_required"}), 401
+    cart = CustomerCart.query.filter_by(account_id=account.id).first()
+    if not cart:
+        return jsonify({"ok": True, "items": [], "updated_at": None})
+    return jsonify({
+        "ok": True,
+        "items": json.loads(cart.items_json or "[]"),
+        "updated_at": cart.updated_at.isoformat() if cart.updated_at else None,
+    })
+
+
 @public_bp.post("/api/cart/snapshot")
 def api_sync_customer_cart():
     account=current_user._get_current_object()
@@ -1540,15 +1555,15 @@ def api_sync_customer_cart():
         cart=CustomerCart(account_id=account.id,items_json="[]",episode_key=token_urlsafe(24))
         db.session.add(cart)
     action=payload.get("action","update")
-    if action=="checkout":
-        cart.checkout_until=now+timedelta(minutes=30)
-        db.session.commit()
-        return jsonify({"ok":True})
     if action=="clear":
         cart.items_json="[]";cart.checkout_until=None;cart.reminder_sent_at=None
         cart.episode_key=token_urlsafe(24);cart.updated_at=now
         db.session.commit()
-        return jsonify({"ok":True})
+        return jsonify({"ok":True,"updated_at":cart.updated_at.isoformat() if cart.updated_at else None})
+    if action=="checkout" and "items" not in payload:
+        cart.checkout_until=now+timedelta(minutes=30)
+        db.session.commit()
+        return jsonify({"ok":True,"updated_at":cart.updated_at.isoformat() if cart.updated_at else None})
     normalized=[]
     for item in (payload.get("items") or [])[:40]:
         try:
@@ -1559,14 +1574,24 @@ def api_sync_customer_cart():
             continue
         if not Product.query.filter_by(id=product_id,active=True).first():continue
         if variant_id and not ProductVariant.query.filter_by(id=variant_id,product_id=product_id,active=True).first():continue
-        if item.get("selected") is False:continue
-        normalized.append({"product_id":product_id,"variant_id":variant_id,"quantity":quantity})
+        normalized.append({
+            "product_id": product_id,
+            "variant_id": variant_id,
+            "quantity": quantity,
+            "size": " ".join(str(item.get("size") or "").split())[:50],
+            "color": " ".join(str(item.get("color") or "").split())[:50],
+            "selected": item.get("selected") is not False,
+        })
     encoded=json.dumps(normalized,separators=(",",":"),sort_keys=True)
     if encoded!=cart.items_json:
         cart.items_json=encoded;cart.updated_at=now;cart.reminder_sent_at=None;cart.episode_key=token_urlsafe(24)
+    if action=="checkout":
+        cart.checkout_until=now+timedelta(minutes=30)
+        db.session.commit()
+        return jsonify({"ok":True,"updated_at":cart.updated_at.isoformat() if cart.updated_at else None})
     cart.checkout_until=None
     db.session.commit()
-    return jsonify({"ok":True})
+    return jsonify({"ok":True,"updated_at":cart.updated_at.isoformat() if cart.updated_at else None})
 
 
 @csrf.exempt
@@ -1951,17 +1976,9 @@ def checkout():
         if payment_method == "stk_push":
             attempt = order.payment_attempts[0] if order.payment_attempts else PaymentAttempt(order=order)
             _initiate_order_stk_payment(order, attempt, request.form.get("stk_phone", ""))
-        if isinstance(current_user._get_current_object(), CustomerAccount):
-            saved_cart = CustomerCart.query.filter_by(account_id=current_user.id).first()
-            if saved_cart:
-                saved_cart.items_json = "[]"
-                saved_cart.checkout_until = None
-                saved_cart.reminder_sent_at = None
-                saved_cart.episode_key = token_urlsafe(24)
-                db.session.commit()
         if order.referral_code:
             session["referral_code"] = order.referral_code
-        if isinstance(current_user._get_current_object(), CustomerAccount) and current_user.email_verified_at:
+        if payment_method != "stk_push" and isinstance(current_user._get_current_object(), CustomerAccount) and current_user.email_verified_at:
             try:
                 from app.services.customer_mail import notify_order_event
                 email_record = notify_order_event(order, "order_received", f"order-received:{order.id}")
@@ -2176,6 +2193,9 @@ def daraja_stk_callback():
         return jsonify({"ok": True, "accepted": False}), 200
 
     if attempt.status == "verified":
+        if attempt.order.payment_status == "Paid":
+            _queue_stk_order_received_email(attempt.order)
+            _queue_stk_payment_confirmed_email(attempt.order)
         return jsonify({"ok": True, "accepted": True, "duplicate": True}), 200
 
     attempt.raw_payload = json.dumps(payload, ensure_ascii=False)[:10000]
@@ -2185,9 +2205,11 @@ def daraja_stk_callback():
     order = attempt.order
 
     if parsed["result_code"] is None:
+        previous_payment_status = order.payment_status
         attempt.status = "reconciliation_required"
         order.payment_status = "Reconciliation required"
         attempt.investigation_note = "The callback did not contain a valid final result code."
+        handle_order_payment_status_change(order, previous_payment_status)
         db.session.commit()
         return jsonify({"ok": True, "accepted": False}), 200
 
@@ -2214,9 +2236,11 @@ def daraja_stk_callback():
             mismatch_reasons.append("Order amount is not a valid whole-KSh STK amount")
 
         if mismatch_reasons:
+            previous_payment_status = order.payment_status
             attempt.status = "reconciliation_required"
             order.payment_status = "Reconciliation required"
             attempt.investigation_note = "; ".join(mismatch_reasons)[:1000]
+            handle_order_payment_status_change(order, previous_payment_status)
             db.session.add(FinancialAuditEvent(
                 event_type="payment_callback_rejected",
                 entity_type="Order",
@@ -2228,9 +2252,11 @@ def daraja_stk_callback():
 
         duplicate_receipt = PaymentTransaction.query.filter_by(mpesa_receipt=receipt).first()
         if duplicate_receipt:
+            previous_payment_status = order.payment_status
             attempt.status = "reconciliation_required"
             order.payment_status = "Reconciliation required"
             attempt.investigation_note = "Safaricom receipt is already recorded on another payment attempt."
+            handle_order_payment_status_change(order, previous_payment_status)
             db.session.add(FinancialAuditEvent(
                 event_type="duplicate_payment_detected",
                 entity_type="Order",
@@ -2256,7 +2282,9 @@ def daraja_stk_callback():
         attempt.confirmed_at = datetime.utcnow()
         attempt.last_reconciled_at = attempt.confirmed_at
         attempt.investigation_note = ""
+        previous_payment_status = order.payment_status
         order.payment_status = "Paid"
+        handle_order_payment_status_change(order, previous_payment_status)
         db.session.add(FinancialAuditEvent(
             event_type="payment_confirmed",
             entity_type="Order",
@@ -2271,21 +2299,72 @@ def daraja_stk_callback():
             if duplicate_receipt:
                 current_attempt = PaymentAttempt.query.filter_by(id=attempt.id).with_for_update().first()
                 if current_attempt and current_attempt.status != "verified":
+                    previous_payment_status = current_attempt.order.payment_status
                     current_attempt.status = "reconciliation_required"
                     current_attempt.order.payment_status = "Reconciliation required"
                     current_attempt.investigation_note = "Safaricom receipt was concurrently recorded on another payment attempt."
+                    handle_order_payment_status_change(
+                        current_attempt.order,
+                        previous_payment_status,
+                    )
                     db.session.commit()
                 return jsonify({"ok": True, "accepted": False}), 200
             raise
+        _queue_stk_order_received_email(order)
+        _queue_stk_payment_confirmed_email(order)
     else:
+        previous_payment_status = order.payment_status
         if parsed["result_code"] in {1032, 1037}:
             attempt.status = "cancelled"
             order.payment_status = "Cancelled"
         else:
             attempt.status = "failed"
             order.payment_status = "Failed"
+        handle_order_payment_status_change(order, previous_payment_status)
         db.session.commit()
     return jsonify({"ok": True, "accepted": True}), 200
+
+
+def _queue_stk_order_received_email(order):
+    try:
+        from app.services.customer_mail import notify_order_event
+        message = notify_order_event(
+            order,
+            "order_received",
+            f"order-received:{order.id}",
+        )
+        if message is None:
+            current_app.logger.warning(
+                "stk_order_confirmation_not_queued order_id=%s reason=missing_or_unverified_customer_link",
+                order.id,
+            )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "stk_order_confirmation_enqueue_failed order_id=%s",
+            order.id,
+        )
+
+
+def _queue_stk_payment_confirmed_email(order):
+    try:
+        from app.services.customer_mail import notify_order_event
+        message = notify_order_event(
+            order,
+            "payment_confirmed",
+            f"payment-confirmed:stk:{order.id}",
+        )
+        if message is None:
+            current_app.logger.warning(
+                "stk_payment_confirmation_not_queued order_id=%s reason=missing_or_unverified_customer_link",
+                order.id,
+            )
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "stk_payment_confirmation_enqueue_failed order_id=%s",
+            order.id,
+        )
 
 
 @public_bp.get("/api/payments/daraja/status")
@@ -2308,11 +2387,13 @@ def daraja_stk_status():
         and attempt.initiated_at
         and (datetime.utcnow() - attempt.initiated_at).total_seconds() >= 150
     ):
+        previous_payment_status = order.payment_status
         attempt.status = "cancelled"
         attempt.result_code = "1037"
         attempt.result_description = "M-Pesa payment prompt timed out before confirmation."
         attempt.last_reconciled_at = datetime.utcnow()
         order.payment_status = "Cancelled"
+        handle_order_payment_status_change(order, previous_payment_status)
         db.session.commit()
     return jsonify({
         "payment_status": order.payment_status,

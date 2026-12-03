@@ -19,7 +19,7 @@ from app.models import (
     Product, Review,
 )
 from app.services.customer_mail import mail_configuration_status, queue_email
-from app.services.cart import validate_cart
+from app.services.cart import selected_cart_items, validate_cart
 from app.services.formatting import money
 from app.services.product_images import product_display_image, product_image_url
 from app.services.settings import current_settings
@@ -304,13 +304,13 @@ def _run_abandoned_carts(settings, now_utc):
             suppressed+=1;continue
         try:raw_items=json.loads(cart.items_json)
         except (TypeError,ValueError):raw_items=[]
-        validation=validate_cart(raw_items)
+        validation=validate_cart(selected_cart_items(raw_items))
         products=[]
         for line in validation.lines:
             if line.stock_quantity>0 and line.product.active:
                 products.append(line.product)
         if not products:
-            cart.items_json="[]";cart.checkout_until=None;db.session.commit();continue
+            cart.reminder_sent_at=now_utc;db.session.commit();continue
         key=f"cart-reminder:{cart.episode_key}"
         unsubscribe=_issue_unsubscribe(account)
         payloads=[]

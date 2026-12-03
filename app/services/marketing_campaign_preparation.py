@@ -30,8 +30,8 @@ def _available(product: Product) -> bool:
 
 def _cart_products(cart: CustomerCart) -> list[Product]:
     try:
-        from app.services.cart import validate_cart
-        validation = validate_cart(json.loads(cart.items_json or "[]"))
+        from app.services.cart import selected_cart_items, validate_cart
+        validation = validate_cart(selected_cart_items(json.loads(cart.items_json or "[]")))
     except (TypeError, ValueError):
         return []
     products = []

@@ -1265,7 +1265,8 @@ def _automated_cart_is_still_eligible(connection, account_id: int,
         items = json.loads(cart["items_json"] or "[]")
     except (TypeError, ValueError):
         return False
-    if not isinstance(items, list) or not items:
+    from app.services.cart import selected_cart_items
+    if not selected_cart_items(items):
         return False
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -1299,7 +1300,7 @@ def _automated_product_digest_is_current(connection, product_ids_json: str | Non
 
     products = connection.execute(select(
         Product.id, Product.active, Product.created_at,
-        Product.stock_quantity, Product.reserved_quantity,
+        Product.stock_quantity,
         Product.price_cents, Product.previous_price_cents,
     ).where(Product.id.in_(product_ids))).mappings().all()
     if len(products) != len(product_ids):
@@ -1307,8 +1308,7 @@ def _automated_product_digest_is_current(connection, product_ids_json: str | Non
     active_variant_totals = dict(connection.execute(select(
         ProductVariant.product_id,
         func.sum(case(
-            (ProductVariant.stock_quantity > ProductVariant.reserved_quantity,
-             ProductVariant.stock_quantity - ProductVariant.reserved_quantity),
+            (ProductVariant.stock_quantity > 0, ProductVariant.stock_quantity),
             else_=0,
         )),
     ).where(
@@ -1347,7 +1347,7 @@ def _automated_product_digest_is_current(connection, product_ids_json: str | Non
         available = (
             active_variant_totals.get(product_id, 0)
             if product_id in variant_product_ids
-            else max(0, (product["stock_quantity"] or 0) - (product["reserved_quantity"] or 0))
+            else max(0, product["stock_quantity"] or 0)
         )
         if available <= 0:
             return False
@@ -1903,7 +1903,7 @@ def _render_order_received_email(order, account):
     if payment_status == "Paid":
         payment_guidance = "Payment has been confirmed by the store."
     elif payment_status == "Payment reported":
-        payment_guidance = "We received your payment reference or proof. The seller still needs to verify it; a reference or screenshot alone is not payment confirmation. Please do not pay again until you have checked with the seller."
+        payment_guidance = "We have received your order and payment details. Our team will review the transaction shortly and email you when payment is confirmed. Please do not send another payment while this review is in progress."
     elif payment_status == "Awaiting payment":
         if "m-pesa" in (payment_method or "").lower():
             payment_guidance = (settings.payment_instructions or "Contact the store to confirm payment instructions before paying.") + " A submitted reference or screenshot is reviewed by the seller and does not itself confirm payment."

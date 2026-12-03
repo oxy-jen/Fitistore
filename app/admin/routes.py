@@ -35,7 +35,7 @@ from app.services.home_category_cards import (
 )
 from app.services.formatting import parse_money
 from app.services.inventory import InventoryError, adjust_stock, adjust_variant_stock, low_stock_products
-from app.services.orders import FULFILMENT_STATUSES, PAYMENT_STATUSES, allowed_order_statuses, award_loyalty_for_order, order_progress_steps, refundable_cents, sales_summary, update_order_status
+from app.services.orders import FULFILMENT_STATUSES, PAYMENT_STATUSES, allowed_order_statuses, award_loyalty_for_order, handle_order_payment_status_change, order_progress_steps, order_refunded_cents, refundable_cents, sales_summary, update_order_status
 from app.services.product_images import ImageStorageError, cloudinary_configured, cloudinary_public_id, delete_cloudinary_asset, image_content_hash, legacy_local_image_path, product_image_content_hash, upload_image_bytes
 from app.services.product_content import product_details_schema_ready, sanitize_product_html
 
@@ -3082,6 +3082,25 @@ def update_order(order_id):
                     notify_order_event(order, "review_request", f"order-review-request:{order.id}")
                 except Exception:
                     current_app.logger.error("Order review request could not be prepared for order %s", order.id)
+        paid_payment_change = any(
+            field == "payment_status" and new_value == "Paid"
+            for field, _old_value, new_value in changes
+        )
+        if paid_payment_change:
+            event = OrderStatusHistory.query.filter_by(
+                order_id=order.id,
+                field="payment_status",
+                new_value="Paid",
+            ).order_by(OrderStatusHistory.id.desc()).first()
+            try:
+                from app.services.customer_mail import notify_order_event
+                notify_order_event(
+                    order,
+                    "payment_confirmed",
+                    f"payment-confirmed:{event.id}" if event else f"payment-confirmed:{order.id}",
+                )
+            except Exception as exc:
+                current_app.logger.error("payment_confirmation_notification_queue_failed order_id=%s error_type=%s", order.id, type(exc).__name__)
         failed_payment_change = any(
             field == "payment_status" and new_value == "Failed"
             for field, _old_value, new_value in changes
@@ -3419,6 +3438,7 @@ def verify_payment(order_id):
     transaction.order = order
     transaction.amount_cents = amount
     transaction.discrepancy = "Amount differs from order total" if order.total_cents is not None and amount != order.total_cents else ""
+    previous_payment_status = order.payment_status
     order.payment_status = "Paid" if not transaction.discrepancy else "Reconciliation required"
     attempt = order.payment_attempts[0] if order.payment_attempts else PaymentAttempt(order=order, expected_amount_cents=order.total_cents, customer_phone=order.customer_phone)
     attempt.status = "verified" if order.payment_status == "Paid" else "reconciliation_required"
@@ -3428,6 +3448,7 @@ def verify_payment(order_id):
     attempt.result_description = reason
     db.session.add(transaction)
     db.session.add(attempt)
+    handle_order_payment_status_change(order, previous_payment_status, admin=current_user)
     db.session.add(FinancialAuditEvent(admin=current_user, event_type="payment_confirmed" if order.payment_status == "Paid" else "payment_investigation_required", entity_type="Order", entity_id=order.id, note=reason))
     settings = ShopSettings.query.first()
     if order.payment_status == "Paid" and settings:
@@ -3477,7 +3498,9 @@ def request_refund(order_id):
         flash("A matching refund request is already awaiting processing.", "error")
         return redirect(url_for("admin.reconciliation"))
     refund = RefundRequest(order=order, amount_cents=amount, reason=reason or "Manual refund requested", status="requested", admin=current_user)
+    previous_payment_status = order.payment_status
     order.payment_status = "Refund requested"
+    handle_order_payment_status_change(order, previous_payment_status, admin=current_user)
     db.session.add(refund)
     db.session.add(FinancialAuditEvent(admin=current_user, event_type="refund_requested", entity_type="Order", entity_id=order.id, note=refund.reason))
     db.session.commit()
@@ -3497,17 +3520,26 @@ def update_refund(refund_id):
     if status not in {"requested", "processing", "completed", "failed"}:
         flash("Choose a valid refund status.", "error")
         return redirect(url_for("admin.reconciliation"))
+    previous_payment_status = refund.order.payment_status
     refund.status = status
     refund.reference = reference
     refund.note = note
     if status == "completed":
         refund.completed_at = datetime.utcnow()
-        remaining = refundable_cents(refund.order) - refund.amount_cents
+        remaining = max(
+            0,
+            (refund.order.total_cents or 0) - order_refunded_cents(refund.order),
+        )
         refund.order.payment_status = "Refunded" if remaining <= 0 else "Partially refunded"
     elif status == "processing":
         refund.order.payment_status = "Refund processing"
     elif status == "failed":
         refund.order.payment_status = "Refund failed"
+    handle_order_payment_status_change(
+        refund.order,
+        previous_payment_status,
+        admin=current_user,
+    )
     db.session.add(FinancialAuditEvent(admin=current_user, event_type=f"refund_{status}", entity_type="RefundRequest", entity_id=refund.id, note=note))
     db.session.commit()
     if status == "completed":

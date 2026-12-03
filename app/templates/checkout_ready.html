@@ -6,7 +6,7 @@
 {% set payment_terminal = payment_failed or payment_paid or payment_review %}
 {% set can_retry = payment_failed and order.status != 'Cancelled' and payment_attempt.status in ['failed', 'cancelled'] %}
 <section class="mpesa-confirmation-page" aria-labelledby="receipt-title">
-  <article class="mpesa-confirmation-card{% if payment_failed %} mpesa-order-failure{% elif payment_review %} mpesa-order-review{% elif payment_paid %} mpesa-order-success{% endif %}" data-daraja-status data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
+  <article class="mpesa-confirmation-card{% if payment_failed %} mpesa-order-failure{% elif payment_review %} mpesa-order-review{% elif payment_paid %} mpesa-order-success{% endif %}" data-daraja-status data-payment-status="{{ order.payment_status }}" data-reference="{{ order.reference }}" data-tracking-token="{{ order.tracking_token }}" aria-live="polite">
     <div class="mpesa-confirmation-icon" aria-hidden="true">
       <svg viewBox="0 0 64 64" focusable="false">
         <path class="mpesa-icon-check" d="M18 33l9 9 20-21"></path>
@@ -16,7 +16,7 @@
     </div>
     <h1 id="receipt-title">Lipa Na M-PESA</h1>
     <p class="mpesa-confirmation-subtitle">STK Push has been sent to your phone.</p>
-    <div class="mpesa-poll-spinner" data-payment-spinner {% if payment_paid or payment_review %}hidden{% endif %} aria-hidden="true"></div>
+    <div class="mpesa-poll-spinner" data-payment-spinner {% if payment_terminal %}hidden{% endif %} aria-hidden="true"></div>
 
     <dl class="mpesa-payment-details">
       <div><dt>Phone Number</dt><dd data-payment-phone>{{ ('0' ~ payment_attempt.customer_phone[3:]) if (payment_attempt.customer_phone or '').startswith('254') else (payment_attempt.customer_phone or '—') }}</dd></div>
@@ -25,7 +25,7 @@
     </dl>
 
     <p class="mpesa-payment-waiting" data-payment-waiting {% if payment_terminal %}hidden{% endif %}>Waiting for payment confirmation...</p>
-    <p class="mpesa-payment-result mpesa-payment-result--failed" data-payment-failed {% if not payment_failed %}hidden{% endif %}>Payment failed or cancelled.</p>
+    <p class="mpesa-payment-result mpesa-payment-result--failed" data-payment-failed {% if not payment_failed %}hidden{% endif %}>Payment was not completed. Your cart is unchanged and no order confirmation email was sent. If the problem persists, <a href="{{ url_for('public.contact', support_chat=1) }}">contact us via live chat</a>.</p>
     <p class="mpesa-payment-result mpesa-payment-result--success" data-payment-success {% if not payment_paid %}hidden{% endif %}>Payment confirmed. Your order is being processed.</p>
     <p class="mpesa-payment-result mpesa-payment-result--review" data-payment-review {% if not payment_review %}hidden{% endif %}>We’re checking your payment. Please don’t retry yet.</p>
 
@@ -51,11 +51,24 @@
     <a class="btn" href="{{ url_for('public.track_order', reference=order.reference, tracking_token=order.tracking_token) }}">Track order</a>
   </section>
 </section>
-<script>localStorage.removeItem('fityCart');</script>
 <script>
 (() => {
   const status = document.querySelector("[data-daraja-status]");
   if (!status) return;
+  const orderId = {{ order.id|tojson }};
+  const orderItems = [
+    {% for item in order.items %}
+      {product_id: {{ item.product_id|tojson }}, variant_id: {{ item.variant_id|tojson }}, quantity: {{ item.quantity|tojson }}, size: {{ item.size|tojson }}, color: {{ item.color|tojson }}}{% if not loop.last %},{% endif %}
+    {% endfor %}
+  ];
+  const consumePaidCart = () => {
+    if (typeof window.consumeFityCartOrder === "function") {
+      window.consumeFityCartOrder(orderId, orderItems);
+    }
+  };
+  document.addEventListener("DOMContentLoaded", () => {
+    if (status.dataset.paymentStatus === "Paid") consumePaidCart();
+  }, {once: true});
   const spinner = status.querySelector("[data-payment-spinner]");
   const waiting = status.querySelector("[data-payment-waiting]");
   const failed = status.querySelector("[data-payment-failed]");
@@ -85,10 +98,12 @@
       const isFailed = ["Failed", "Cancelled"].includes(data.payment_status);
       const isReview = data.payment_status === "Reconciliation required";
       const isWaiting = !terminal.has(data.payment_status);
+      status.dataset.paymentStatus = data.payment_status;
+      if (isPaid) consumePaidCart();
       status.classList.toggle("mpesa-order-success", isPaid);
       status.classList.toggle("mpesa-order-failure", isFailed);
       status.classList.toggle("mpesa-order-review", isReview);
-      if (spinner) spinner.hidden = isPaid || isReview;
+      if (spinner) spinner.hidden = !isWaiting;
       if (waiting) waiting.hidden = !isWaiting;
       if (failed) failed.hidden = !isFailed;
       if (success) success.hidden = !isPaid;
@@ -191,9 +206,8 @@
       <a class="btn" href="{{ url_for('public.shop') }}"><svg class="icon"><use href="#icon-shop"></use></svg><span>Continue shopping</span></a>
     </div>
 
-    <p class="receipt-note">Your order is a request until FityStores confirms the items, total, payment and collection or delivery. The inventory hold has no published expiry time. A payment reference or screenshot alone does not confirm payment. <a href="{{ url_for('public.payment_policy') }}">Payment details</a> · <a href="{{ url_for('public.delivery_policy') }}">Delivery and collection</a> · <a href="{{ url_for('public.returns_policy') }}">Returns and refunds</a></p>
+    <p class="receipt-note">Your order is a request until FityStores confirms the items, total, payment and collection or delivery. A payment reference or screenshot alone does not confirm payment. <a href="{{ url_for('public.payment_policy') }}">Payment details</a> · <a href="{{ url_for('public.delivery_policy') }}">Delivery and collection</a> · <a href="{{ url_for('public.returns_policy') }}">Returns and refunds</a></p>
   </div>
 </section>
-<script>localStorage.removeItem('fityCart');</script>
 {% endif %}
 {% endblock %}

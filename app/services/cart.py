@@ -1,6 +1,12 @@
 from dataclasses import dataclass
 from app.models import Product, ProductVariant
 
+def selected_cart_items(raw_items):
+    return [
+        item for item in raw_items or []
+        if isinstance(item, dict) and item.get("selected") is not False
+    ]
+
 @dataclass
 class CartLine:
     product: Product
@@ -55,6 +61,8 @@ class CartValidation:
 def normalize_cart(raw_items):
     normalized = []
     for item in raw_items or []:
+        if not isinstance(item, dict):
+            continue
         try:
             product_id = int(item.get("product_id") or item.get("id"))
             quantity = int(item.get("quantity", 1))

@@ -148,8 +148,8 @@ def _account_products(campaign: EmailCampaign, account: CustomerAccount | None):
             raw_items = json.loads(cart.items_json or "[]")
         except (TypeError, ValueError):
             return []
-        from app.services.cart import validate_cart
-        validated = validate_cart(raw_items)
+        from app.services.cart import selected_cart_items, validate_cart
+        validated = validate_cart(selected_cart_items(raw_items))
         return [line.product for line in validated.lines
                 if line.product and line.product.active and line.stock_quantity > 0][:5]
     ids = json.loads(campaign.product_ids_json or "[]")

@@ -3319,6 +3319,13 @@ def test_payment_security_schema_migration_is_repeatable(app):
 
 def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
     with app.app_context():
+        from app.models import InventoryMovement
+        account = CustomerAccount(
+            email="daraja-success@example.test",
+            display_name="STK Customer",
+            email_verified_at=datetime.utcnow(),
+        )
+        product = Product.query.filter_by(slug="plain-socks").one()
         order = Order(
             reference="DARAJA-SUCCESS-1",
             fulfilment_method="Collection",
@@ -3326,8 +3333,20 @@ def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
             total_cents=10000,
             payment_status="Processing",
         )
-        db.session.add(order)
+        order.items.append(OrderItem(
+            product=product,
+            product_name=product.name,
+            quantity=1,
+            price_cents=10000,
+            subtotal_cents=10000,
+        ))
+        db.session.add_all([account, order])
         db.session.flush()
+        db.session.add(CustomerOrderLink(account_id=account.id, order_id=order.id))
+        db.session.add(CustomerCart(
+            account_id=account.id,
+            items_json='[{"product_id":1,"variant_id":null,"quantity":1}]',
+        ))
         attempt = PaymentAttempt(
             order=order,
             provider="Daraja STK Push",
@@ -3367,8 +3386,14 @@ def test_daraja_stk_success_callback_is_paid_and_duplicate_safe(client, app):
     with app.app_context():
         order = Order.query.filter_by(reference="DARAJA-SUCCESS-1").one()
         assert order.payment_status == "Paid"
+        assert order.status == "Payment confirmed"
         assert PaymentAttempt.query.filter_by(checkout_request_id="ws_CO_TEST_SUCCESS").one().status == "verified"
         assert PaymentTransaction.query.filter_by(mpesa_receipt="TESTRECEIPT001").count() == 1
+        assert Product.query.filter_by(slug="plain-socks").one().stock_quantity == 3
+        assert InventoryMovement.query.filter_by(reason="Paid order DARAJA-SUCCESS-1").count() == 1
+        assert CustomerCart.query.one().items_json == "[]"
+        assert EmailMessage.query.filter_by(order_id=order.id, kind="order_received").count() == 1
+        assert EmailMessage.query.filter_by(order_id=order.id, kind="payment_confirmed").count() == 1
         tracking_token = order.tracking_token
     ready = client.get("/checkout/ready/DARAJA-SUCCESS-1", query_string={
         "tracking_token": tracking_token,
@@ -3587,6 +3612,10 @@ def test_daraja_failure_and_timeout_update_payment_status(client, app):
 
 def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
     sign_in_verified_customer(client)
+    snapshot = client.post("/api/cart/snapshot", json={
+        "items": [{"product_id": 1, "quantity": 1}],
+    })
+    assert snapshot.status_code == 200
     response = client.post("/checkout", data={
         "cart_json": '[{"product_id":1,"quantity":1}]',
         "customer_name": "A",
@@ -3600,16 +3629,21 @@ def test_checkout_stk_push_disabled_by_missing_daraja_credentials(client, app):
     assert b"Lipa Na M-PESA" in response.data
     assert b"Phone Number" in response.data
     assert b"KES 150.00" in response.data
-    assert b"Payment failed or cancelled." in response.data
+    assert b"Payment was not completed." in response.data
+    assert b"contact us via live chat" in response.data
     assert b"Retry STK Push" in response.data
     assert b'class="receipt-paper"' not in response.data
-    assert b'class="mpesa-poll-spinner" data-payment-spinner hidden' not in response.data
+    assert b'class="mpesa-poll-spinner" data-payment-spinner hidden' in response.data
+    saved_cart = client.get("/api/cart/snapshot").get_json()
+    assert saved_cart["items"][0]["quantity"] == 1
     with app.app_context():
         order = Order.query.one()
         attempt = order.payment_attempts[0]
         assert attempt.payment_method == "Daraja STK Push"
         assert attempt.status == "failed"
         assert order.payment_status == "Failed"
+        assert Product.query.filter_by(slug="plain-socks").one().stock_quantity == 4
+        assert EmailMessage.query.filter_by(order_id=order.id, kind="order_received").count() == 0
 
 
 def test_stk_retry_requires_tracking_token_and_creates_only_one_new_attempt(client, app, monkeypatch):
@@ -4174,7 +4208,7 @@ def test_variant_cart_uses_variant_price_and_stock(client, app):
     assert data["errors"]
 
 
-def test_checkout_reserves_selected_variant_not_parent_stock(client, app):
+def test_checkout_keeps_stock_and_cart_until_payment_is_confirmed(client, app):
     sign_in_verified_customer(client)
     with app.app_context():
         from app.models import ProductVariant
@@ -4183,9 +4217,32 @@ def test_checkout_reserves_selected_variant_not_parent_stock(client, app):
         db.session.add(variant)
         db.session.commit()
         variant_id = variant.id
+        account_id = CustomerAccount.query.filter_by(email="verified-customer@example.com").one().id
+    snapshot = client.post("/api/cart/snapshot", json={"items": [
+        {
+            "product_id": 1,
+            "variant_id": variant_id,
+            "size": "L",
+            "color": "White",
+            "quantity": 2,
+            "selected": True,
+        },
+        {
+            "product_id": 1,
+            "variant_id": variant_id,
+            "size": "L",
+            "color": "White",
+            "quantity": 1,
+            "selected": False,
+        },
+    ]})
+    assert snapshot.status_code == 200
     rv = client.post("/checkout", data={"cart_json":f"[{{\"product_id\":1,\"variant_id\":{variant_id},\"quantity\":2}}]","customer_name":"A","customer_phone":"0700","fulfilment_method":"Collection"})
     assert rv.status_code == 200
     assert b"L / White" in rv.data
+    saved_cart = client.get("/api/cart/snapshot").get_json()
+    assert [item["selected"] for item in saved_cart["items"]] == [True, False]
+    assert [item["quantity"] for item in saved_cart["items"]] == [2, 1]
     with app.app_context():
         from app.models import Order, ProductVariant
         order = Order.query.first()
@@ -4194,8 +4251,33 @@ def test_checkout_reserves_selected_variant_not_parent_stock(client, app):
         assert order.items[0].variant_id == variant_id
         assert order.items[0].variant_label == "L / White"
         assert order.items[0].price_cents == 16500
-        assert variant.reserved_quantity == 2
+        assert variant.stock_quantity == 3
+        assert variant.available_quantity == 3
+        assert variant.reserved_quantity == 0
         assert product.reserved_quantity == 0
+        order_id = order.id
+
+    client.post("/account/logout")
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    payment = client.post(
+        f"/admin/reconciliation/orders/{order_id}/verify",
+        data={"receipt": "VARIANTPAID1", "amount": "330", "reason": "Verified from statement"},
+    )
+    assert payment.status_code == 302
+    with app.app_context():
+        from app.models import CustomerCart, ProductVariant
+        assert ProductVariant.query.get(variant_id).stock_quantity == 1
+        remaining_cart = json.loads(
+            CustomerCart.query.filter_by(account_id=account_id).one().items_json
+        )
+        assert remaining_cart == [{
+            "color": "White",
+            "product_id": 1,
+            "quantity": 1,
+            "selected": False,
+            "size": "L",
+            "variant_id": variant_id,
+        }]
 
 
 def test_payment_verification_awards_loyalty_once(client, app):
@@ -4215,14 +4297,111 @@ def test_payment_verification_awards_loyalty_once(client, app):
         rv = client.post(f"/admin/reconciliation/orders/{order_id}/verify", data={"receipt":"MPESA123","amount":"150","reason":"Verified from M-Pesa statement"}, follow_redirects=True)
         assert rv.status_code == 200
     with app.app_context():
-        from app.models import LoyaltyTransaction, PaymentTransaction
+        from app.models import LoyaltyTransaction, Order, PaymentTransaction
         assert PaymentTransaction.query.count() == 1
         assert LoyaltyTransaction.query.count() == 1
         assert LoyaltyTransaction.query.first().points == 10
-        assert EmailMessage.query.filter_by(
-            order_id=order_id,
-            kind="payment_confirmed",
-        ).count() == 1
+        assert Product.query.filter_by(slug="plain-socks").one().stock_quantity == 3
+        assert EmailMessage.query.filter_by(kind="payment_confirmed").count() == 1
+        assert Order.query.one().status == "Payment confirmed"
+
+
+def test_refund_restores_cart_and_only_full_refund_restocks_inventory(client, app):
+    sign_in_verified_customer(client)
+    with app.app_context():
+        from app.models import InventoryMovement
+        from app.services.orders import update_order_status
+        account = CustomerAccount.query.filter_by(
+            email="verified-customer@example.com",
+        ).one()
+        product = Product.query.filter_by(slug="plain-socks").one()
+        order = Order(
+            reference="REFUND-CART-STOCK-1",
+            fulfilment_method="Collection",
+            total_cents=15000,
+        )
+        order.items.append(OrderItem(
+            product=product,
+            product_name=product.name,
+            quantity=1,
+            price_cents=15000,
+            subtotal_cents=15000,
+        ))
+        db.session.add(order)
+        db.session.flush()
+        db.session.add_all([
+            CustomerOrderLink(account_id=account.id, order_id=order.id),
+            CustomerCart(
+                account_id=account.id,
+                items_json='[{"product_id":1,"variant_id":null,"quantity":1}]',
+            ),
+        ])
+        update_order_status(order, payment_status="Paid")
+        db.session.commit()
+        order_id = order.id
+        account_id = account.id
+        assert product.stock_quantity == 3
+        assert CustomerCart.query.filter_by(account_id=account.id).one().items_json == "[]"
+
+    client.post("/account/logout")
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    requested = client.post(
+        f"/admin/reconciliation/orders/{order_id}/refunds",
+        data={"amount": "50", "reason": "Partial refund"},
+    )
+    assert requested.status_code == 302
+    with app.app_context():
+        from app.models import RefundRequest
+        order = db.session.get(Order, order_id)
+        cart = CustomerCart.query.filter_by(account_id=account_id).one()
+        assert order.payment_status == "Refund requested"
+        assert Product.query.filter_by(slug="plain-socks").one().stock_quantity == 3
+        assert json.loads(cart.items_json)[0]["quantity"] == 1
+        first_refund_id = RefundRequest.query.filter_by(order_id=order_id).one().id
+
+    processing = client.post(
+        f"/admin/reconciliation/refunds/{first_refund_id}",
+        data={"status": "processing"},
+    )
+    assert processing.status_code == 302
+    partial = client.post(
+        f"/admin/reconciliation/refunds/{first_refund_id}",
+        data={"status": "completed", "reference": "REFUND-PARTIAL-1"},
+    )
+    assert partial.status_code == 302
+    with app.app_context():
+        from app.models import RefundRequest
+        order = db.session.get(Order, order_id)
+        cart = CustomerCart.query.filter_by(account_id=account_id).one()
+        assert order.payment_status == "Partially refunded"
+        assert Product.query.filter_by(slug="plain-socks").one().stock_quantity == 3
+        assert json.loads(cart.items_json)[0]["quantity"] == 1
+
+    requested_full = client.post(
+        f"/admin/reconciliation/orders/{order_id}/refunds",
+        data={"amount": "100", "reason": "Remaining refund"},
+    )
+    assert requested_full.status_code == 302
+    with app.app_context():
+        from app.models import RefundRequest
+        full_refund_id = RefundRequest.query.filter(
+            RefundRequest.order_id == order_id,
+            RefundRequest.id != first_refund_id,
+        ).one().id
+    completed = client.post(
+        f"/admin/reconciliation/refunds/{full_refund_id}",
+        data={"status": "completed", "reference": "REFUND-FULL-1"},
+    )
+    assert completed.status_code == 302
+    with app.app_context():
+        order = db.session.get(Order, order_id)
+        cart = CustomerCart.query.filter_by(account_id=account_id).one()
+        assert order.payment_status == "Refunded"
+        assert Product.query.filter_by(slug="plain-socks").one().stock_quantity == 4
+        assert json.loads(cart.items_json)[0]["quantity"] == 1
+        assert InventoryMovement.query.filter_by(
+            reason="Full refund: REFUND-CART-STOCK-1",
+        ).one().change == 1
 
 def test_admin_product_edit_save_updates_product(client, app):
     with app.app_context():
@@ -8016,7 +8195,7 @@ def test_order_received_email_renders_real_cart_and_secure_tracking_link(app, ap
 
     order.payment_status = "Payment reported"
     reported_html, _ = customer_mail._render_order_received_email(order, account)
-    assert "The seller still needs to verify it" in reported_html
+    assert "Our team will review the transaction shortly" in reported_html
     assert "Total paid" not in reported_html
     order.payment_status = "Paid"
     paid_html, _ = customer_mail._render_order_received_email(order, account)
@@ -8446,7 +8625,7 @@ def test_paid_order_progress_is_complete_in_customer_and_admin_views(client, app
     )
 
     assert update_response.status_code == 302
-    assert order.status == "Order received"
+    assert order.status == "Payment confirmed"
     assert order.payment_status == "Paid"
 
     customer_response = client.get(
@@ -8482,7 +8661,7 @@ def test_paid_order_progress_is_complete_in_customer_and_admin_views(client, app
     assert "Ready for collection" in card
     assert "Completed" in card
     status_select = card.split('<select name="status">', 1)[1].split("</select>", 1)[0]
-    assert "Ready for collection" not in re.findall(r"<option[^>]*>(.*?)</option>", status_select)
+    assert "Ready for collection" in re.findall(r"<option[^>]*>(.*?)</option>", status_select)
 
 
 @pytest.mark.parametrize(
@@ -9576,18 +9755,22 @@ def test_customer_cart_snapshot_requires_verified_account_and_tracks_episode(cli
     from datetime import datetime
     guest=app.test_client()
     assert guest.post("/api/cart/snapshot",json={"items":[{"product_id":1,"quantity":1}]}).status_code==401
+    assert guest.get("/api/cart/snapshot").status_code==401
     account=CustomerAccount(email="cart-owner@example.com",display_name="Cart Owner",password_hash=generate_password_hash("a-strong-test-password-123"),email_verified_at=datetime.utcnow(),marketing_status="subscribed",marketing_consent_at=datetime.utcnow())
     db.session.add(account);db.session.commit()
     accept_current_terms_for_test(account)
     _email_code_auth(client, account.email)
     response=client.post("/api/cart/snapshot",json={"items":[{"product_id":1,"quantity":2}]})
     assert response.status_code==200 and response.get_json()["ok"]
+    assert response.get_json()["updated_at"]
     cart=CustomerCart.query.filter_by(account_id=account.id).one()
     assert '"quantity":2' in cart.items_json
     first_episode=cart.episode_key
     assert client.post("/api/cart/snapshot",json={"action":"checkout"}).status_code==200
     db.session.refresh(cart)
     assert cart.checkout_until is not None
+    saved=client.get("/api/cart/snapshot")
+    assert saved.status_code==200 and saved.get_json()["items"][0]["quantity"]==2
     assert client.post("/api/cart/snapshot",json={"action":"clear"}).status_code==200
     db.session.refresh(cart)
     assert cart.items_json=="[]" and cart.episode_key!=first_episode

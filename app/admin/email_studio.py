@@ -19,7 +19,7 @@ from app.models import (
     CustomerToken, EmailCampaign, EmailCampaignRecipient, EmailDraft, EmailMessage,
     EmailTemplate, FinancialAuditEvent, Order, OrderItem, Product,
 )
-from app.services.cart import validate_cart
+from app.services.cart import selected_cart_items, validate_cart
 from app.services.email_studio import (
     EMAIL_CATEGORIES, EMAIL_CATEGORIES_REQUIRING_REAL_CONTEXT,
     EMAIL_MARKETING_CATEGORY_KEYS, EMAIL_PRODUCT_CATEGORY_KEYS,
@@ -432,7 +432,7 @@ def _render_for(category, form, account, *, test_mode=False, unsubscribe_url="")
         if not test_mode and cart.reminder_sent_at:
             raise EmailContentError("A reminder was already sent for this cart episode.")
         try:
-            validation = validate_cart(json.loads(cart.items_json))
+            validation = validate_cart(selected_cart_items(json.loads(cart.items_json)))
         except (TypeError, ValueError):
             raise EmailContentError("The saved cart could not be read safely.") from None
         if not validation.lines:
