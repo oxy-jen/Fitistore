@@ -101,12 +101,8 @@
   width: 100%;
   height: 100%;
   min-height: inherit;
-  object-fit: contain;
-  transform: translate(var(--banner-image-offset-x, 0%), var(--banner-image-offset-y, 0%)) scale(var(--banner-image-zoom, 1));
-}
-
-.storefront-banner-card-image--text img {
   object-fit: cover;
+  transform: translate(var(--banner-image-offset-x, 0%), var(--banner-image-offset-y, 0%)) scale(var(--banner-image-zoom, 1));
 }
 
 .storefront-banner-card-copy {
@@ -238,7 +234,8 @@
 .storefront-banner-form-preview {
   display: grid;
   place-items: center;
-  height: 230px;
+  height: var(--banner-height, 340px);
+  min-height: 240px;
   overflow: hidden;
   background: #f0f1f3;
 }
@@ -260,6 +257,11 @@
 
   .storefront-banner-card-image {
     height: 190px;
+  }
+
+  .storefront-banner-form-preview {
+    height: clamp(210px, 72vw, var(--banner-height, 340px));
+    min-height: 0;
   }
 
   .storefront-banner-edit-grid {

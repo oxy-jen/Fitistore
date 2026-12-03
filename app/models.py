@@ -169,6 +169,7 @@ class StorefrontBanner(TimestampMixin, db.Model):
     image_zoom_percent = db.Column(db.Integer, nullable=False, default=100, server_default="100")
     image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    banner_height_px = db.Column(db.Integer, nullable=False, default=340, server_default="340")
     theme = db.Column(db.String(8), nullable=False, default="dark", server_default="dark")
     button_label = db.Column(db.String(60), nullable=False, default="", server_default="")
     button_url = db.Column(db.String(1000), nullable=False, default="", server_default="")
@@ -191,6 +192,10 @@ class StorefrontBanner(TimestampMixin, db.Model):
         CheckConstraint(
             "image_offset_y BETWEEN -50 AND 50",
             name="ck_storefront_banner_image_offset_y",
+        ),
+        CheckConstraint(
+            "banner_height_px BETWEEN 240 AND 720",
+            name="ck_storefront_banner_height",
         ),
         CheckConstraint("display_order >= 0", name="ck_storefront_banner_order_nonnegative"),
     )

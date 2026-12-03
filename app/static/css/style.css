@@ -1008,7 +1008,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 /* Compact four-slide homepage banner using the supplied Fity campaign images. */
 .home-shop-start{padding:.25rem clamp(1rem,4vw,3rem) 0;grid-template-columns:minmax(0,1fr)}
 .home-shop-start .market-main{display:grid;grid-template-rows:auto auto;width:100%;max-width:1320px;margin:0 auto;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
-.home-banner{position:relative;display:block;height:clamp(270px,23vw,340px);min-height:270px;overflow:hidden;padding:0;isolation:isolate;border:1px solid rgba(255,255,255,.18);border-radius:16px;background:#101114;color:#fff;box-shadow:0 12px 30px rgba(18,18,20,.14)}
+.home-banner{position:relative;display:block;height:var(--banner-height,clamp(270px,23vw,340px));min-height:0;overflow:hidden;padding:0;isolation:isolate;border:1px solid rgba(255,255,255,.18);border-radius:16px;background:#101114;color:#fff;box-shadow:0 12px 30px rgba(18,18,20,.14);transition:height .25s ease}
 .home-banner-slide{position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;padding:clamp(1.25rem,3.6vw,2.7rem) clamp(1.2rem,6.4vw,5rem) clamp(3.2rem,4vw,4rem)}
 .home-banner-slide[hidden]{display:none}
 .home-banner-slide.is-active{animation:home-banner-enter .34s ease both}
@@ -1060,7 +1060,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 @keyframes home-banner-enter{from{opacity:.35}to{opacity:1}}
 @media(max-width:720px){
   .home-shop-start{padding:.15rem .75rem 0}
-  .home-banner{height:290px;min-height:290px;border-radius:13px}
+  .home-banner{height:clamp(210px,72vw,var(--banner-height,290px));min-height:0;border-radius:13px}
   .home-banner-slide{padding:1rem .9rem 4rem}
   .home-banner-photo{width:100%;object-position:78% center}
   .home-banner-slide--everyday .home-banner-photo{object-position:72% center}
@@ -1083,7 +1083,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
   .home-banner-benefits span{display:none}
 }
 @media(max-width:390px){
-  .home-banner{height:300px;min-height:300px}
+  .home-banner{height:clamp(210px,72vw,var(--banner-height,300px));min-height:0}
   .home-banner-slide{padding-right:.7rem;padding-bottom:4.5rem;padding-left:.75rem}
   .home-banner-copy{width:100%}
   .home-banner .eyebrow{font-size:.68rem}
@@ -1098,18 +1098,12 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
   .home-banner-slide.is-active{animation:none}
   .home-banner-dots button{transition:none}
 }
-.storefront-banner-carousel.has-image-only-active{height:auto;min-height:0;overflow:visible;border:0;border-radius:0;background:transparent;color:inherit;box-shadow:none}
-.storefront-banner-carousel.has-image-only-active .home-banner-slide--image-only{position:relative;inset:auto;display:flex;flex-direction:column;align-items:stretch;overflow:hidden;width:100%;min-height:0;padding:0;background:#fff}
-.home-banner-slide--image-only::before{display:none!important}
-.storefront-banner-carousel.has-image-only-active .home-banner-slide--image-only .home-banner-photo{position:relative;inset:auto;display:block;width:100%;height:auto;object-fit:contain;object-position:center;transform:translate(var(--banner-image-offset-x, 0%),var(--banner-image-offset-y, 0%)) scale(var(--banner-image-zoom, 1))}
-.storefront-banner-carousel.has-image-only-active .home-banner-image-actions{position:relative;z-index:2;display:flex;justify-content:center;width:100%;padding:.75rem 1rem;background:#fff}
-.storefront-banner-carousel.has-image-only-active .home-banner-image-actions .actions{justify-content:center;margin:0}
-.storefront-banner-carousel.has-image-only-active .home-banner-controls{position:relative;inset:auto;display:flex;align-items:center;justify-content:space-between;padding:.35rem .65rem;background:#fff;pointer-events:auto}
-.storefront-banner-carousel.has-image-only-active .home-banner-arrow{position:static;background:#252a31;box-shadow:none}
-.storefront-banner-carousel.has-image-only-active .home-banner-indicators{position:static;transform:none}
-.storefront-banner-carousel.has-image-only-active .home-banner-dots button{background:#aeb4bb;box-shadow:none}
-.storefront-banner-carousel.has-image-only-active .home-banner-dots button[aria-current="true"]{background:#e52335}
-.storefront-banner-carousel.has-image-only-active .home-banner-toggle{background:#252a31;box-shadow:none}
+.home-banner-slide--image-only::before{display:none}
+.home-banner-slide--image-only .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:calc(50% + var(--banner-image-offset-x, 0%)) calc(50% + var(--banner-image-offset-y, 0%));filter:none}
+.home-banner-slide--image-only .home-banner-image-actions{position:absolute;z-index:2;left:50%;bottom:3.2rem;display:flex;justify-content:center;width:calc(100% - 2rem);padding:0;transform:translateX(-50%)}
+.home-banner-slide--image-only .home-banner-image-actions .actions{justify-content:center;margin:0}
+.home-banner-slide--image-only .home-banner-image-actions .btn.primary{border:2px solid rgba(255,255,255,.92);box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.home-banner-slide--image-only .home-banner-image-actions .home-track-button{border-color:rgba(255,255,255,.84);background:rgba(12,13,16,.72);color:#fff}
 
 /* Compact upcoming-stock strip with the campaign image and horizontally scrollable thumbnails. */
 .upcoming-strip{margin:0 clamp(1rem,4vw,3rem);padding:.7rem .85rem;border:1px solid #e8edf1;border-radius:12px;background:linear-gradient(100deg,#fff 0%,#f7f9fb 65%,#eef8f3 100%)}

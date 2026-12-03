@@ -247,10 +247,11 @@ def test_storefront_banner_schema_adds_image_adjustments_to_existing_table():
                 "INSERT INTO storefront_banner (id) VALUES (1)"
             )
             adjustments = connection.exec_driver_sql(
-                "SELECT image_zoom_percent, image_offset_x, image_offset_y "
+                "SELECT image_zoom_percent, image_offset_x, image_offset_y, "
+                "banner_height_px "
                 "FROM storefront_banner WHERE id = 1"
             ).one()
-        assert adjustments == (100, 0, 0)
+        assert adjustments == (100, 0, 0, 340)
     finally:
         engine.dispose()
 
@@ -269,6 +270,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert b'name="heading" maxlength="180" value="" placeholder=' in new_banner_form.data
     assert b'name="image_zoom_percent" min="50" max="200"' in new_banner_form.data
     assert b'name="image_offset_x" min="-50" max="50"' in new_banner_form.data
+    assert b'name="banner_height_px" min="240" max="720"' in new_banner_form.data
 
     saved_settings = client.post(
         "/admin/storefront-banners/settings",
@@ -291,7 +293,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     form_data = {
         "name": "",
         "page_identifier": "about",
-        "eyebrow": "Black Friday deals",
+        "eyebrow": "",
         "heading": "",
         "heading_accent": "",
         "description": "",
@@ -304,6 +306,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         "image_zoom_percent": "135",
         "image_offset_x": "12",
         "image_offset_y": "-8",
+        "banner_height_px": "530",
     }
 
     unsafe_destination = client.post(
@@ -330,6 +333,18 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert invalid_zoom.status_code == 400
     assert b"Image zoom must be between 50 and 200." in invalid_zoom.data
 
+    invalid_height = client.post(
+        "/admin/storefront-banners/new",
+        data={
+            **form_data,
+            "banner_height_px": "721",
+            "image": (io.BytesIO(image_bytes), "banner.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert invalid_height.status_code == 400
+    assert b"Banner height must be between 240 and 720." in invalid_height.data
+
     created = client.post(
         "/admin/storefront-banners/new",
         data={
@@ -351,6 +366,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         assert banner.image_zoom_percent == 135
         assert banner.image_offset_x == 12
         assert banner.image_offset_y == -8
+        assert banner.banner_height_px == 530
         banner_id = banner.id
         assert StorefrontBannerSettings.query.filter_by(
             page_identifier="about"
@@ -374,12 +390,26 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert b"home-banner-copy" not in banner_slide
     assert b"home-banner-image-actions" in banner_slide
     assert b"Shop now" in banner_slide
-    assert b"Black Friday deals" not in banner_slide
     assert b"--banner-image-zoom: 1.35" in banner_slide
+    assert b'data-banner-height="530"' in banner_slide
+    assert b"--banner-height: 530px" in about.data
+    banner_styles = client.get("/static/css/style.css").data
+    assert b".home-banner-slide--image-only .home-banner-photo" in banner_styles
+    assert b".home-banner-slide--image-only .home-banner-image-actions{position:absolute" in banner_styles
 
+    saved_height = client.post(
+        f"/admin/storefront-banners/{banner_id}/edit",
+        data={**form_data, "banner_height_px": "620"},
+        content_type="multipart/form-data",
+    )
+    assert saved_height.status_code == 302
+    edited_about = client.get("/about")
+    assert b'data-banner-height="620"' in edited_about.data
+    assert b"--banner-height: 620px" in edited_about.data
     with app.app_context():
         banner = db.session.get(StorefrontBanner, banner_id)
         banner.heading = "A clear headline"
+        banner.eyebrow = "Black Friday deals"
         banner.theme = "light"
         db.session.commit()
     about_with_copy = client.get("/about")
@@ -389,6 +419,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     text_slide = about_with_copy.data[slide_start:slide_end]
     assert b"home-banner-slide--light" in text_slide
     assert b"home-banner-copy" in text_slide
+    assert b"Black Friday deals" in text_slide
     assert b"home-banner-image-actions" not in text_slide
     disabled = client.post(
         f"/admin/storefront-banners/{banner_id}/action",

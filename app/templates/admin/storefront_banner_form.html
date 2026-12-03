@@ -58,6 +58,13 @@
         <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" data-banner-image-upload {% if not banner %}required{% endif %}>
         <small>{% if banner %}Leave empty to keep the current image.{% else %}Choose a JPG, PNG, WebP, or GIF image.{% endif %}</small>
       </label>
+      <label>Banner height
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="banner_height_px" min="240" max="720" step="10" value="{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}" data-banner-height>
+          <output data-banner-height-value>{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}px</output>
+        </span>
+        <small>Choose the desktop banner height. It scales to fit smaller screens.</small>
+      </label>
       <label>Image zoom
         <span class="storefront-banner-adjustment">
           <input type="range" name="image_zoom_percent" min="50" max="200" step="1" value="{{ values.get('image_zoom_percent', banner.image_zoom_percent if banner else 100) }}" data-banner-zoom>

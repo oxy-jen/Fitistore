@@ -91,6 +91,7 @@ def _form_values(*, default_name=""):
         ("image_zoom_percent", 50, 200, 100, "Image zoom"),
         ("image_offset_x", -50, 50, 0, "Horizontal image position"),
         ("image_offset_y", -50, 50, 0, "Vertical image position"),
+        ("banner_height_px", 240, 720, 340, "Banner height"),
     ):
         raw_value = (request.form.get(field) or str(default)).strip()
         try:

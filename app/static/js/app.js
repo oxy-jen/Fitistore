@@ -244,11 +244,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     const dots=Array.from(banner.querySelectorAll('[data-home-banner-dot]'));
     const toggle=banner.querySelector('[data-home-banner-toggle]');
     const toggleLabel=toggle?.querySelector('[data-home-banner-toggle-label]');
-    const updateBannerMode=()=>{
+    const updateBannerLayout=()=>{
       const activeSlide=slides.find(slide=>slide.classList.contains('is-active'));
+      const selectedHeight=Number(activeSlide?.dataset.bannerHeight);
+      if(Number.isInteger(selectedHeight)&&selectedHeight>=240&&selectedHeight<=720){
+        banner.style.setProperty('--banner-height',`${selectedHeight}px`);
+      }else{
+        banner.style.removeProperty('--banner-height');
+      }
       banner.classList.toggle('has-image-only-active',Boolean(activeSlide?.classList.contains('home-banner-slide--image-only')));
     };
-    updateBannerMode();
+    updateBannerLayout();
     if(slides.length<2||!previous||!next||dots.length!==slides.length||!toggle||!toggleLabel)return;
     const interval=Math.max(5000,Number(banner.dataset.interval)||7500);
     let activeIndex=0;
@@ -271,7 +277,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         slide.classList.toggle('is-active',active);
         slide.setAttribute('aria-hidden',String(!active));
       });
-      updateBannerMode();
+      updateBannerLayout();
       dots.forEach((dot,dotIndex)=>{
         if(dotIndex===activeIndex)dot.setAttribute('aria-current','true');
         else dot.removeAttribute('aria-current');

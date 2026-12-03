@@ -1,17 +1,19 @@
 {% set first_banner = storefront_banners[0].banner %}
-{% set first_banner_has_overlay_copy = first_banner.heading or first_banner.heading_accent or first_banner.description %}
-<div class="market-banner home-banner storefront-banner-carousel{% if not first_banner_has_overlay_copy %} has-image-only-active{% endif %}"
+{% set first_banner_has_overlay_copy = first_banner.eyebrow or first_banner.heading or first_banner.heading_accent or first_banner.description %}
+<div class="market-banner home-banner storefront-banner-carousel"
      data-home-banner
      data-interval="{{ storefront_banner_interval }}"
+     style="--banner-height: {{ first_banner.banner_height_px }}px;"
      role="region"
      aria-roledescription="carousel"
      aria-label="{{ storefront_banner_page|capitalize }} featured banners">
   {% for row in storefront_banners %}
   {% set banner = row.banner %}
-  {% set banner_has_overlay_copy = banner.heading or banner.heading_accent or banner.description %}
-  {% set banner_label = banner.heading or banner.heading_accent or banner.image_alt or banner.name %}
+  {% set banner_has_overlay_copy = banner.eyebrow or banner.heading or banner.heading_accent or banner.description %}
+  {% set banner_label = banner.eyebrow or banner.heading or banner.heading_accent or banner.image_alt or banner.name %}
   <article class="home-banner-slide{% if banner_has_overlay_copy %} home-banner-slide--{{ banner.theme }}{% else %} home-banner-slide--image-only{% endif %}{% if loop.first %} is-active{% endif %}"
            data-home-banner-slide
+           data-banner-height="{{ banner.banner_height_px }}"
            style="--banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%;"
            aria-label="{{ loop.index }} of {{ storefront_banners|length }}: {{ banner_label }}"
            aria-hidden="{{ 'false' if loop.first else 'true' }}"
