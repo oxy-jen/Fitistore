@@ -285,7 +285,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     form_data = {
         "name": "",
         "page_identifier": "about",
-        "eyebrow": "",
+        "eyebrow": "Black Friday deals",
         "heading": "",
         "heading_accent": "",
         "description": "",
@@ -368,6 +368,7 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert b"home-banner-copy" not in banner_slide
     assert b"home-banner-image-actions" in banner_slide
     assert b"Shop now" in banner_slide
+    assert b"Black Friday deals" not in banner_slide
     assert b"--banner-image-zoom: 1.35" in banner_slide
 
     with app.app_context():

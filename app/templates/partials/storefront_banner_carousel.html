@@ -1,6 +1,6 @@
 {% set first_banner = storefront_banners[0].banner %}
-{% set first_banner_has_text = first_banner.eyebrow or first_banner.heading or first_banner.heading_accent or first_banner.description %}
-<div class="market-banner home-banner storefront-banner-carousel{% if not first_banner_has_text %} has-image-only-active{% endif %}"
+{% set first_banner_has_overlay_copy = first_banner.heading or first_banner.heading_accent or first_banner.description %}
+<div class="market-banner home-banner storefront-banner-carousel{% if not first_banner_has_overlay_copy %} has-image-only-active{% endif %}"
      data-home-banner
      data-interval="{{ storefront_banner_interval }}"
      role="region"
@@ -8,9 +8,9 @@
      aria-label="{{ storefront_banner_page|capitalize }} featured banners">
   {% for row in storefront_banners %}
   {% set banner = row.banner %}
-  {% set banner_has_text = banner.eyebrow or banner.heading or banner.heading_accent or banner.description %}
+  {% set banner_has_overlay_copy = banner.heading or banner.heading_accent or banner.description %}
   {% set banner_label = banner.heading or banner.heading_accent or banner.image_alt or banner.name %}
-  <article class="home-banner-slide{% if banner_has_text %} home-banner-slide--{{ banner.theme }}{% else %} home-banner-slide--image-only{% endif %}{% if loop.first %} is-active{% endif %}"
+  <article class="home-banner-slide{% if banner_has_overlay_copy %} home-banner-slide--{{ banner.theme }}{% else %} home-banner-slide--image-only{% endif %}{% if loop.first %} is-active{% endif %}"
            data-home-banner-slide
            style="--banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%;"
            aria-label="{{ loop.index }} of {{ storefront_banners|length }}: {{ banner_label }}"
@@ -20,7 +20,7 @@
          src="{{ row.image_url }}"
          alt="{{ banner.image_alt or banner.name }}"
          {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
-    {% if banner_has_text %}
+    {% if banner_has_overlay_copy %}
     <div class="home-banner-copy">
       {% if banner.eyebrow %}<p class="eyebrow">{{ banner.eyebrow }}</p>{% endif %}
       {% if banner.heading or banner.heading_accent %}
