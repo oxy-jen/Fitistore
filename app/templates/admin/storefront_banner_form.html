@@ -38,7 +38,7 @@
     <div class="storefront-banner-preview-stage" data-preview-stage data-preview-size="desktop">
       <div class="market-banner home-banner storefront-banner-live-preview{% if full_width %} storefront-banner-live-preview--full{% endif %}"
            data-banner-preview
-           style="--banner-height: {{ banner.banner_height_px if banner else 340 }}px; --banner-background-color: {{ preview_background_color }};">
+           style="--banner-height: {{ banner.banner_height_px if banner else 340 }}px; --banner-width: {{ values.get('banner_width_percent', banner.banner_width_percent if banner else 100) }}%; --banner-background-color: {{ preview_background_color }};">
         <article class="home-banner-slide home-banner-slide--{{ preview_theme }}{% if not (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) %} home-banner-slide--image-only{% endif %}{% if full_width %} storefront-banner-live-preview__slide--full{% endif %}"
                  data-banner-preview-slide
                  style="--banner-background-color: {{ preview_background_color }}; --banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%; --banner-text-x: {{ banner.text_position_x if banner else 28 }}%; --banner-text-y: {{ banner.text_position_y if banner else 50 }}%; --banner-darken: {{ (banner.overlay_opacity if banner else 0) / 100 }};">
@@ -112,6 +112,13 @@
           <output data-banner-height-value>{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}px</output>
         </span>
         <small>Choose the desktop banner height. It scales to fit smaller screens.</small>
+      </label>
+      <label>Banner width
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="banner_width_percent" min="60" max="100" step="1" value="{{ values.get('banner_width_percent', banner.banner_width_percent if banner else 100) }}" data-banner-width>
+          <output data-banner-width-value>{{ values.get('banner_width_percent', banner.banner_width_percent if banner else 100) }}%</output>
+        </span>
+        <small>Set the page width. Use 100% for edge-to-edge display.</small>
       </label>
       <label>Banner background color
         <input type="color" name="background_color" value="{{ preview_background_color }}" data-banner-background-color>

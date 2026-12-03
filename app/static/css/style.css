@@ -1108,8 +1108,8 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-banner-slide--image-only .home-banner-image-actions .home-track-button{border-color:rgba(255,255,255,.84);background:rgba(12,13,16,.72);color:#fff}
 
 /* Managed banners keep the complete image visible and use only admin-selected overlays. */
-.storefront-banner-carousel{display:block;width:100%;max-width:none;height:var(--banner-height,340px);min-height:0;padding:0;overflow:hidden;background:var(--banner-background-color,#fff);color:#17191d}
-.storefront-banner-carousel[data-banner-full-width]{width:100vw;max-width:100vw;margin-inline:calc(50% - 50vw);border-radius:0}
+.storefront-banner-carousel{display:block;width:var(--banner-width,100%);max-width:none;height:var(--banner-height,340px);min-height:0;margin-inline:auto;padding:0;overflow:hidden;background:var(--banner-background-color,#fff);color:#17191d}
+.storefront-banner-carousel[data-banner-full-width]{width:var(--banner-width,100vw);max-width:none;position:relative;left:50%;margin-inline:0;transform:translateX(-50%);border-radius:0}
 .storefront-banner-carousel .home-banner-slide{display:block;padding:0;background:var(--banner-background-color,#fff)}
 .storefront-banner-carousel .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));transform:scale(min(var(--banner-image-zoom,1),1));filter:none;background:var(--banner-background-color,#fff)}
 .storefront-banner-carousel:hover .home-banner-photo{transform:scale(min(var(--banner-image-zoom,1),1))}

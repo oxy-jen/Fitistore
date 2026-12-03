@@ -11,6 +11,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
   const image = preview?.querySelector('[data-banner-preview-image]');
   const copy = preview?.querySelector('[data-banner-preview-copy]');
   const height = form.querySelector('[data-banner-height]');
+  const width = form.querySelector('[data-banner-width]');
   const zoom = form.querySelector('[data-banner-zoom]');
   const offsetX = form.querySelector('[data-banner-offset-x]');
   const offsetY = form.querySelector('[data-banner-offset-y]');
@@ -72,12 +73,16 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
   const updatePreview = () => {
     if (!preview || !slide) return;
     const heightPixels = readNumber(height, 340, 240, 720);
+    const widthPercent = readNumber(width, 100, 60, 100);
     const zoomPercent = readNumber(zoom, 100, 50, 100);
     const horizontalOffset = readNumber(offsetX, 0, -50, 50);
     const verticalOffset = readNumber(offsetY, 0, -50, 50);
     const darkenPercent = readNumber(darken, 0, 0, 80);
 
     preview.style.setProperty('--banner-height', `${heightPixels}px`);
+    preview.style.setProperty('--banner-width', `${widthPercent}%`);
+    preview.style.width = `${widthPercent}%`;
+    preview.style.marginInline = 'auto';
     const color = /^#[0-9a-f]{6}$/i.test(backgroundColor?.value || '') ? backgroundColor.value : '#ffffff';
     preview.style.setProperty('--banner-background-color', color);
     slide.style.setProperty('--banner-background-color', color);
@@ -87,11 +92,13 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     slide.style.setProperty('--banner-darken', String(darkenPercent / 100));
 
     if (height) height.value = String(heightPixels);
+    if (width) width.value = String(widthPercent);
     if (zoom) zoom.value = String(zoomPercent);
     if (offsetX) offsetX.value = String(horizontalOffset);
     if (offsetY) offsetY.value = String(verticalOffset);
     if (darken) darken.value = String(darkenPercent);
     form.querySelector('[data-banner-height-value]')?.replaceChildren(`${heightPixels}px`);
+    form.querySelector('[data-banner-width-value]')?.replaceChildren(`${widthPercent}%`);
     form.querySelector('[data-banner-zoom-value]')?.replaceChildren(`${zoomPercent}%`);
     form.querySelector('[data-banner-offset-x-value]')?.replaceChildren(`${horizontalOffset}%`);
     form.querySelector('[data-banner-offset-y-value]')?.replaceChildren(`${verticalOffset}%`);
@@ -130,7 +137,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     form.querySelector('[data-banner-text-y-value]')?.replaceChildren(`${y}%`);
   }
 
-  [height, zoom, offsetX, offsetY, textX, textY, darken, backgroundColor].forEach(input => {
+  [height, width, zoom, offsetX, offsetY, textX, textY, darken, backgroundColor].forEach(input => {
     input?.addEventListener('input', updatePreview);
   });
   ['eyebrow', 'heading', 'heading_accent', 'description', 'button_label', 'secondary_button_label', 'theme', 'text_background']

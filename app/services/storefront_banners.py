@@ -256,6 +256,7 @@ def _add_image_adjustment_columns(connection):
         ("image_offset_x", 0),
         ("image_offset_y", 0),
         ("banner_height_px", 340),
+        ("banner_width_percent", 100),
     ):
         if column_name in columns:
             continue

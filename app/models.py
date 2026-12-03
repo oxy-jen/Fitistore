@@ -170,6 +170,7 @@ class StorefrontBanner(TimestampMixin, db.Model):
     image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     banner_height_px = db.Column(db.Integer, nullable=False, default=340, server_default="340")
+    banner_width_percent = db.Column(db.Integer, nullable=False, default=100, server_default="100")
     text_position_x = db.Column(db.Integer, nullable=False, default=28, server_default="28")
     text_position_y = db.Column(db.Integer, nullable=False, default=50, server_default="50")
     overlay_opacity = db.Column(db.Integer, nullable=False, default=0, server_default="0")
@@ -201,6 +202,10 @@ class StorefrontBanner(TimestampMixin, db.Model):
         CheckConstraint(
             "banner_height_px BETWEEN 240 AND 720",
             name="ck_storefront_banner_height",
+        ),
+        CheckConstraint(
+            "banner_width_percent BETWEEN 60 AND 100",
+            name="ck_storefront_banner_width_percent",
         ),
         CheckConstraint(
             "text_position_x BETWEEN 0 AND 100",

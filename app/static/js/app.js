@@ -247,10 +247,14 @@ document.addEventListener('DOMContentLoaded',()=>{
     const updateBannerLayout=()=>{
       const activeSlide=slides.find(slide=>slide.classList.contains('is-active'));
       const selectedHeight=Number(activeSlide?.dataset.bannerHeight);
+      const selectedWidth=Number(activeSlide?.dataset.bannerWidth);
       if(Number.isInteger(selectedHeight)&&selectedHeight>=240&&selectedHeight<=720){
         banner.style.setProperty('--banner-height',`${selectedHeight}px`);
       }else{
         banner.style.removeProperty('--banner-height');
+      }
+      if(Number.isInteger(selectedWidth)&&selectedWidth>=60&&selectedWidth<=100){
+        banner.style.setProperty('--banner-width',`${selectedWidth}${banner.hasAttribute('data-banner-full-width')?'vw':'%'}`);
       }
       banner.classList.toggle('has-image-only-active',Boolean(activeSlide?.classList.contains('home-banner-slide--image-only')));
     };
