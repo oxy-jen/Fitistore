@@ -50,21 +50,6 @@ document.addEventListener("DOMContentLoaded", () => {
     let searchTimer = 0;
     let searchController = null;
 
-    if (window.L && mapElement) {
-      const initialPoint = latitudeInput?.value && longitudeInput?.value
-        ? [Number(latitudeInput.value), Number(longitudeInput.value)]
-        : null;
-      const start = initialPoint && initialPoint.every(Number.isFinite)
-        ? initialPoint
-        : (countryCenters[country?.value] || countryCenters.Kenya).slice(0, 2);
-      map = L.map(mapElement, { scrollWheelZoom: false }).setView(start, initialPoint ? 15 : (countryCenters[country?.value] || countryCenters.Kenya)[2]);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap contributors",
-      }).addTo(map);
-      map.attributionControl.setPrefix(false);
-    }
-
     const validPoint = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon)
       && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
 
@@ -91,6 +76,59 @@ document.addEventListener("DOMContentLoaded", () => {
       if (status) status.textContent = label ? `${label} selected on the map.` : "Location pin set. Add any remaining address details.";
       return true;
     };
+
+    const initializeMap = () => {
+      if (map || !window.L || !mapElement) return Boolean(map);
+      const initialPoint = latitudeInput?.value && longitudeInput?.value
+        ? [Number(latitudeInput.value), Number(longitudeInput.value)]
+        : null;
+      const validInitialPoint = initialPoint && validPoint(initialPoint[0], initialPoint[1]);
+      const center = countryCenters[country?.value] || countryCenters.Kenya;
+      map = window.L.map(mapElement, { scrollWheelZoom: false })
+        .setView(validInitialPoint ? initialPoint : center.slice(0, 2), validInitialPoint ? 15 : center[2]);
+      const tiles = window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        updateWhenIdle: true,
+        updateWhenZooming: false,
+        keepBuffer: 1,
+        attribution: "&copy; OpenStreetMap contributors",
+      }).addTo(map);
+      map.attributionControl.setPrefix(false);
+      map.on("click", (event) => setPoint(event.latlng.lat, event.latlng.lng, "Pinned map point"));
+      map.on("tileerror", () => {
+        if (status) status.textContent = "Map tiles could not be loaded. Place search may still be available.";
+      });
+      if (validInitialPoint) {
+        setPoint(initialPoint[0], initialPoint[1], locationLabel?.value || "Saved location", false);
+      } else if (status) {
+        status.textContent = "Loading map tiles…";
+        tiles.once("load", () => {
+          if (status.textContent === "Loading map tiles…") {
+            status.textContent = "Search for a place or pin the location.";
+          }
+        });
+      }
+      return true;
+    };
+
+    const showMap = () => {
+      if (!mapElement?.getBoundingClientRect().width || !initializeMap()) return false;
+      window.requestAnimationFrame(() => map?.invalidateSize());
+      return true;
+    };
+
+    mapElement?.addEventListener("map-visible", showMap);
+    mapElement?.closest("details")?.addEventListener("toggle", (event) => {
+      if (event.currentTarget.open) showMap();
+    });
+    if (mapElement && "IntersectionObserver" in window) {
+      const mapObserver = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting) && showMap()) mapObserver.disconnect();
+      });
+      mapObserver.observe(mapElement);
+    } else {
+      showMap();
+    }
 
     const updateAddressFields = (properties) => {
       const county = properties.state || properties.county || properties.region || "";
@@ -276,10 +314,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (map && center) map.setView(center.slice(0, 2), center[2]);
       if (search?.value.trim().length >= 3) searchPlaces();
     });
-    map?.on("click", (event) => setPoint(event.latlng.lat, event.latlng.lng, "Pinned map point"));
-    if (map && latitudeInput?.value && longitudeInput?.value) {
-      setPoint(Number(latitudeInput.value), Number(longitudeInput.value), locationLabel?.value || "Saved location", false);
-    }
     if (geolocate) {
       geolocate.addEventListener("click", () => {
         if (!navigator.geolocation) {
@@ -301,10 +335,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (selectedMarker && map) map.removeLayer(selectedMarker);
       selectedMarker = null;
       status.textContent = "Search for a nearby place, or click the map to pin your location.";
-    });
-    mapElement?.addEventListener("map-visible", () => window.setTimeout(() => map?.invalidateSize(), 100));
-    map?.on("tileerror", () => {
-      status.textContent = "Map tiles could not be loaded. Place search may still be available.";
     });
     if (!window.L && status) {
       status.textContent = "The map is unavailable. Search results can still set a location pin.";

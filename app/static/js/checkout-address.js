@@ -158,6 +158,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (locationEditor) locationEditor.hidden = false;
       setEditorEnabled(true);
       if (savedSelect) savedSelect.value = "";
+      mapElement?.dispatchEvent(new Event("map-visible"));
     }
   };
 
