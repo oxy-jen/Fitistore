@@ -77,7 +77,6 @@
         <div class="checkout-summary-subtotal" data-checkout-subtotal-row hidden><span>Subtotal</span><strong data-checkout-subtotal>—</strong></div>
     <fieldset class="mpesa-payment-panel" data-payment-method>
       <legend>Payment method</legend>
-      <p class="mpesa-payment-intro">Choose Lipa na M-PESA (M-Pesa Express) or Send Money.</p>
       <div class="mpesa-payment-options">
         <label class="checkout-payment-choice">
           <input type="radio" name="payment_method" value="stk_push" {% if daraja_enabled %}checked{% else %}disabled{% endif %}>
@@ -91,10 +90,7 @@
       <div class="checkout-stk-fields mpesa-express-fields" data-stk-fields {% if not daraja_enabled %}hidden{% endif %}>
         <div class="checkout-mpesa-card">
           <img src="{{ url_for('static', filename='images/payments/mpesa-logo.png') }}" alt="M-PESA" width="160" height="84">
-          <p>Enter the phone number that will receive the M-PESA STK Push to complete payment.</p>
           <div class="checkout-floating-field"><input id="checkout-stk-phone" name="stk_phone" maxlength="20" type="tel" autocomplete="tel" {% if daraja_enabled %}required{% endif %} placeholder=" "><label for="checkout-stk-phone">M-PESA Phone Number <span class="checkout-field-required">*</span></label></div>
-          <small>Format: 07XXXXXXXX</small>
-          <p>Enter your PIN only in Safaricom's prompt. FityStores will never ask for your M-PESA PIN.</p>
         </div>
       </div>
       <div class="checkout-payment-fields mpesa-send-money-fields" data-manual-fields {% if daraja_enabled %}hidden{% endif %}>
@@ -104,17 +100,15 @@
             <span>Send Money to</span>
             {% if settings.payment_number %}<strong>{{ settings.payment_number }}</strong>{% else %}<strong>Contact FityStores to confirm the number.</strong>{% endif %}
           </div>
-          <p>{{ settings.payment_instructions or "Confirm the payment amount and recipient with FityStores before sending." }}</p>
           <div class="checkout-floating-field"><input id="checkout-payer-name" name="mpesa_payer_name" maxlength="120" autocomplete="name" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder=" "><label for="checkout-payer-name">M-PESA payer name <span class="checkout-field-required">*</span></label></div>
           <div class="checkout-floating-field"><input id="checkout-payer-phone" name="mpesa_payer_phone" maxlength="40" type="tel" autocomplete="tel" data-manual-required {% if not daraja_enabled %}required{% endif %} placeholder=" "><label for="checkout-payer-phone">Phone number used to pay <span class="checkout-field-required">*</span></label></div>
           <div class="checkout-floating-field"><input id="checkout-payment-reference" name="payment_reference" maxlength="120" placeholder=" "><label for="checkout-payment-reference">Transaction code (if already paid)</label></div>
           <label class="checkout-file-field">Payment screenshot (optional)<input name="payment_proof" type="file" accept="image/*"></label>
         </div>
       </div>
-      <p class="mpesa-payment-safety">A Send Money reference or screenshot is not payment confirmation. FityStores verifies manual payments. Never share your M-Pesa PIN. <a href="{{ url_for('public.payment_policy') }}">Payment information</a></p>
+      <p class="mpesa-payment-safety">Manual payments are verified. Never share your M-Pesa PIN.</p>
     </fieldset>
-    <p class="checkout-policy-links">Review <a href="{{ url_for('public.delivery_policy') }}">delivery and collection</a>, <a href="{{ url_for('public.returns_policy') }}">returns</a>, and <a href="{{ url_for('public.terms') }}">terms</a>.</p>
-    <p class="checkout-review-hint">After reviewing your order, click Continue to submit it.</p>
+    <p class="checkout-policy-links"><a href="{{ url_for('public.delivery_policy') }}">Delivery</a> · <a href="{{ url_for('public.returns_policy') }}">Returns</a> · <a href="{{ url_for('public.terms') }}">Terms</a> · <a href="{{ url_for('public.payment_policy') }}">Payment</a></p>
     <button class="btn primary checkout-submit" type="submit"><span>Review order and continue</span></button>
     </aside>
   </form>

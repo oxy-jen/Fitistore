@@ -3677,9 +3677,11 @@ def test_nearby_delivery_checkout_saves_private_map_destination_and_staff_update
     assert b'name="mpesa_payer_name"' in checkout_page.data
     assert b'name="mpesa_payer_phone"' in checkout_page.data
     assert b'name="payment_reference"' in checkout_page.data
-    assert b"Enter your PIN only in Safaricom" in checkout_page.data
+    assert b"Never share your M-Pesa PIN." in checkout_page.data
+    assert b"Enter the phone number that will receive" not in checkout_page.data
+    assert b"Format: 07XXXXXXXX" not in checkout_page.data
     assert b"Review order and continue" in checkout_page.data
-    assert b"After reviewing your order, click" in checkout_page.data
+    assert b"After reviewing your order, click" not in checkout_page.data
     assert b"checkout-payment-cta-v3" in checkout_page.data
     assert b'name="payment_idempotency_key"' in checkout_page.data
     assert b'id="delivery-map"' in checkout_page.data
@@ -5134,9 +5136,10 @@ def test_checkout_and_policy_pages_show_current_store_terms(client, app):
     assert b"Meet at the confirmed Othaya collection point." in checkout.data
     assert b"Nearby delivery is arranged by contacting the seller." in checkout.data
     assert b"KSh 50" in checkout.data
-    assert b"Confirm availability, then use the configured manual M-Pesa payment number." in checkout.data
+    assert b"Confirm availability, then use the configured manual M-Pesa payment number." not in checkout.data
     assert b"254700000000" in checkout.data
     assert b"Never share your M-Pesa PIN." in checkout.data
+    assert b"Manual payments are verified." in checkout.data
     assert b"/returns-policy" in checkout.data
 
     delivery = client.get("/delivery-policy")
