@@ -1,6 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
 {% set values = form_data or {} %}
+{% set preview_eyebrow = values.get('eyebrow', banner.eyebrow if banner else '') %}
+{% set preview_heading = values.get('heading', banner.heading if banner else '') %}
+{% set preview_heading_accent = values.get('heading_accent', banner.heading_accent if banner else '') %}
+{% set preview_description = values.get('description', banner.description if banner else '') %}
+{% set preview_theme = values.get('theme', banner.theme if banner else 'dark') %}
+{% set preview_text_background = values.get('text_background', banner.text_background if banner else 'transparent') %}
+{% set preview_button_label = values.get('button_label', banner.button_label if banner else '') %}
+{% set preview_secondary_button_label = values.get('secondary_button_label', banner.secondary_button_label if banner else '') %}
 <section class="page-head admin-head">
   <div>
     <p class="eyebrow">Storefront content</p>
@@ -14,6 +22,44 @@
 
 <form class="storefront-banner-edit-form" method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <section class="form-card storefront-banner-preview-card">
+    <div class="storefront-banner-preview-heading">
+      <div>
+        <p class="eyebrow">Live storefront preview</p>
+        <h2>Drag the banner text to position it</h2>
+        <p>Preview the image, text, background and height together. The image stays fully visible; darkening is off unless you choose it.</p>
+      </div>
+      <div class="storefront-banner-preview-modes" role="group" aria-label="Preview size">
+        <button class="btn" type="button" data-banner-preview-mode="desktop" aria-pressed="true">Desktop</button>
+        <button class="btn" type="button" data-banner-preview-mode="mobile" aria-pressed="false">Mobile</button>
+      </div>
+    </div>
+    <div class="storefront-banner-preview-stage" data-preview-stage data-preview-size="desktop">
+      <div class="market-banner home-banner storefront-banner-live-preview{% if full_width %} storefront-banner-live-preview--full{% endif %}"
+           data-banner-preview
+           style="--banner-height: {{ banner.banner_height_px if banner else 340 }}px;">
+        <article class="home-banner-slide home-banner-slide--{{ preview_theme }}{% if not (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) %} home-banner-slide--image-only{% endif %}{% if full_width %} storefront-banner-live-preview__slide--full{% endif %}"
+                 data-banner-preview-slide
+                 style="--banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%; --banner-text-x: {{ banner.text_position_x if banner else 28 }}%; --banner-text-y: {{ banner.text_position_y if banner else 50 }}%; --banner-darken: {{ (banner.overlay_opacity if banner else 0) / 100 }};">
+          <img class="home-banner-photo" data-banner-preview-image alt="{{ banner.image_alt or banner.name if banner else 'Banner preview' }}"
+               {% if image_url %}src="{{ image_url }}"{% else %}hidden{% endif %}>
+          <div class="storefront-banner-preview-copy home-banner-copy{% if preview_text_background == 'white' %} home-banner-copy--white{% endif %}"
+               data-banner-preview-copy
+               data-theme="{{ preview_theme }}"
+               style="--banner-copy-background: {{ '#fff' if preview_text_background == 'white' else 'transparent' }};">
+            <p class="eyebrow" data-preview-eyebrow{% if not preview_eyebrow %} hidden{% endif %}>{{ preview_eyebrow }}</p>
+            <h2 data-preview-heading{% if not (preview_heading or preview_heading_accent) %} hidden{% endif %}><span data-preview-heading-main{% if not preview_heading %} hidden{% endif %}>{{ preview_heading }}</span><br data-preview-heading-break{% if not (preview_heading and preview_heading_accent) %} hidden{% endif %}><span data-preview-heading-accent{% if not preview_heading_accent %} hidden{% endif %}>{{ preview_heading_accent }}</span></h2>
+            <p data-preview-description{% if not preview_description %} hidden{% endif %}>{{ preview_description }}</p>
+            <div class="actions" data-preview-actions{% if not (preview_button_label or preview_secondary_button_label) %} hidden{% endif %}>
+              <span class="btn primary" data-preview-button{% if not preview_button_label %} hidden{% endif %}><span data-preview-button-label>{{ preview_button_label }}</span> <span aria-hidden="true">→</span></span>
+              <span class="btn home-track-button" data-preview-secondary-button{% if not preview_secondary_button_label %} hidden{% endif %}>{{ preview_secondary_button_label }}</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <div class="storefront-banner-edit-grid">
     <section class="form-card">
       <label>Internal banner name
@@ -41,19 +87,20 @@
       </label>
       <label>Text theme
         <select name="theme">
-          <option value="dark" {% if values.get('theme', banner.theme if banner else 'dark') == 'dark' %}selected{% endif %}>Light text for a darker image</option>
-          <option value="light" {% if values.get('theme', banner.theme if banner else 'dark') == 'light' %}selected{% endif %}>Dark text for a lighter image</option>
+          <option value="dark" {% if values.get('theme', banner.theme if banner else 'dark') == 'dark' %}selected{% endif %}>Light text</option>
+          <option value="light" {% if values.get('theme', banner.theme if banner else 'dark') == 'light' %}selected{% endif %}>Dark text</option>
+        </select>
+      </label>
+      <label>Text background
+        <select name="text_background" data-banner-text-background>
+          <option value="transparent" {% if values.get('text_background', banner.text_background if banner else 'transparent') == 'transparent' %}selected{% endif %}>Transparent</option>
+          <option value="white" {% if values.get('text_background', banner.text_background if banner else 'transparent') == 'white' %}selected{% endif %}>White (#fff)</option>
         </select>
       </label>
     </section>
 
     <section class="form-card">
       <h2>Banner image</h2>
-      <div class="storefront-banner-form-preview" data-banner-preview
-           style="--banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%;">
-        <img data-banner-preview-image alt="{{ banner.image_alt or banner.name if banner else 'Banner preview' }}"
-             {% if image_url %}src="{{ image_url }}"{% else %}hidden{% endif %}>
-      </div>
       <label>{{ 'Replace image' if banner else 'Image' }}
         <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" data-banner-image-upload {% if not banner %}required{% endif %}>
         <small>{% if banner %}Leave empty to keep the current image.{% else %}Choose a JPG, PNG, WebP, or GIF image.{% endif %}</small>
@@ -65,12 +112,12 @@
         </span>
         <small>Choose the desktop banner height. It scales to fit smaller screens.</small>
       </label>
-      <label>Image zoom
+      <label>Image scale
         <span class="storefront-banner-adjustment">
-          <input type="range" name="image_zoom_percent" min="50" max="200" step="1" value="{{ values.get('image_zoom_percent', banner.image_zoom_percent if banner else 100) }}" data-banner-zoom>
+          <input type="range" name="image_zoom_percent" min="50" max="100" step="1" value="{{ values.get('image_zoom_percent', banner.image_zoom_percent if banner else 100) }}" data-banner-zoom>
           <output data-banner-zoom-value>{{ values.get('image_zoom_percent', banner.image_zoom_percent if banner else 100) }}%</output>
         </span>
-        <small>100% shows the image at its original fit. Increase to zoom in or reduce to show more space around it.</small>
+        <small>100% keeps the full image visible. Lower values add space around it.</small>
       </label>
       <label>Horizontal position
         <span class="storefront-banner-adjustment">
@@ -83,6 +130,25 @@
           <input type="range" name="image_offset_y" min="-50" max="50" step="1" value="{{ values.get('image_offset_y', banner.image_offset_y if banner else 0) }}" data-banner-offset-y>
           <output data-banner-offset-y-value>{{ values.get('image_offset_y', banner.image_offset_y if banner else 0) }}%</output>
         </span>
+      </label>
+      <label>Text horizontal position
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="text_position_x" min="0" max="100" step="1" value="{{ values.get('text_position_x', banner.text_position_x if banner else 28) }}" data-banner-text-x>
+          <output data-banner-text-x-value>{{ values.get('text_position_x', banner.text_position_x if banner else 28) }}%</output>
+        </span>
+      </label>
+      <label>Text vertical position
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="text_position_y" min="0" max="100" step="1" value="{{ values.get('text_position_y', banner.text_position_y if banner else 50) }}" data-banner-text-y>
+          <output data-banner-text-y-value>{{ values.get('text_position_y', banner.text_position_y if banner else 50) }}%</output>
+        </span>
+      </label>
+      <label>Darken image
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="overlay_opacity" min="0" max="80" step="1" value="{{ values.get('overlay_opacity', banner.overlay_opacity if banner else 0) }}" data-banner-darken>
+          <output data-banner-darken-value>{{ values.get('overlay_opacity', banner.overlay_opacity if banner else 0) }}%</output>
+        </span>
+        <small>0% leaves the image unchanged.</small>
       </label>
       <label>Image description
         <input type="text" name="image_alt" maxlength="255" value="{{ values.get('image_alt', banner.image_alt if banner else '') }}" placeholder="Describe the important content in the image">

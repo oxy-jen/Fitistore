@@ -86,12 +86,21 @@ def _form_values(*, default_name=""):
     if theme not in {"dark", "light"}:
         return None, "Choose a valid text theme."
     values["theme"] = theme
+    text_background = (
+        request.form.get("text_background") or "transparent"
+    ).strip().lower()
+    if text_background not in {"transparent", "white"}:
+        return None, "Choose a valid text background."
+    values["text_background"] = text_background
 
     for field, minimum, maximum, default, label in (
-        ("image_zoom_percent", 50, 200, 100, "Image zoom"),
+        ("image_zoom_percent", 50, 100, 100, "Image scale"),
         ("image_offset_x", -50, 50, 0, "Horizontal image position"),
         ("image_offset_y", -50, 50, 0, "Vertical image position"),
         ("banner_height_px", 240, 720, 340, "Banner height"),
+        ("text_position_x", 0, 100, 28, "Text horizontal position"),
+        ("text_position_y", 0, 100, 50, "Text vertical position"),
+        ("overlay_opacity", 0, 80, 0, "Image darkening"),
     ):
         raw_value = (request.form.get(field) or str(default)).strip()
         try:
@@ -146,18 +155,23 @@ def register_storefront_banner_routes(
         return page if page in STOREFRONT_BANNER_PAGES else "home"
 
     def render_banner_form(*, banner=None, form_data=None, status=200):
+        preview_page = (
+            form_data.get("page_identifier")
+            if form_data
+            else (banner.page_identifier if banner else selected_page())
+        )
+        setting = StorefrontBannerSettings.query.filter_by(
+            page_identifier=preview_page
+        ).first()
         return render_template(
             "admin/storefront_banner_form.html",
             title="Edit storefront banner" if banner else "Add storefront banner",
             banner=banner,
             form_data=form_data or {},
             pages=STOREFRONT_BANNER_PAGES,
-            page=(
-                form_data.get("page_identifier")
-                if form_data
-                else (banner.page_identifier if banner else selected_page())
-            ),
+            page=preview_page,
             image_url=storefront_banner_image_url(banner) if banner else "",
+            full_width=setting.full_width if setting else True,
         ), status
 
     def read_banner_upload():
@@ -243,6 +257,7 @@ def register_storefront_banner_routes(
                 else STOREFRONT_BANNER_DEFAULT_INTERVAL_MS // 1000
             ),
             is_managed=setting.is_managed if setting else False,
+            full_width=setting.full_width if setting else True,
         )
 
     @admin_bp.post("/storefront-banners/settings")
@@ -271,6 +286,7 @@ def register_storefront_banner_routes(
                 db.session.add(setting)
             setting.interval_ms = interval * 1000
             setting.is_managed = request.form.get("is_managed") == "1"
+            setting.full_width = request.form.get("full_width") == "1"
             db.session.commit()
         except SQLAlchemyError as exc:
             db.session.rollback()

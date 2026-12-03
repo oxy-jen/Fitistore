@@ -1107,6 +1107,47 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-banner-slide--image-only .home-banner-image-actions .btn.primary{border:2px solid rgba(255,255,255,.92);box-shadow:0 4px 16px rgba(0,0,0,.4)}
 .home-banner-slide--image-only .home-banner-image-actions .home-track-button{border-color:rgba(255,255,255,.84);background:rgba(12,13,16,.72);color:#fff}
 
+/* Managed banners keep the complete image visible and use only admin-selected overlays. */
+.storefront-banner-carousel{width:100%;max-width:none;height:var(--banner-height,340px);min-height:0;padding:0;overflow:hidden;background:#fff;color:#17191d}
+.storefront-banner-carousel[data-banner-full-width]{width:100vw;max-width:100vw;margin-inline:calc(50% - 50vw);border-radius:0}
+.storefront-banner-carousel .home-banner-slide{display:block;padding:0;background:#fff}
+.storefront-banner-carousel .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));transform:scale(min(var(--banner-image-zoom,1),1));filter:none;background:#fff}
+.storefront-banner-carousel:hover .home-banner-photo{transform:scale(min(var(--banner-image-zoom,1),1))}
+.storefront-banner-carousel .home-banner-slide::before{display:block;background:rgba(0,0,0,var(--banner-darken,0));}
+.storefront-banner-carousel .home-banner-copy{position:absolute;left:var(--banner-text-x,28%);top:var(--banner-text-y,50%);z-index:3;width:min(52%,560px);max-width:560px;max-height:100%;overflow:auto;padding:0;transform:translateY(-50%);pointer-events:none}
+.storefront-banner-carousel .home-banner-slide--dark .home-banner-copy h1,
+.storefront-banner-carousel .home-banner-slide--dark .home-banner-copy h2{color:#fff}
+.storefront-banner-carousel .home-banner-slide--light .home-banner-copy h1,
+.storefront-banner-carousel .home-banner-slide--light .home-banner-copy h2{color:#17191d}
+.storefront-banner-carousel .home-banner-slide--dark .home-banner-copy>p:not(.eyebrow){color:rgba(255,255,255,.88)}
+.storefront-banner-carousel .home-banner-slide--light .home-banner-copy>p:not(.eyebrow){color:#42474e}
+.storefront-banner-carousel .home-banner-copy--white{padding:clamp(.85rem,2vw,1.35rem);border-radius:8px;background:#fff;color:#17191d}
+.storefront-banner-carousel .home-banner-copy--white h1,
+.storefront-banner-carousel .home-banner-copy--white h2,
+.storefront-banner-carousel .home-banner-copy--white>p:not(.eyebrow){color:#17191d}
+.storefront-banner-carousel .home-banner-copy--white .eyebrow{border-color:rgba(229,35,53,.35);background:#fff;color:#b51d2b}
+.storefront-banner-carousel .home-banner-copy .actions{pointer-events:auto}
+.storefront-banner-carousel .storefront-banner-slide-link{position:absolute;inset:0;z-index:2}
+.storefront-banner-carousel .home-banner-image-actions{z-index:3}
+.storefront-banner-carousel .home-banner-slide--image-only::before{display:block}
+.storefront-banner-carousel .home-banner-slide--image-only .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));filter:none}
+.storefront-banner-carousel .home-banner-slide--image-only .home-banner-image-actions .btn{pointer-events:auto}
+.storefront-banner-carousel .home-banner-slide--image-only .home-banner-image-actions{pointer-events:none}
+.storefront-banner-carousel .home-banner-slide--image-only .home-banner-image-actions .actions{pointer-events:auto}
+.storefront-banner-carousel .storefront-banner-heading-main{color:inherit}
+@media(max-width:720px){
+  .storefront-banner-carousel{height:var(--banner-height,340px);border-radius:13px}
+  .storefront-banner-carousel[data-banner-full-width]{border-radius:0}
+  .storefront-banner-carousel .home-banner-slide{padding:0}
+  .storefront-banner-carousel .home-banner-copy{width:min(90%,420px);max-width:90%;max-height:100%;overflow:auto}
+  .storefront-banner-carousel .home-banner h1,.storefront-banner-carousel .home-banner h2{font-size:clamp(1.35rem,6.8vw,2.4rem)}
+  .storefront-banner-carousel .home-banner-copy>p:not(.eyebrow){font-size:.88rem}
+}
+.storefront-banner-preview-stage[data-preview-size="mobile"] .storefront-banner-live-preview .home-banner-copy{width:min(90%,420px);max-width:90%}
+.storefront-banner-preview-stage[data-preview-size="mobile"] .storefront-banner-live-preview .home-banner h1,
+.storefront-banner-preview-stage[data-preview-size="mobile"] .storefront-banner-live-preview .home-banner h2{font-size:clamp(1.35rem,6.8vw,2.4rem)}
+.storefront-banner-preview-stage[data-preview-size="mobile"] .storefront-banner-live-preview .home-banner-copy>p:not(.eyebrow){font-size:.88rem}
+
 /* Compact upcoming-stock strip with the campaign image and horizontally scrollable thumbnails. */
 .upcoming-strip{margin:0 clamp(1rem,4vw,3rem);padding:.7rem .85rem;border:1px solid #e8edf1;border-radius:12px;background:linear-gradient(100deg,#fff 0%,#f7f9fb 65%,#eef8f3 100%)}
 .upcoming-feature-layout{display:grid;grid-template-columns:minmax(130px,165px) minmax(220px,.92fr) minmax(0,1.55fr);align-items:center;gap:clamp(.65rem,1.5vw,1.15rem);min-width:0}

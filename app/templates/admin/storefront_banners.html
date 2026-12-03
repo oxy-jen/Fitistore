@@ -44,6 +44,11 @@
       Use managed banners for this page
       <small>When enabled, published banners replace the built-in hero on Home, Shop, and Upcoming pages.</small>
     </label>
+    <label class="storefront-banner-managed-toggle">
+      <input type="checkbox" name="full_width" value="1" {% if full_width %}checked{% endif %}>
+      Fill the page width
+      <small>Show the hero edge-to-edge instead of keeping it inside the page content width.</small>
+    </label>
     <button class="btn" type="submit">Save page settings</button>
   </form>
 

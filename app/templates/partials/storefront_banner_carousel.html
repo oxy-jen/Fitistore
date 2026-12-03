@@ -1,6 +1,7 @@
 {% set first_banner = storefront_banners[0].banner %}
 {% set first_banner_has_overlay_copy = first_banner.eyebrow or first_banner.heading or first_banner.heading_accent or first_banner.description %}
 <div class="market-banner home-banner storefront-banner-carousel"
+     {% if storefront_banner_full_width %}data-banner-full-width{% endif %}
      data-home-banner
      data-interval="{{ storefront_banner_interval }}"
      style="--banner-height: {{ first_banner.banner_height_px }}px;"
@@ -11,10 +12,11 @@
   {% set banner = row.banner %}
   {% set banner_has_overlay_copy = banner.eyebrow or banner.heading or banner.heading_accent or banner.description %}
   {% set banner_label = banner.eyebrow or banner.heading or banner.heading_accent or banner.image_alt or banner.name %}
+  {% set banner_destination = banner.button_url or banner.secondary_button_url %}
   <article class="home-banner-slide{% if banner_has_overlay_copy %} home-banner-slide--{{ banner.theme }}{% else %} home-banner-slide--image-only{% endif %}{% if loop.first %} is-active{% endif %}"
            data-home-banner-slide
            data-banner-height="{{ banner.banner_height_px }}"
-           style="--banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%;"
+           style="--banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%; --banner-text-x: {{ banner.text_position_x }}%; --banner-text-y: {{ banner.text_position_y }}%; --banner-darken: {{ banner.overlay_opacity / 100 }};"
            aria-label="{{ loop.index }} of {{ storefront_banners|length }}: {{ banner_label }}"
            aria-hidden="{{ 'false' if loop.first else 'true' }}"
            {% if not loop.first %}hidden inert{% endif %}>
@@ -22,14 +24,17 @@
          src="{{ row.image_url }}"
          alt="{{ banner.image_alt or banner.name }}"
          {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+    {% if banner_destination %}
+    <a class="storefront-banner-slide-link" href="{{ banner_destination }}" aria-label="View {{ banner_label }}"></a>
+    {% endif %}
     {% if banner_has_overlay_copy %}
-    <div class="home-banner-copy">
+    <div class="home-banner-copy{% if banner.text_background == 'white' %} home-banner-copy--white{% endif %}">
       {% if banner.eyebrow %}<p class="eyebrow">{{ banner.eyebrow }}</p>{% endif %}
       {% if banner.heading or banner.heading_accent %}
       {% if storefront_banner_page in ['home', 'shop', 'upcoming'] and loop.first %}
-      <h1>{% if banner.heading %}{{ banner.heading }}{% endif %}{% if banner.heading_accent %}{% if banner.heading %}<br>{% endif %}<span>{{ banner.heading_accent }}</span>{% endif %}</h1>
+      <h1>{% if banner.heading %}<span class="storefront-banner-heading-main">{{ banner.heading }}</span>{% endif %}{% if banner.heading_accent %}{% if banner.heading %}<br>{% endif %}<span>{{ banner.heading_accent }}</span>{% endif %}</h1>
       {% else %}
-      <h2>{% if banner.heading %}{{ banner.heading }}{% endif %}{% if banner.heading_accent %}{% if banner.heading %}<br>{% endif %}<span>{{ banner.heading_accent }}</span>{% endif %}</h2>
+      <h2>{% if banner.heading %}<span class="storefront-banner-heading-main">{{ banner.heading }}</span>{% endif %}{% if banner.heading_accent %}{% if banner.heading %}<br>{% endif %}<span>{{ banner.heading_accent }}</span>{% endif %}</h2>
       {% endif %}
       {% endif %}
       {% if banner.description %}<p>{{ banner.description }}</p>{% endif %}

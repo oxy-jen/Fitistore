@@ -170,6 +170,10 @@ class StorefrontBanner(TimestampMixin, db.Model):
     image_offset_x = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     image_offset_y = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     banner_height_px = db.Column(db.Integer, nullable=False, default=340, server_default="340")
+    text_position_x = db.Column(db.Integer, nullable=False, default=28, server_default="28")
+    text_position_y = db.Column(db.Integer, nullable=False, default=50, server_default="50")
+    overlay_opacity = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    text_background = db.Column(db.String(16), nullable=False, default="transparent", server_default="transparent")
     theme = db.Column(db.String(8), nullable=False, default="dark", server_default="dark")
     button_label = db.Column(db.String(60), nullable=False, default="", server_default="")
     button_url = db.Column(db.String(1000), nullable=False, default="", server_default="")
@@ -182,7 +186,7 @@ class StorefrontBanner(TimestampMixin, db.Model):
     __table_args__ = (
         CheckConstraint("theme IN ('dark','light')", name="ck_storefront_banner_theme"),
         CheckConstraint(
-            "image_zoom_percent BETWEEN 50 AND 200",
+            "image_zoom_percent BETWEEN 50 AND 100",
             name="ck_storefront_banner_image_zoom",
         ),
         CheckConstraint(
@@ -197,6 +201,22 @@ class StorefrontBanner(TimestampMixin, db.Model):
             "banner_height_px BETWEEN 240 AND 720",
             name="ck_storefront_banner_height",
         ),
+        CheckConstraint(
+            "text_position_x BETWEEN 0 AND 100",
+            name="ck_storefront_banner_text_position_x",
+        ),
+        CheckConstraint(
+            "text_position_y BETWEEN 0 AND 100",
+            name="ck_storefront_banner_text_position_y",
+        ),
+        CheckConstraint(
+            "overlay_opacity BETWEEN 0 AND 80",
+            name="ck_storefront_banner_overlay_opacity",
+        ),
+        CheckConstraint(
+            "text_background IN ('transparent', 'white')",
+            name="ck_storefront_banner_text_background",
+        ),
         CheckConstraint("display_order >= 0", name="ck_storefront_banner_order_nonnegative"),
     )
 
@@ -206,6 +226,7 @@ class StorefrontBannerSettings(db.Model):
     page_identifier = db.Column(db.String(40), primary_key=True)
     interval_ms = db.Column(db.Integer, nullable=False, default=7500, server_default="7500")
     is_managed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    full_width = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     __table_args__ = (
         CheckConstraint("interval_ms BETWEEN 5000 AND 120000", name="ck_storefront_banner_interval"),

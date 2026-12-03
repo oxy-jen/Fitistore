@@ -240,6 +240,8 @@ def _create_banner_schema(connection):
         checkfirst=True,
     )
     _add_image_adjustment_columns(connection)
+    _add_banner_text_columns(connection)
+    _add_banner_settings_columns(connection)
     _seed_initial_content(connection)
     _validate_schema(connection)
 
@@ -262,6 +264,38 @@ def _add_image_adjustment_columns(connection):
             f"ADD COLUMN {column_name} INTEGER NOT NULL DEFAULT {default}"
         )
         columns.add(column_name)
+
+
+def _add_banner_text_columns(connection):
+    columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(StorefrontBanner.__tablename__)
+    }
+    for column_name, declaration in (
+        ("text_position_x", "INTEGER NOT NULL DEFAULT 28"),
+        ("text_position_y", "INTEGER NOT NULL DEFAULT 50"),
+        ("overlay_opacity", "INTEGER NOT NULL DEFAULT 0"),
+        ("text_background", "VARCHAR(16) NOT NULL DEFAULT 'transparent'"),
+    ):
+        if column_name in columns:
+            continue
+        connection.exec_driver_sql(
+            f"ALTER TABLE {StorefrontBanner.__tablename__} "
+            f"ADD COLUMN {column_name} {declaration}"
+        )
+        columns.add(column_name)
+
+
+def _add_banner_settings_columns(connection):
+    columns = {
+        column["name"]
+        for column in inspect(connection).get_columns(StorefrontBannerSettings.__tablename__)
+    }
+    if "full_width" not in columns:
+        connection.exec_driver_sql(
+            f"ALTER TABLE {StorefrontBannerSettings.__tablename__} "
+            "ADD COLUMN full_width BOOLEAN NOT NULL DEFAULT TRUE"
+        )
 
 
 def ensure_storefront_banner_schema(engine=None):
@@ -329,6 +363,7 @@ def storefront_banner_context(page_identifier):
         "storefront_banner_schema_ready": storefront_banner_schema_ready(),
         "storefront_banner_initialized": False,
         "storefront_banner_managed": False,
+        "storefront_banner_full_width": True,
         "storefront_banners": [],
         "storefront_banner_interval": STOREFRONT_BANNER_DEFAULT_INTERVAL_MS,
     }
@@ -342,6 +377,7 @@ def storefront_banner_context(page_identifier):
             return context
         context["storefront_banner_initialized"] = True
         context["storefront_banner_managed"] = settings.is_managed
+        context["storefront_banner_full_width"] = settings.full_width
         context["storefront_banner_interval"] = settings.interval_ms
         if settings.is_managed:
             banners = StorefrontBanner.query.filter_by(
