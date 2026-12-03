@@ -3020,7 +3020,7 @@ def test_send_money_checkout_submits_order_for_admin_without_whatsapp(client, ap
     })
     assert rv.status_code == 200
     assert b"Order sent to FityStores" in rv.data
-    assert b"no WhatsApp message is needed" in rv.data
+    assert b"no WhatsApp message is needed" not in rv.data
     assert b"staff must verify the receipt and amount" in rv.data
     assert b"Open tracking" in rv.data
     assert b"Open WhatsApp" not in rv.data
@@ -3029,6 +3029,10 @@ def test_send_money_checkout_submits_order_for_admin_without_whatsapp(client, ap
     assert b"Keep it private; do not share it publicly." in rv.data
     assert b"A payment reference or screenshot alone does not confirm payment." in rv.data
     assert b"payment-policy" in rv.data
+    assert b"Payment reconciliation" in rv.data
+    assert b"receipt-next" not in rv.data
+    assert b"Admin &gt; Orders" not in rv.data
+    assert b"Open your private tracking page for order progress." not in rv.data
     with app.app_context():
         order = Order.query.one()
         assert order.payment_status == "Payment reported"

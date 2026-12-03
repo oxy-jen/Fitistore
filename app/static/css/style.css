@@ -638,6 +638,8 @@ input,select,textarea,button{max-width:100%}
 .shop-banner{background:linear-gradient(105deg,#f0f1f2 0%,#f8f7f7 39%,#f4eeee 72%,#f7f7f7 100%)}
 .shop-banner-products::before{position:absolute;inset:0 auto 0 0;z-index:1;width:58%;background:linear-gradient(90deg,#f7f5f5 0%,rgba(247,245,245,.97) 20%,rgba(247,245,245,.82) 43%,rgba(247,245,245,.48) 68%,rgba(247,245,245,.16) 88%,transparent 100%);content:"";pointer-events:none}
 .shop-banner-products .shop-banner-photo{z-index:0}
+
+.receipt-payment-step{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:start;gap:.65rem;margin:0;padding:.7rem .8rem;border-left:3px solid #168449;background:#f4f8f5;color:#39453d;font-size:.88rem;line-height:1.5}.receipt-payment-step span:first-child{color:#168449;font-weight:800}
 /* Compact treatment for the homepage Fresh Arrivals / Featured Picks rail. */
 .featured-showcase .marquee-item{width:205px;flex:0 0 205px}
 .featured-showcase .fresh-arrival-product-card .product-image{aspect-ratio:1/1;margin:.4rem .4rem 0;background:#fff}
