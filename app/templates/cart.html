@@ -1,10 +1,27 @@
 {% extends "base.html" %}{% block content %}
-<section class="page-head cart-page-head"><h1>Your cart</h1><p>Review stock, adjust quantities, save items for later, and choose collection or delivery before checkout.</p></section>
-<div id="cart-app" class="cart-panel">
-  <div class="fity-cart-loading" role="status" aria-busy="true">
-    <span class="fity-skeleton-sr-only">Loading your cart</span>
-    <div class="fity-cart-loading-row" aria-hidden="true"><span class="fity-skeleton-block fity-cart-loading-row__check"></span><span class="fity-skeleton-block fity-cart-loading-row__image"></span><span class="fity-cart-loading-row__copy"><span class="fity-skeleton-block"></span><span class="fity-skeleton-block"></span></span><span class="fity-skeleton-block fity-cart-loading-row__price"></span></div>
-    <div class="fity-cart-loading-row" aria-hidden="true"><span class="fity-skeleton-block fity-cart-loading-row__check"></span><span class="fity-skeleton-block fity-cart-loading-row__image"></span><span class="fity-cart-loading-row__copy"><span class="fity-skeleton-block"></span><span class="fity-skeleton-block"></span></span><span class="fity-skeleton-block fity-cart-loading-row__price"></span></div>
+<section class="cart-page" aria-label="Shopping cart">
+  <div id="cart-app" class="cart-panel">
+    <div class="cart-layout cart-layout--loading" role="status" aria-busy="true">
+      <section class="cart-main-column">
+        <header class="cart-main-heading">
+          <h1 id="cart-title">Shopping Cart</h1>
+        </header>
+        <div class="cart-column-head" aria-hidden="true">
+          <span>Product details</span><span>Quantity</span><span>Price</span><span>Total</span>
+        </div>
+        <div class="fity-cart-loading">
+          <span class="fity-skeleton-sr-only">Loading your cart</span>
+          <div class="fity-cart-loading-row" aria-hidden="true"><span class="fity-skeleton-block fity-cart-loading-row__check"></span><span class="fity-skeleton-block fity-cart-loading-row__image"></span><span class="fity-cart-loading-row__copy"><span class="fity-skeleton-block"></span><span class="fity-skeleton-block"></span></span><span class="fity-skeleton-block fity-cart-loading-row__price"></span></div>
+          <div class="fity-cart-loading-row" aria-hidden="true"><span class="fity-skeleton-block fity-cart-loading-row__check"></span><span class="fity-skeleton-block fity-cart-loading-row__image"></span><span class="fity-cart-loading-row__copy"><span class="fity-skeleton-block"></span><span class="fity-skeleton-block"></span></span><span class="fity-skeleton-block fity-cart-loading-row__price"></span></div>
+        </div>
+      </section>
+      <aside class="cart-order-summary" aria-hidden="true">
+        <h2>Order Summary</h2>
+        <span class="fity-skeleton-block cart-summary-skeleton"></span>
+        <span class="fity-skeleton-block cart-summary-skeleton"></span>
+        <span class="fity-skeleton-block cart-summary-skeleton cart-summary-skeleton--total"></span>
+      </aside>
+    </div>
   </div>
-</div>
+</section>
 {% endblock %}
