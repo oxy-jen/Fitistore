@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block content %}
+<section class="page-head">
+  <div><h1>Product and variation codes</h1><p>A consistent internal code keeps stock, product records, and fulfilment organized.</p></div>
+  <a class="btn" href="{{ url_for('admin.products') }}">Back to products</a>
+</section>
+<section class="form-card product-code-guide">
+  <h2>Fity code rule</h2>
+  <p><strong>Product:</strong> <code>FS-000009</code></p>
+  <p><strong>Variation:</strong> <code>FS-000009-V000123</code></p>
+  <p>The numbers are database IDs, padded to six digits. Each saved product and variation has a stable, unique code. Renaming a product or changing its colour/size does not change the code. Leave a code blank on the edit form to generate it automatically.</p>
+  <p>These are <strong>SKUs</strong> for Fity inventory and order fulfilment. They are not barcodes or GS1 GTINs. Keep a SKU unchanged once it is printed on labels or shared with suppliers.</p>
+  <h2>Existing catalogue</h2>
+  <p>{{ products|length }} products and {{ variant_count }} variations are currently saved. Regenerating replaces their existing product and variation codes with the Fity format.</p>
+  {% if products %}
+  <div class="table-wrap"><table><thead><tr><th>Product</th><th>Current code</th><th>New product code</th><th>Variation codes</th></tr></thead><tbody>
+    {% for product in products %}
+    <tr><td>{{ product.name }}</td><td>{{ product.sku or 'Not assigned' }}</td><td><code>FS-{{ '%06d'|format(product.id) }}</code></td><td>{% set product_variants = variants_by_product.get(product.id, []) %}{% if product_variants %}{% for variant in product_variants %}<span class="product-code-guide-variant">{{ variant.label }}: <code>FS-{{ '%06d'|format(product.id) }}-V{{ '%06d'|format(variant.id) }}</code></span>{% endfor %}{% else %}No variations{% endif %}</td></tr>
+    {% endfor %}
+  </tbody></table></div>
+  {% endif %}
+  <aside class="notice product-code-guide-warning">
+    <strong>Before regenerating:</strong> this replaces every current product and variation code. Existing order-line snapshots remain unchanged, but update any external spreadsheets or Cloudinary import mappings that match on SKU.
+  </aside>
+  <form method="post" class="product-code-guide-action">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Type <code>REGENERATE</code> to confirm<input name="confirm" required autocomplete="off"></label>
+    <button class="btn danger" type="submit">Regenerate all product and variation codes</button>
+  </form>
+</section>
+{% endblock %}

@@ -838,7 +838,9 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
 .product-page .product-rich-description{color:#454c57;line-height:1.7;overflow-wrap:anywhere}
 .product-page .product-rich-description h2,.product-page .product-rich-description h3{margin:1rem 0 .4rem;color:#242933}
 .product-page .product-rich-description ul,.product-page .product-rich-description ol{padding-left:1.35rem}
-.product-page .product-rich-description img{max-width:100%;height:auto;border-radius:8px}
+.product-page .product-rich-description figure{max-width:100%;margin:.9rem 0}
+.product-page .product-rich-description img{display:block;width:auto;max-width:100%;height:auto;max-height:none;margin:0 auto;border-radius:8px;object-fit:contain}
+.product-page .product-rich-description figcaption{margin-top:.35rem;color:#68717d;font-size:.84rem;text-align:center}
 .product-page .product-rich-description a{color:#b81729;text-decoration:underline;text-underline-offset:2px}
 .product-page .product-feature-list{display:grid;gap:.45rem;margin:.5rem 0;padding-left:1.2rem;color:#424954;line-height:1.55}
 .product-page .product-review-distribution{display:grid;gap:.25rem;max-width:340px;margin:.65rem 0}

@@ -147,9 +147,9 @@
             data-stock="{{ variant.available_quantity }}" data-size="{{ variant.size or '' }}"
             data-color="{{ variant.color or '' }}" data-style="{{ variant.style or '' }}"
             data-material="{{ variant.material or '' }}" data-pack-size="{{ variant.pack_size or '' }}"
-            data-image="{{ product_image_url(variant.image) if variant.image else '' }}"
-            data-image-alt="{{ product_image_alt(variant.image) if variant.image else '' }}"
-            data-image-name="{{ variant.image.filename if variant.image else '' }}"
+            data-image="{{ product_image_url(variant.image) if variant.image else product_image_url(product.main_image) if product.main_image else '' }}"
+            data-image-alt="{{ product_image_alt(variant.image) if variant.image else product_image_alt(product.main_image) if product.main_image else '' }}"
+            data-image-name="{{ variant.image.filename if variant.image else product.main_image.filename if product.main_image else '' }}"
             data-description="{{ variant_descriptions.get(variant.id, '') }}"
             {% if variant.available_quantity < 1 %}disabled{% endif %}>
             {{ variant.label }}{% if variant.sku %} - {{ variant.sku }}{% endif %} - {{ variant.available_quantity }} available
@@ -162,7 +162,7 @@
           {{ variant_choice_group(active_variants, 'style', 'style', 'Style') }}
           {{ variant_choice_group(active_variants, 'material', 'material', 'Material') }}
           {{ variant_choice_group(active_variants, 'pack_size', 'packSize', 'Pack size') }}
-          {% if active_variants|length > 1 and not has_variant_dimensions %}<div class="product-option-picker"><strong>Option</strong><div class="product-option-chips" role="group" aria-label="Choose an option">{% for variant in active_variants %}<button type="button" class="product-option-chip" data-variant-card="{{ variant.id }}" aria-pressed="false" {% if variant.available_quantity < 1 %}disabled{% endif %}>{{ variant.label }}{% if variant.sku %} - {{ variant.sku }}{% endif %}</button>{% endfor %}</div></div>{% endif %}
+          {% if active_variants|length > 1 and not has_variant_dimensions %}<div class="product-option-picker"><strong>Option</strong><div class="product-option-chips" role="group" aria-label="Choose an option">{% for variant in active_variants %}<button type="button" class="product-option-chip" data-variant-card="{{ variant.id }}" aria-pressed="false" {% if variant.available_quantity < 1 %}disabled{% endif %}>{{ variant.label }}</button>{% endfor %}</div></div>{% endif %}
         </div>
       {% else %}
         {% if product.price_cents is none %}<p class="notice product-price-notice">Price to be confirmed. Contact FityStores before paying.</p>{% endif %}
@@ -266,7 +266,6 @@
           </div>
           <section id="product-specifications" class="product-info-section product-info-panel" role="tabpanel" aria-labelledby="product-tab-specifications" data-product-panel="specifications" tabindex="0" hidden><h2>Specifications</h2><dl class="product-spec-list">
             <div><dt>Category</dt><dd>{{ product.category.name }}</dd></div>
-            {% if product.sku %}<div><dt>SKU</dt><dd>{{ product.sku }}</dd></div>{% endif %}
             {% if product_details and product_details.brand %}<div><dt>Brand</dt><dd>{{ product_details.brand }}</dd></div>{% endif %}
             {% if product_details and product_details.model %}<div><dt>Model</dt><dd>{{ product_details.model }}</dd></div>{% endif %}
             {% if not active_variants and split_options(product.size_options) %}<div><dt>Available sizes</dt><dd>{{ split_options(product.size_options)|join(', ') }}</dd></div>{% endif %}

@@ -87,7 +87,57 @@ function syncOptionSwatches(){
     }
   });
 }
-function syncVariantUi(){const select=document.getElementById('variant-choice');if(!select){syncSimpleOptionChips();return}const option=select.selectedOptions[0];const stock=document.getElementById('variant-stock');const currentPrice=document.getElementById('detail-current-price');const previousPrice=document.getElementById('detail-previous-price');const discount=document.getElementById('detail-discount');const savings=document.getElementById('detail-discount-amount');const qty=document.getElementById('qty-choice');const image=document.getElementById('detail-product-image');if(!option||!option.value){if(stock){const total=Number(stock.dataset.totalStock||0);stock.textContent=total?`${total} available across options`:'Out of stock';stock.className=`stock product-availability ${total?'':'bad'}`}if(currentPrice?.dataset.defaultPrice)currentPrice.textContent=currentPrice.dataset.defaultPrice;if(previousPrice){previousPrice.textContent='';previousPrice.hidden=true}if(discount){discount.textContent='';discount.hidden=true}if(savings){savings.textContent='';savings.hidden=true}if(qty)qty.max=1;syncVariantOptionChips();return}const available=Number(option.dataset.stock||0);if(stock){stock.textContent=available>0?`${available} currently available`:'Out of stock';stock.className=`stock product-availability ${available<1?'bad':available<=3?'warn':''}`}if(currentPrice&&option.dataset.price)currentPrice.textContent=option.dataset.price;if(previousPrice){previousPrice.textContent=option.dataset.previousPrice||'';previousPrice.hidden=!option.dataset.previousPrice}if(discount){discount.textContent=option.dataset.discount||'';discount.hidden=!option.dataset.discount}if(savings){savings.textContent=option.dataset.savings||'';savings.hidden=!option.dataset.savings}if(qty){qty.max=Math.max(1,available);if(Number(qty.value)>available)qty.value=Math.max(1,available)}if(image&&option.dataset.image){image.src=option.dataset.image;if(option.dataset.imageAlt)image.alt=option.dataset.imageAlt;document.querySelectorAll('[data-product-thumb]').forEach(thumb=>{const selected=thumb.dataset.productThumb===option.dataset.image;thumb.classList.toggle('active',selected);if(selected)thumb.setAttribute('aria-current','true');else thumb.removeAttribute('aria-current')})}syncVariantOptionChips();syncSimpleOptionChips()}
+function syncVariantUi(){
+  const select=document.getElementById('variant-choice');
+  if(!select){syncSimpleOptionChips();return}
+  const option=select.selectedOptions[0];
+  const stock=document.getElementById('variant-stock');
+  const currentPrice=document.getElementById('detail-current-price');
+  const previousPrice=document.getElementById('detail-previous-price');
+  const discount=document.getElementById('detail-discount');
+  const savings=document.getElementById('detail-discount-amount');
+  const qty=document.getElementById('qty-choice');
+  const image=document.getElementById('detail-product-image');
+  const syncImage=(src,alt)=>{
+    if(!image||!src)return;
+    image.src=src;
+    image.alt=alt||image.dataset.productDefaultAlt||image.alt;
+    document.querySelectorAll('[data-product-thumb]').forEach(thumb=>{
+      const selected=thumb.dataset.productThumb===src;
+      thumb.classList.toggle('active',selected);
+      if(selected)thumb.setAttribute('aria-current','true');
+      else thumb.removeAttribute('aria-current');
+    });
+  };
+  if(!option||!option.value){
+    if(stock){
+      const total=Number(stock.dataset.totalStock||0);
+      stock.textContent=total?`${total} available across options`:'Out of stock';
+      stock.className=`stock product-availability ${total?'':'bad'}`;
+    }
+    if(currentPrice?.dataset.defaultPrice)currentPrice.textContent=currentPrice.dataset.defaultPrice;
+    if(previousPrice){previousPrice.textContent='';previousPrice.hidden=true}
+    if(discount){discount.textContent='';discount.hidden=true}
+    if(savings){savings.textContent='';savings.hidden=true}
+    if(qty)qty.max=1;
+    syncImage(image?.dataset.productDefaultSrc,image?.dataset.productDefaultAlt);
+    syncVariantOptionChips();
+    return;
+  }
+  const available=Number(option.dataset.stock||0);
+  if(stock){
+    stock.textContent=available>0?`${available} currently available`:'Out of stock';
+    stock.className=`stock product-availability ${available<1?'bad':available<=3?'warn':''}`;
+  }
+  if(currentPrice&&option.dataset.price)currentPrice.textContent=option.dataset.price;
+  if(previousPrice){previousPrice.textContent=option.dataset.previousPrice||'';previousPrice.hidden=!option.dataset.previousPrice}
+  if(discount){discount.textContent=option.dataset.discount||'';discount.hidden=!option.dataset.discount}
+  if(savings){savings.textContent=option.dataset.savings||'';savings.hidden=!option.dataset.savings}
+  if(qty){qty.max=Math.max(1,available);if(Number(qty.value)>available)qty.value=Math.max(1,available)}
+  syncImage(option.dataset.image||image?.dataset.productDefaultSrc,option.dataset.imageAlt||image?.dataset.productDefaultAlt);
+  syncVariantOptionChips();
+  syncSimpleOptionChips();
+}
 
 document.addEventListener('change',event=>{if(event.target&&event.target.id==='variant-choice')syncVariantUi()});
 document.addEventListener('click',event=>{const thumb=event.target.closest('[data-product-thumb]');if(!thumb)return;const image=document.getElementById('detail-product-image');if(!image)return;image.src=thumb.dataset.productThumb;if(thumb.dataset.productThumbAlt)image.alt=thumb.dataset.productThumbAlt;document.querySelectorAll('[data-product-thumb]').forEach(item=>{item.classList.toggle('active',item===thumb);if(item===thumb){item.setAttribute('aria-current','true')}else{item.removeAttribute('aria-current')}})});

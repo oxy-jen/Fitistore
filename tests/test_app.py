@@ -2917,7 +2917,7 @@ def test_product_details_are_saved_sanitized_and_rendered(client, app, monkeypat
         "brand": "Fity Sample Brand",
         "model": "TB-01",
         "introduction": "A reusable bottle for everyday use.",
-        "detailed_description_html": '<h2>Built for daily use</h2><p>Strong <b>steel</b>.</p><script>alert("x")</script><img src="https://example.invalid/tracker.png" onerror="alert(1)"><a href="javascript:alert(2)" onclick="alert(3)">Unsafe link</a>',
+        "detailed_description_html": '<h2>Built for daily use</h2><p>Strong <b>steel</b>.</p><figure><img src="https://res.cloudinary.com/demo/image/upload/v1/bottle-detail.png" alt="Bottle detail"></figure><script>alert("x")</script><img src="https://example.invalid/tracker.png" onerror="alert(1)"><a href="javascript:alert(2)" onclick="alert(3)">Unsafe link</a>',
         "key_features": "Leak-resistant lid\nEasy to clean",
         "specifications": "Capacity | 750 ml\nMaterial | Stainless steel",
         "box_contents": "Bottle\nLid",
@@ -2964,6 +2964,7 @@ def test_product_details_are_saved_sanitized_and_rendered(client, app, monkeypat
         assert "<script" not in details.detailed_description_html
         assert "alert" not in details.detailed_description_html
         assert "example.invalid" not in details.detailed_description_html
+        assert 'https://res.cloudinary.com/demo/image/upload/v1/bottle-detail.png' in details.detailed_description_html
         assert "onerror" not in details.detailed_description_html
         assert "javascript:" not in details.detailed_description_html
         assert "onclick" not in details.detailed_description_html
@@ -2999,6 +3000,7 @@ def test_product_details_are_saved_sanitized_and_rendered(client, app, monkeypat
     assert b"onerror" not in page.data
     assert b"product-review-distribution" in page.data
     assert b"data-recently-viewed" in page.data
+    assert b'<figure><img src="https://res.cloudinary.com/demo/image/upload/v1/bottle-detail.png" alt="Bottle detail"></figure>' in page.data
 
     html = page.get_data(as_text=True)
     json_ld_scripts = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
@@ -5019,13 +5021,174 @@ def test_admin_product_form_has_repeatable_variant_controls(client, app):
     assert response.status_code == 200
     assert b"Show in homepage Featured Picks" in response.data
     assert b"Popular Picks are ranked automatically" in response.data
-    assert b"Add a variant" in response.data
+    assert b"Create tracked variations" in response.data
+    assert b"Add a variation" in response.data
     assert b'name="variant_color"' in response.data
     assert b'name="variant_material"' in response.data
     assert b'name="variant_pack_size"' in response.data
     assert b'name="variant_previous_price"' in response.data
-    assert b'name="variant_image_files"' in response.data
+    assert b'name="variant_low_stock_threshold"' in response.data
+    assert b'name="variant_image_file_0"' in response.data
+    assert b'name="variant_image_url"' in response.data
+    assert b"Open the code guide" in response.data
+    basic = response.data.split(b'<details class="admin-product-section" open>', 1)[1].split(b"</details>", 1)[0]
+    assert b'name="simple_price"' not in basic
+    assert b'name="sku"' not in basic
+    assert b'name="stock_quantity"' not in basic
     assert b"admin-product-variants.js" in response.data
+
+
+def test_admin_simple_item_inventory_is_separate_and_gets_a_stable_code(client, app, monkeypatch):
+    app.config.update(CLOUDINARY_CLOUD_NAME="demo", CLOUDINARY_API_KEY="key", CLOUDINARY_API_SECRET="secret")
+    monkeypatch.setattr("app.admin.routes.upload_image_bytes", lambda data, public_id, resource_type="image": {"public_id": public_id})
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    with app.app_context():
+        category_id = Category.query.first().id
+
+    response = client.post("/admin/products/new", data={
+        "name": "Everyday Water Bottle",
+        "category_id": str(category_id),
+        "description": "A reusable bottle.",
+        "display_note": "Choose a colour.",
+        "inventory_mode": "simple",
+        "sku": "",
+        "simple_price": "39.99",
+        "simple_previous_price": "49.99",
+        "simple_unit_cost": "20.25",
+        "simple_stock_quantity": "12",
+        "simple_low_stock_threshold": "2",
+        "simple_size_options": "500 ml, 750 ml",
+        "simple_color_options": "Blue, Black",
+        "active": "on",
+        "images": (io.BytesIO(b"\xff\xd8\xffbottle-image"), "bottle.jpg"),
+    }, content_type="multipart/form-data", follow_redirects=True)
+    assert response.status_code == 200
+    assert b"Product saved" in response.data
+
+    with app.app_context():
+        product = Product.query.filter_by(slug="everyday-water-bottle").one()
+        assert product.sku == f"FS-{product.id:06d}"
+        assert product.price_cents == 3999
+        assert product.previous_price_cents == 4999
+        assert product.unit_cost_cents == 2025
+        assert product.stock_quantity == 12
+        assert product.low_stock_threshold == 2
+        assert product.size_options == "500 ml, 750 ml"
+        assert product.color_options == "Blue, Black"
+        assert product.variants == []
+        product_id = product.id
+
+    edit_form = client.get(f"/admin/products/{product_id}/edit")
+    basic = edit_form.data.split(b'<details class="admin-product-section" open>', 1)[1].split(b"</details>", 1)[0]
+    assert b'name="simple_price"' not in basic
+    assert b'name="simple_stock_quantity"' in edit_form.data
+    assert f'FS-{product_id:06d}'.encode() in edit_form.data
+
+
+def test_product_code_guide_requires_confirmation_and_regenerates_all_codes(client, app):
+    with app.app_context():
+        product = Product.query.filter_by(slug="plain-socks").one()
+        product.sku = "RANDOM-PRODUCT-CODE"
+        variant = ProductVariant(
+            product=product, size="M", color="Black", sku="RANDOM-VARIANT-CODE",
+            price_cents=15000, stock_quantity=2,
+        )
+        db.session.add(variant)
+        db.session.commit()
+        product_id, variant_id = product.id, variant.id
+
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    guide = client.get("/admin/product-code-guide")
+    assert guide.status_code == 200
+    assert b"Fity code rule" in guide.data
+    assert b"FS-000009-V000123" in guide.data
+    assert b"RANDOM-PRODUCT-CODE" in guide.data
+
+    not_confirmed = client.post(
+        "/admin/product-code-guide",
+        data={"confirm": "yes"},
+        follow_redirects=True,
+    )
+    assert b"Type REGENERATE to confirm" in not_confirmed.data
+    with app.app_context():
+        assert db.session.get(Product, product_id).sku == "RANDOM-PRODUCT-CODE"
+
+    regenerated = client.post(
+        "/admin/product-code-guide",
+        data={"confirm": "REGENERATE"},
+        follow_redirects=True,
+    )
+    assert b"Regenerated codes for" in regenerated.data
+    with app.app_context():
+        product = db.session.get(Product, product_id)
+        variant = db.session.get(ProductVariant, variant_id)
+        assert product.sku == f"FS-{product.id:06d}"
+        assert variant.sku == f"FS-{product.id:06d}-V{variant.id:06d}"
+
+
+def test_variant_cloudinary_url_is_imported_and_becomes_its_storefront_image(client, app, monkeypatch):
+    app.config.update(CLOUDINARY_CLOUD_NAME="demo", CLOUDINARY_API_KEY="key", CLOUDINARY_API_SECRET="secret")
+    monkeypatch.setattr("app.admin.routes.upload_image_bytes", lambda data, public_id, resource_type="image": {"public_id": public_id})
+
+    def imported_variant_image(url, product):
+        image = ProductImage(
+            product=product,
+            filename="blue-option.png",
+            storage_backend="cloudinary",
+            cloudinary_public_id="fity/test/blue-option",
+            alt_text=f"{product.name} variant image",
+        )
+        db.session.add(image)
+        db.session.flush()
+        return image
+
+    monkeypatch.setattr("app.admin.routes.save_image_from_url", imported_variant_image)
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    with app.app_context():
+        category_id = Category.query.first().id
+
+    response = client.post("/admin/products/new", data={
+        "name": "Colour Bottle",
+        "category_id": str(category_id),
+        "description": "Bottle with colour options.",
+        "inventory_mode": "variants",
+        "sku": "",
+        "active": "on",
+        "variant_size": ["750 ml", "750 ml"],
+        "variant_color": ["Blue", "Black"],
+        "variant_style": ["", ""],
+        "variant_material": ["", ""],
+        "variant_pack_size": ["", ""],
+        "variant_sku": ["", ""],
+        "variant_price": ["25", "25"],
+        "variant_previous_price": ["", ""],
+        "variant_unit_cost": ["", ""],
+        "variant_stock_quantity": ["4", "2"],
+        "variant_low_stock_threshold": ["1", "1"],
+        "variant_active": ["1", "1"],
+        "variant_image_id": ["", ""],
+        "variant_image_url": [
+            "https://res.cloudinary.com/demo/image/upload/v1/blue-option.png",
+            "",
+        ],
+        "images": (io.BytesIO(b"\xff\xd8\xffmain-bottle"), "main-bottle.jpg"),
+    }, content_type="multipart/form-data", follow_redirects=True)
+    assert response.status_code == 200
+    assert b"Product saved" in response.data
+
+    with app.app_context():
+        product = Product.query.filter_by(slug="colour-bottle").one()
+        variants = {variant.color: variant for variant in product.variants}
+        assert variants["Blue"].image.filename == "blue-option.png"
+        assert variants["Black"].image_id is None
+        assert product.stock_quantity == 6
+
+    detail = client.get("/product/colour-bottle")
+    assert detail.status_code == 200
+    blue_option = re.search(rb'<option[^>]*data-color="Blue"[^>]*>', detail.data)
+    black_option = re.search(rb'<option[^>]*data-color="Black"[^>]*>', detail.data)
+    assert blue_option and b'data-image="https://res.cloudinary.com/demo/image/upload/fity/test/blue-option"' in blue_option.group(0)
+    assert black_option and re.search(rb'data-image="https://[^"]+"', black_option.group(0))
 
 
 def test_admin_can_save_multiple_variant_colours_and_individual_preview_images(client, app, monkeypatch):

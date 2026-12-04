@@ -38,6 +38,7 @@ from app.services.inventory import InventoryError, adjust_stock, adjust_variant_
 from app.services.orders import FULFILMENT_STATUSES, PAYMENT_STATUSES, allowed_order_statuses, award_loyalty_for_order, handle_order_payment_status_change, order_progress_steps, order_refunded_cents, refundable_cents, sales_summary, update_order_status
 from app.services.product_images import ImageStorageError, cloudinary_configured, cloudinary_public_id, delete_cloudinary_asset, image_content_hash, legacy_local_image_path, product_image_content_hash, upload_image_bytes
 from app.services.product_content import product_details_schema_ready, sanitize_product_html
+from app.services.product_skus import product_sku, variant_sku
 
 admin_bp = Blueprint("admin", __name__, template_folder="../templates/admin")
 from app.admin.media_showcases import register_media_showcase_routes
@@ -1224,7 +1225,7 @@ IMAGE_SIGNATURES = {
 IMAGE_CONTENT_MISMATCH_ERROR = "The file contents do not match a supported image type."
 
 def submitted_variant_form_rows(form):
-    fields = ("size", "color", "style", "material", "pack_size", "sku", "price", "previous_price", "unit_cost", "stock_quantity", "active", "image_id", "description_override_html")
+    fields = ("size", "color", "style", "material", "pack_size", "sku", "price", "previous_price", "unit_cost", "stock_quantity", "low_stock_threshold", "active", "image_id", "image_url", "description_override_html")
     columns = {field: form.getlist(f"variant_{field}") for field in fields}
     row_count = max((len(values) for values in columns.values()), default=0)
     return [{field: (columns[field][index] if index < len(columns[field]) else "") for field in fields} for index in range(row_count)]
@@ -1237,11 +1238,13 @@ def product_variant_form_rows(product, variant_details=None):
     return [{
         "size": variant.size or "", "color": variant.color or "", "style": variant.style or "",
         "material": variant.material or "", "pack_size": variant.pack_size or "", "sku": variant.sku or "",
-        "price": f"{variant.price_cents / 100:.2f}" if variant.price_cents is not None else "",
+        "price": f"{(variant.price_cents if variant.price_cents is not None else variant.effective_price_cents) / 100:.2f}" if variant.effective_price_cents is not None else "",
         "previous_price": f"{variant.previous_price_cents / 100:.2f}" if variant.previous_price_cents is not None else "",
         "unit_cost": f"{variant.unit_cost_cents / 100:.2f}" if variant.unit_cost_cents is not None else "",
-        "stock_quantity": str(variant.stock_quantity or 0), "active": variant.active,
+        "stock_quantity": str(variant.stock_quantity or 0),
+        "low_stock_threshold": str(variant.low_stock_threshold or 0), "active": variant.active,
         "image_id": str(variant.image_id or ""),
+        "image_url": "",
         "description_override_html": variant_details.get(variant.id).description_override_html
         if variant.id in variant_details else "",
     } for variant in product.variants]
@@ -1392,7 +1395,7 @@ def parse_variant_rows(raw_text, product):
     return rows
 
 def parse_variant_form_rows(form, product):
-    fields = ("size", "color", "style", "material", "pack_size", "sku", "price", "previous_price", "unit_cost", "stock_quantity", "active", "image_id", "description_override_html")
+    fields = ("size", "color", "style", "material", "pack_size", "sku", "price", "previous_price", "unit_cost", "stock_quantity", "low_stock_threshold", "active", "image_id", "image_url", "description_override_html")
     columns = {field: form.getlist(f"variant_{field}") for field in fields}
     row_count = max((len(values) for values in columns.values()), default=0)
     rows = []
@@ -1406,10 +1409,12 @@ def parse_variant_form_rows(form, product):
         sku = value("sku")[:80]
         raw_price, raw_previous_price = value("price"), value("previous_price")
         raw_cost, raw_stock = value("unit_cost"), value("stock_quantity")
+        raw_low_stock_threshold = value("low_stock_threshold")
         raw_image_id = value("image_id")
+        image_url = value("image_url")[:2000]
         active = value("active") not in {"", "0", "false", "off", "inactive"}
         raw_description_override = value("description_override_html")
-        if not any((size, color, style, material, pack_size, sku, raw_price, raw_previous_price, raw_cost, raw_image_id, raw_description_override)) and not int(raw_stock or 0):
+        if not any((size, color, style, material, pack_size, sku, raw_price, raw_previous_price, raw_cost, raw_image_id, image_url, raw_description_override)) and not int(raw_stock or 0):
             continue
         key = tuple(part.casefold() for part in (size, color, style, material, pack_size))
         if key in seen:
@@ -1427,13 +1432,18 @@ def parse_variant_form_rows(form, product):
         image_id = int(raw_image_id) if raw_image_id else None
         if image_id and image_id not in product_image_ids:
             raise ValueError("Choose a product image from this product's gallery for each variant.")
+        if image_id and image_url:
+            raise ValueError("Choose a gallery image, upload an image, or paste a Cloudinary URL for each variant—not more than one.")
         rows.append({
             "size": size, "color": color, "style": style, "material": material, "pack_size": pack_size,
             "sku": sku, "price_cents": parse_money(raw_price) if raw_price else None,
             "previous_price_cents": parse_money(raw_previous_price) if raw_previous_price else None,
             "unit_cost_cents": parse_money(raw_cost) if raw_cost else None,
-            "stock_quantity": max(0, int(raw_stock or 0)), "active": active, "_form_index": index,
+            "stock_quantity": max(0, int(raw_stock or 0)),
+            "low_stock_threshold": max(0, int(raw_low_stock_threshold or product.low_stock_threshold or 0)),
+            "active": active, "_form_index": index,
             "image_id": image_id, "structured": True,
+            "image_url": image_url, "image_source_present": bool(image_url),
             "description_override_html": sanitize_product_html(raw_description_override)[:12000],
         })
     return rows
@@ -1467,10 +1477,10 @@ def sync_product_variants(product, raw_text_or_rows):
         variant.previous_price_cents = row.get("previous_price_cents")
         variant.unit_cost_cents = row["unit_cost_cents"]
         variant.stock_quantity = row["stock_quantity"]
-        variant.low_stock_threshold = product.low_stock_threshold
+        variant.low_stock_threshold = row.get("low_stock_threshold", product.low_stock_threshold)
         variant.active = row["active"]
         variant.sort_order = index
-        if row.get("structured"):
+        if row.get("structured") and (row.get("image_id") is not None or not row.get("image_source_present")):
             variant.image_id = row.get("image_id")
         keep_ids.add(variant.id)
         if variant.id:
@@ -1642,39 +1652,40 @@ def append_cloudinary_image(product, original_filename, data, alt_text, prefix="
 def save_image_from_url(url, product):
     url = (url or "").strip()
     if not url:
-        return
+        return None
     if not cloudinary_configured():
         flash("Cloudinary is not configured. Set the Cloudinary environment variables before importing product images.", "error")
-        return
+        return None
     if not is_public_image_url(url):
         flash("Online image URL must be a public http(s) image address.", "error")
-        return
+        return None
     parsed = urlparse(url)
     original_name = Path(parsed.path).name or "online-product.jpg"
     ext = image_extension(original_name) or "jpg"
     if ext not in current_app.config["ALLOWED_IMAGE_EXTENSIONS"]:
         flash("Online image URL must end with jpg, jpeg, png, webp, or gif.", "error")
-        return
+        return None
     request_obj = urllib.request.Request(url, headers={"User-Agent": "FITY-image-import/1.0"})
     try:
         with urllib.request.urlopen(request_obj, timeout=8) as response:
             content_type = response.headers.get("Content-Type", "")
             if not content_type.startswith("image/"):
                 flash("Online image URL did not return an image.", "error")
-                return
+                return None
             data = response.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
     except OSError:
         flash("Could not download the online image. Try uploading the file instead.", "error")
-        return
+        return None
     ext, error = validate_image_bytes(original_name, data)
     if error:
         flash(error, "error")
-        return
+        return None
     try:
-        append_cloudinary_image(product, original_name, data, f"{product.name} product image", prefix="imports")
+        return append_cloudinary_image(product, original_name, data, f"{product.name} product image", prefix="imports")
     except ImageStorageError as exc:
         current_app.logger.warning("Could not import product image to Cloudinary: %s", exc)
         flash(str(exc), "error")
+        return None
 
 
 def save_images(files, product):
@@ -2681,7 +2692,8 @@ def product_form(product_id=None):
     image_crop_storage_ready = product_image_crop_schema_ready()
 
     def render_product_form(
-        *, variant_form_rows=None, content_section_rows=None, details_form=None, display_note=""
+        *, variant_form_rows=None, content_section_rows=None, details_form=None,
+        display_note="", inventory_mode=None
     ):
         description_source = (
             details_form.get("detailed_description_html", "")
@@ -2697,6 +2709,7 @@ def product_form(product_id=None):
                 variant_form_rows if variant_form_rows is not None
                 else product_variant_form_rows(product, variant_details)
             ),
+            inventory_mode=inventory_mode or ("variants" if product and product.variants else "simple"),
             form_display_note=display_note,
             details_ready=details_ready,
             product_details=product_details,
@@ -2715,6 +2728,45 @@ def product_form(product_id=None):
     if request.method == "POST":
         form_display_note = request.form.get("display_note", "").strip()[:180]
         details_form = request.form
+        variant_form_rows = (
+            submitted_variant_form_rows(request.form)
+            if "variant_size" in request.form else None
+        )
+        has_submitted_variant_values = any(
+            any(str(row.get(field, "")).strip() for field in (
+                "size", "color", "style", "material", "pack_size", "sku",
+                "price", "previous_price", "unit_cost", "stock_quantity",
+                "image_id", "image_url", "description_override_html",
+            ))
+            for row in (variant_form_rows or [])
+        )
+        inventory_mode = request.form.get("inventory_mode", "").strip().lower()
+        if not inventory_mode:
+            inventory_mode = (
+                "variants"
+                if (product and product.variants)
+                or has_submitted_variant_values
+                or request.form.get("variants_text", "").strip()
+                else "simple"
+            )
+        if inventory_mode not in {"simple", "variants"}:
+            flash("Choose either a single item or tracked variations.", "error")
+            return render_product_form(
+                variant_form_rows=variant_form_rows,
+                details_form=details_form,
+                display_note=form_display_note,
+                inventory_mode="variants" if product and product.variants else "simple",
+            )
+        if inventory_mode == "simple" and product and product.variants:
+            flash(
+                "This product already has variations. Keep it in variation mode so existing option inventory is preserved.",
+                "error",
+            )
+            return render_product_form(
+                details_form=details_form,
+                display_note=form_display_note,
+                inventory_mode="variants",
+            )
         content_section_rows = (
             submitted_product_content_section_rows(request.form)
             if "content_section_title" in request.form else None
@@ -2748,7 +2800,13 @@ def product_form(product_id=None):
                 "'flask --app manage:app migrate-product-details-schema' before saving these fields.",
                 "error",
             )
-            return render_product_form(details_form=details_form, display_note=form_display_note)
+            return render_product_form(
+                variant_form_rows=variant_form_rows,
+                content_section_rows=content_section_rows,
+                details_form=details_form,
+                display_note=form_display_note,
+                inventory_mode=inventory_mode,
+            )
         crop_updates = []
         if product:
             try:
@@ -2765,7 +2823,13 @@ def product_form(product_id=None):
                             ))
             except (RuntimeError, ValueError) as exc:
                 flash(str(exc), "error")
-                return render_product_form(details_form=details_form, display_note=form_display_note)
+                return render_product_form(
+                    variant_form_rows=variant_form_rows,
+                    content_section_rows=content_section_rows,
+                    details_form=details_form,
+                    display_note=form_display_note,
+                    inventory_mode=inventory_mode,
+                )
         if not product:
             product = Product(category_id=categories[0].id if categories else None)
         product.name = request.form["name"].strip()
@@ -2773,16 +2837,59 @@ def product_form(product_id=None):
         product.sku = request.form.get("sku", "").strip()[:80]
         product.category_id = int(request.form["category_id"])
         product.description = request.form.get("description", "").strip()
-        product.price_cents = parse_money(request.form.get("price"))
-        product.previous_price_cents = parse_money(request.form.get("previous_price"))
-        product.stock_quantity = max(0, int(request.form.get("stock_quantity") or 0))
-        product.low_stock_threshold = max(0, int(request.form.get("low_stock_threshold") or 0))
-        product.unit_cost_cents = parse_money(request.form.get("unit_cost"))
-        product.size_options = request.form.get("size_options", "").strip()
-        product.color_options = request.form.get("color_options", "").strip()
         product.active = bool(request.form.get("active"))
         product.featured = bool(request.form.get("featured"))
-        variant_form_rows = submitted_variant_form_rows(request.form) if "variant_size" in request.form else None
+        if inventory_mode == "simple":
+            product.price_cents = parse_money(
+                request.form.get("simple_price", request.form.get("price"))
+            )
+            product.previous_price_cents = parse_money(
+                request.form.get("simple_previous_price", request.form.get("previous_price"))
+            )
+            product.stock_quantity = max(
+                0,
+                int(request.form.get("simple_stock_quantity", request.form.get("stock_quantity")) or 0),
+            )
+            product.low_stock_threshold = max(
+                0,
+                int(request.form.get(
+                    "simple_low_stock_threshold",
+                    request.form.get("low_stock_threshold", product.low_stock_threshold or 3),
+                ) or 0),
+            )
+            product.unit_cost_cents = parse_money(
+                request.form.get("simple_unit_cost", request.form.get("unit_cost"))
+            )
+            product.size_options = request.form.get(
+                "simple_size_options", request.form.get("size_options", "")
+            ).strip()[:255]
+            product.color_options = request.form.get(
+                "simple_color_options", request.form.get("color_options", "")
+            ).strip()[:255]
+        else:
+            if "price" in request.form:
+                product.price_cents = parse_money(request.form.get("price"))
+                product.previous_price_cents = parse_money(request.form.get("previous_price"))
+                product.stock_quantity = max(0, int(request.form.get("stock_quantity") or 0))
+                product.low_stock_threshold = max(
+                    0, int(request.form.get("low_stock_threshold") or product.low_stock_threshold or 0)
+                )
+                product.unit_cost_cents = parse_money(request.form.get("unit_cost"))
+            product.size_options = ""
+            product.color_options = ""
+
+        legacy_variant_files = request.files.getlist("variant_image_files")
+
+        def variant_image_file_for(index):
+            if index < 0:
+                return None
+            named_file = request.files.get(f"variant_image_file_{index}")
+            if named_file and named_file.filename:
+                return named_file
+            if index < len(legacy_variant_files) and legacy_variant_files[index].filename:
+                return legacy_variant_files[index]
+            return None
+
         try:
             detail_values = parse_product_details_form(request.form) if details_ready else None
             content_section_values = (
@@ -2791,8 +2898,62 @@ def product_form(product_id=None):
                 )
                 if details_ready and content_section_rows is not None else None
             )
-            variant_rows = parse_variant_form_rows(request.form, product) if variant_form_rows is not None else request.form.get("variants_text", "")
-            synced_variants = sync_product_variants(product, variant_rows)
+            if inventory_mode == "simple":
+                variant_rows = []
+                synced_variants = sync_product_variants(product, variant_rows)
+            else:
+                variant_rows = (
+                    parse_variant_form_rows(request.form, product)
+                    if variant_form_rows is not None
+                    else parse_variant_rows(request.form.get("variants_text", ""), product)
+                )
+                if not variant_rows:
+                    raise ValueError("Add at least one purchasable variation, or keep this as a single item.")
+                for row in variant_rows:
+                    image_file = variant_image_file_for(row.get("_form_index", -1))
+                    if image_file and (row.get("image_id") or row.get("image_url")):
+                        raise ValueError("Choose a gallery image, upload an image, or paste a Cloudinary URL for each variant—not more than one.")
+                    if image_file:
+                        row["image_source_present"] = True
+                    if row.get("image_url"):
+                        image_url = row["image_url"]
+                        parsed_image_url = urlparse(image_url)
+                        if (
+                            parsed_image_url.scheme != "https"
+                            or parsed_image_url.hostname != "res.cloudinary.com"
+                            or "/image/upload/" not in parsed_image_url.path
+                        ):
+                            raise ValueError("Paste a secure Cloudinary delivery URL for the variant image.")
+                    if row.get("price_cents") is None:
+                        row["price_cents"] = product.price_cents
+                    if row.get("active") and row.get("price_cents") is None:
+                        raise ValueError("Enter a selling price for every available variation.")
+                synced_variants = sync_product_variants(product, variant_rows)
+                active_variants = [variant for variant in synced_variants if variant.active]
+                price_variants = [
+                    variant for variant in (active_variants or synced_variants)
+                    if variant.effective_price_cents is not None
+                ]
+                if price_variants:
+                    lowest_price_variant = min(
+                        price_variants, key=lambda variant: variant.effective_price_cents
+                    )
+                    product.price_cents = lowest_price_variant.effective_price_cents
+                    product.previous_price_cents = (
+                        lowest_price_variant.previous_price_cents
+                        if lowest_price_variant.has_discount else None
+                    )
+                elif active_variants:
+                    raise ValueError("Enter a selling price for every available variation.")
+                product.stock_quantity = sum(variant.stock_quantity for variant in active_variants)
+                product.low_stock_threshold = sum(
+                    variant.low_stock_threshold for variant in active_variants
+                )
+                unit_costs = [
+                    variant.unit_cost_cents for variant in active_variants
+                    if variant.unit_cost_cents is not None
+                ]
+                product.unit_cost_cents = min(unit_costs) if unit_costs else None
         except ValueError as exc:
             flash(str(exc), "error")
             return render_product_form(
@@ -2800,9 +2961,15 @@ def product_form(product_id=None):
                 content_section_rows=content_section_rows,
                 details_form=details_form,
                 display_note=form_display_note,
+                inventory_mode=inventory_mode,
             )
         db.session.add(product)
         db.session.flush()
+        if not product.sku:
+            product.sku = product_sku(product.id)
+        for variant in synced_variants:
+            if not variant.sku:
+                variant.sku = variant_sku(product.id, variant.id)
         save_images(request.files.getlist("images"), product)
         if content_section_values is not None:
             saved_content_sections = []
@@ -2824,13 +2991,27 @@ def product_form(product_id=None):
                             continue
                 saved_content_sections.append(section)
             content_section_values = saved_content_sections
-        if variant_form_rows is not None:
-            variant_files = request.files.getlist("variant_image_files")
+        if inventory_mode == "variants":
             for row, variant in zip(variant_rows, synced_variants):
-                index = row["_form_index"]
-                file = variant_files[index] if index < len(variant_files) else None
-                image = save_variant_image(file, product)
+                image_file = variant_image_file_for(row.get("_form_index", -1))
+                image = (
+                    save_variant_image(image_file, product)
+                    if image_file else
+                    save_image_from_url(row.get("image_url"), product)
+                    if row.get("image_url") else
+                    None
+                )
+                if (image_file or row.get("image_url")) and image is None:
+                    db.session.rollback()
+                    return render_product_form(
+                        variant_form_rows=variant_form_rows,
+                        content_section_rows=content_section_rows,
+                        details_form=details_form,
+                        display_note=form_display_note,
+                        inventory_mode=inventory_mode,
+                    )
                 if image:
+                    db.session.flush()
                     variant.image_id = image.id
         if details_ready:
             if product_details is None and any(detail_values.values()):
@@ -2839,7 +3020,7 @@ def product_form(product_id=None):
             if product_details:
                 for key, value in detail_values.items():
                     setattr(product_details, key, value)
-            if variant_form_rows is not None:
+            if inventory_mode == "variants":
                 for row, variant in zip(variant_rows, synced_variants):
                     description = row.get("description_override_html", "")
                     existing = variant_details.get(variant.id)
@@ -2864,9 +3045,11 @@ def product_form(product_id=None):
             db.session.rollback()
             flash("Add at least one main product image before saving.", "error")
             return render_product_form(
+                variant_form_rows=variant_form_rows,
                 content_section_rows=content_section_rows,
                 details_form=details_form,
                 display_note=form_display_note,
+                inventory_mode=inventory_mode,
             )
         try:
             for image_id, profile, settings in crop_updates:
@@ -2879,7 +3062,13 @@ def product_form(product_id=None):
                 type(exc).__name__,
             )
             flash("Product changes were not saved because the image crop settings could not be saved.", "error")
-            return render_product_form(details_form=details_form, display_note=form_display_note)
+            return render_product_form(
+                variant_form_rows=variant_form_rows,
+                content_section_rows=content_section_rows,
+                details_form=details_form,
+                display_note=form_display_note,
+                inventory_mode=inventory_mode,
+            )
         if product.images and not any(image.is_primary for image in product.images):
             product.images[0].is_primary = True
         db.session.commit()
@@ -2897,6 +3086,50 @@ def product_form(product_id=None):
             flash("Product saved. Short display notes are temporarily unavailable and will be saved after setup completes.", "warning")
         return redirect(url_for("admin.products"))
     return render_product_form(display_note=form_display_note)
+
+
+@admin_bp.route("/product-code-guide", methods=["GET", "POST"])
+@login_required
+def product_code_guide():
+    products = Product.query.order_by(Product.id).all()
+    product_ids = [product.id for product in products]
+    variants = (
+        ProductVariant.query.filter(ProductVariant.product_id.in_(product_ids))
+        .order_by(ProductVariant.product_id, ProductVariant.sort_order, ProductVariant.id)
+        .all()
+        if product_ids else []
+    )
+    variants_by_product = {}
+    for variant in variants:
+        variants_by_product.setdefault(variant.product_id, []).append(variant)
+    variant_count = len(variants)
+    if request.method == "POST":
+        if request.form.get("confirm", "").strip() != "REGENERATE":
+            flash("Type REGENERATE to confirm changing every product and variation code.", "error")
+            return render_template(
+                "admin/product_sku_guide.html",
+                title="Product code guide",
+                products=products,
+                variants_by_product=variants_by_product,
+                variant_count=variant_count,
+            )
+        for product in products:
+            product.sku = product_sku(product.id)
+        for variant in variants:
+            variant.sku = variant_sku(variant.product_id, variant.id)
+        db.session.commit()
+        flash(
+            f"Regenerated codes for {len(products)} products and {variant_count} variations.",
+            "success",
+        )
+        return redirect(url_for("admin.product_code_guide"))
+    return render_template(
+        "admin/product_sku_guide.html",
+        title="Product code guide",
+        products=products,
+        variants_by_product=variants_by_product,
+        variant_count=variant_count,
+    )
 
 @admin_bp.post("/products/<int:product_id>/stock")
 @login_required
