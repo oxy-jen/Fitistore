@@ -1543,13 +1543,17 @@ def validate_image_bytes(filename, data):
     return ext, None
 
 
-def validate_storefront_banner_image_bytes(filename, data):
+def validate_uploaded_image_bytes(filename, data):
     extension, error = validate_image_bytes(filename, data)
     if error == IMAGE_CONTENT_MISMATCH_ERROR:
         detected_extension = detect_image_extension_from_bytes(data)
         if detected_extension:
             return detected_extension, None
     return extension, error
+
+
+def validate_storefront_banner_image_bytes(filename, data):
+    return validate_uploaded_image_bytes(filename, data)
 
 
 def store_admin_image_upload(data, original_filename, storage_prefix, fallback_filename):
@@ -1696,7 +1700,7 @@ def save_images(files, product):
     for file in files:
         data = file.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
         file.stream.seek(0)
-        ext, error = validate_image_bytes(file.filename, data)
+        ext, error = validate_uploaded_image_bytes(file.filename, data)
         if error:
             flash(f"Skipped {file.filename}: {error}", "warning")
             continue
@@ -1715,7 +1719,7 @@ def save_variant_image(file, product):
         return None
     data = file.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
     file.stream.seek(0)
-    _, error = validate_image_bytes(file.filename, data)
+    _, error = validate_uploaded_image_bytes(file.filename, data)
     if error:
         flash(f"Variant image skipped: {error}", "error")
         return None
@@ -1737,7 +1741,7 @@ def save_product_story_image(file, product, alt_text):
         return None
     data = file.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
     file.stream.seek(0)
-    _, error = validate_image_bytes(file.filename, data)
+    _, error = validate_uploaded_image_bytes(file.filename, data)
     if error:
         flash(f"Product story image skipped: {error}", "error")
         return None

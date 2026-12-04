@@ -3192,13 +3192,18 @@ def test_admin_uploads_product_story_image_into_gallery_in_one_save(client, app,
             "A close-up shows the reinforced stitching.",
         ],
         "content_section_image_id": ["", ""],
-        "content_section_image_file_1": (io.BytesIO(b"\xff\xd8\xffdetail"), "stitching.jpg"),
+        "content_section_image_file_1": (
+            io.BytesIO(b"\x89PNG\r\n\x1a\ndetail"),
+            "stitching.jpg",
+        ),
         "content_section_image_alt": ["", "Close-up of reinforced stitching"],
         "content_section_image_caption": ["", "Strong seams"],
         "content_section_image_position": ["full", "full"],
     }, content_type="multipart/form-data", follow_redirects=True)
     assert response.status_code == 200
     assert b"Product saved" in response.data
+    assert b"Product story image skipped" not in response.data
+    assert b"contents do not match a supported image type" not in response.data
     assert len(uploaded) == 2
 
     with app.app_context():
