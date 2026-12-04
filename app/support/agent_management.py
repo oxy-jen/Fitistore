@@ -780,7 +780,12 @@ def accept_invitation(token: str):
     if request.method == "POST":
         password = request.form.get("password", "")
         confirmation = request.form.get("password_confirmation", "")
-        if len(password) < 12:
+        if not password:
+            error = "Choose a password."
+        elif (
+            not invitation.admin_user.support_knowledge_only
+            and len(password) < 12
+        ):
             error = "Choose a password with at least 12 characters."
         elif password != confirmation:
             error = "The password confirmation does not match."

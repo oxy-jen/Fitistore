@@ -1505,6 +1505,13 @@ def test_support_agent_invitation_username_login_and_activation(support_app, mon
     invitation_page = agent_client.get(f"/support/agent-invitations/{token}")
     assert invitation_page.status_code == 200
     assert b"amina.wanjiku" in invitation_page.data
+    assert b'minlength="12"' in invitation_page.data
+    too_short = agent_client.post(
+        f"/support/agent-invitations/{token}",
+        data={"password": "short", "password_confirmation": "short"},
+    )
+    assert too_short.status_code == 200
+    assert b"at least 12 characters" in too_short.data
     activated = agent_client.post(
         f"/support/agent-invitations/{token}",
         data={
@@ -1685,11 +1692,18 @@ def test_knowledge_trainer_invitation_and_restricted_workspace(support_app):
     activation_page = trainer_client.get(f"/support/agent-invitations/{token}")
     assert activation_page.status_code == 200
     assert b"knowledge-only trainer account" in activation_page.data
+    assert b'minlength="12"' not in activation_page.data
+    empty_password = trainer_client.post(
+        f"/support/agent-invitations/{token}",
+        data={"password": "", "password_confirmation": ""},
+    )
+    assert empty_password.status_code == 200
+    assert b"Choose a password." in empty_password.data
     activated = trainer_client.post(
         f"/support/agent-invitations/{token}",
         data={
-            "password": "a-secure-trainer-password",
-            "password_confirmation": "a-secure-trainer-password",
+            "password": "fit",
+            "password_confirmation": "fit",
         },
     )
     assert activated.status_code == 302
@@ -1697,7 +1711,7 @@ def test_knowledge_trainer_invitation_and_restricted_workspace(support_app):
         "/support/login",
         data={
             "username": "bot.trainer",
-            "password": "a-secure-trainer-password",
+            "password": "fit",
         },
     )
     assert login.status_code == 302
