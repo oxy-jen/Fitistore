@@ -4929,6 +4929,10 @@ def test_admin_can_save_multiple_variant_colours_and_individual_preview_images(c
     edit_form = client.get(f"/admin/products/{product_id}/edit")
     assert b'value="35.00"' in edit_form.data
     assert b'value="45.00"' in edit_form.data
+    detail = client.get("/product/variant-colour-bands")
+    assert detail.status_code == 200
+    assert detail.data.count(b"data-product-lightbox-thumb=") == 2
+    assert b'data-product-lightbox-thumb-alt="Variant Colour Bands variant image"' in detail.data
 
 
 def test_variant_product_shows_price_range_and_options(client, app):
@@ -5192,7 +5196,10 @@ def test_duplicate_product_photos_are_reused_and_gallery_is_deduplicated(client,
     response = client.get("/product/plain-socks")
     assert response.status_code == 200
     assert response.data.count(b"data-product-thumb=") == len(gallery_images)
+    assert response.data.count(b"data-product-lightbox-thumb=") == len(gallery_images)
     assert b'data-product-gallery-step="-1"' in response.data
+    assert b'data-product-lightbox-step="1"' in response.data
+    assert b"product-image-dialog-thumbs" in response.data
     assert b"data-product-image-dialog" in response.data
 
 

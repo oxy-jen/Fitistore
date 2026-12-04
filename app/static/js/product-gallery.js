@@ -8,6 +8,7 @@
   const counter = gallery.querySelector('[data-product-image-count]');
   const dialog = gallery.querySelector('[data-product-image-dialog]');
   const lightboxImage = dialog?.querySelector('[data-product-lightbox-image]');
+  const lightboxThumbs = () => [...(dialog?.querySelectorAll('[data-product-lightbox-thumb]') || [])];
   let currentIndex = thumbs().findIndex(thumb => thumb.dataset.productThumb === image.getAttribute('src'));
 
   const setImage = (source, alt, filename = '', scroll = false) => {
@@ -35,6 +36,13 @@
       if (active) thumb.setAttribute('aria-current', 'true');
       else thumb.removeAttribute('aria-current');
     });
+    const dialogItems = lightboxThumbs();
+    dialogItems.forEach((thumb, thumbIndex) => {
+      const active = thumbIndex === currentIndex;
+      thumb.classList.toggle('active', active);
+      if (active) thumb.setAttribute('aria-current', 'true');
+      else thumb.removeAttribute('aria-current');
+    });
 
     if (counter) {
       counter.textContent = currentIndex >= 0
@@ -42,11 +50,13 @@
         : 'Selected option photo';
     }
     if (scroll && currentIndex >= 0) {
+      const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
       items[currentIndex].scrollIntoView({
         block: 'nearest',
         inline: 'nearest',
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        behavior,
       });
+      dialogItems[currentIndex]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior });
     }
     if (dialog?.open && lightboxImage) {
       lightboxImage.src = image.src;
@@ -79,6 +89,22 @@
     const thumb = event.target.closest('[data-product-thumb]');
     if (thumb) {
       setImage(thumb.dataset.productThumb, thumb.dataset.productThumbAlt, thumb.dataset.productThumbName || '');
+      return;
+    }
+
+    const lightboxStep = event.target.closest('[data-product-lightbox-step]');
+    if (lightboxStep) {
+      stepImage(Number(lightboxStep.dataset.productLightboxStep));
+      return;
+    }
+
+    const lightboxThumb = event.target.closest('[data-product-lightbox-thumb]');
+    if (lightboxThumb) {
+      setImage(
+        lightboxThumb.dataset.productLightboxThumb,
+        lightboxThumb.dataset.productLightboxThumbAlt,
+        lightboxThumb.dataset.productLightboxThumbName || '',
+      );
       return;
     }
 
