@@ -2707,6 +2707,12 @@ def test_support_bot_faq_manager_adds_and_matches_approved_answers(support_app):
     page = admin.get("/admin/support/knowledge")
     assert page.status_code == 200
     assert b"Support bot knowledge" in page.data
+    assert b'data-support-knowledge-dashboard' in page.data
+    assert b'data-support-knowledge-target="support-knowledge-performance"' in page.data
+    assert b'Daily bot activity' in page.data
+    assert b'Average response time' in page.data
+    assert b'data-initial-panel="support-knowledge-overview"' in page.data
+    assert b'href="#support-knowledge-performance"' not in page.data
 
     created = admin.post(
         "/admin/support/knowledge/faq",
@@ -2732,6 +2738,11 @@ def test_support_bot_faq_manager_adds_and_matches_approved_answers(support_app):
     assert answer.json["bot_message"]["body"].endswith(
         "Please follow the approved return policy."
     )
+
+    performance_page = admin.get("/admin/support/knowledge")
+    assert performance_page.status_code == 200
+    assert b'class="chart-line chart-interactions" d="M' in performance_page.data
+    assert b'class="chart-line chart-approved" d="M' in performance_page.data
 
     with support_app.app_context():
         faq_id = SupportBotFAQ.query.one().id

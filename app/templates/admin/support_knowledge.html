@@ -1,44 +1,166 @@
 {% extends "base.html" %}
 
 {% block content %}
-<main class="support-knowledge-page support-admin-page">
-  <header class="support-admin-page-heading">
-    <div>
-      <p class="eyebrow">CUSTOMER CARE</p>
-      <h1>Support bot knowledge</h1>
-      <p>{% if is_knowledge_trainer %}Review unanswered questions and improve the bot’s approved answers.{% else %}Manage the answers, training workflow, and access that keep customer support accurate.{% endif %}</p>
-      {% if is_knowledge_trainer %}
-      <span class="support-knowledge-badge">Knowledge-only trainer access</span>
+<main
+  class="support-knowledge-page support-admin-page"
+  data-support-knowledge-dashboard
+  data-initial-panel="{{ 'support-knowledge-faq-library' if faq_import_report else 'support-knowledge-overview' }}"
+>
+  <header class="support-knowledge-topbar">
+    <a class="support-knowledge-brand" href="{{ url_for('support_admin.knowledge') }}" aria-label="FityStores support workspace">
+      <span class="support-knowledge-brand-mark" aria-hidden="true">F</span>
+      <span><strong>FityStores</strong><small>Support workspace</small></span>
+    </a>
+    <span class="support-knowledge-topbar-title">SUPPORT BOT KNOWLEDGE</span>
+    <div class="support-knowledge-topbar-user">
+      <span class="support-knowledge-topbar-avatar" aria-hidden="true">{{ (current_user.username or "S")[0]|upper }}</span>
+      <span>{{ "Knowledge trainer" if is_knowledge_trainer else "Support admin" }}</span>
+      {% if not is_knowledge_trainer %}
+      <a href="{{ url_for('support_admin.dashboard') }}">Back to inbox</a>
       {% endif %}
     </div>
-    {% if not is_knowledge_trainer %}
-    <a class="support-knowledge-back" href="{{ url_for('support_admin.dashboard') }}">Back to inbox</a>
-    {% endif %}
   </header>
 
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}
-    <div class="support-knowledge-flashes" role="status">
-      {% for category, message in messages %}
-      <p class="support-knowledge-flash is-{{ category }}">{{ message }}</p>
-      {% endfor %}
-    </div>
-    {% endif %}
-  {% endwith %}
+  <div class="support-knowledge-dashboard-layout">
+    <aside class="support-knowledge-sidebar">
+      <p class="support-knowledge-nav-heading">NAVIGATION</p>
+      <nav class="support-knowledge-nav" aria-label="Support bot workspace">
+        <button type="button" class="is-active" data-support-knowledge-target="support-knowledge-overview" aria-controls="support-knowledge-overview" aria-current="page">
+          <svg aria-hidden="true"><use href="#icon-home"></use></svg><span>Overview</span>
+        </button>
+        {% if can_manage_trainers %}
+        <button type="button" data-support-knowledge-target="support-knowledge-access" aria-controls="support-knowledge-access">
+          <svg aria-hidden="true"><use href="#icon-user"></use></svg><span>Training access</span>
+        </button>
+        {% endif %}
+        <p class="support-knowledge-nav-heading">KNOWLEDGE</p>
+        <button type="button" data-support-knowledge-target="support-knowledge-faq-library" aria-controls="support-knowledge-faq-library">
+          <svg aria-hidden="true"><use href="#icon-message"></use></svg><span>FAQ library</span>
+        </button>
+        <button type="button" data-support-knowledge-target="support-knowledge-unanswered" aria-controls="support-knowledge-unanswered">
+          <svg aria-hidden="true"><use href="#icon-info"></use></svg><span>Unanswered questions</span>
+        </button>
+        <button type="button" data-support-knowledge-target="support-knowledge-performance" aria-controls="support-knowledge-performance">
+          <svg aria-hidden="true"><use href="#icon-calendar"></use></svg><span>Performance</span>
+        </button>
+        {% if not is_knowledge_trainer %}
+        <button type="button" data-support-knowledge-target="support-knowledge-relationships" aria-controls="support-knowledge-relationships">
+          <svg aria-hidden="true"><use href="#icon-refresh"></use></svg><span>Relationships</span>
+        </button>
+        <p class="support-knowledge-nav-heading">REVIEW &amp; TOOLS</p>
+        <button type="button" data-support-knowledge-target="support-knowledge-review" aria-controls="support-knowledge-review">
+          <svg aria-hidden="true"><use href="#icon-checkout"></use></svg><span>Conversation review</span>
+        </button>
+        {% endif %}
+        <button type="button" data-support-knowledge-target="support-knowledge-playground" aria-controls="support-knowledge-playground">
+          <svg aria-hidden="true"><use href="#icon-search"></use></svg><span>Retrieval playground</span>
+        </button>
+        {% if not is_knowledge_trainer %}
+        <button type="button" data-support-knowledge-target="support-knowledge-settings" aria-controls="support-knowledge-settings">
+          <svg aria-hidden="true"><use href="#icon-settings"></use></svg><span>Bot settings</span>
+        </button>
+        {% endif %}
+      </nav>
+      <div class="support-knowledge-sidebar-note">
+        <span class="support-knowledge-sidebar-status" aria-hidden="true"></span>
+        <span><strong>Knowledge workspace</strong><small>Last 30 days of bot activity</small></span>
+      </div>
+    </aside>
 
-  <nav class="support-knowledge-nav" aria-label="Support bot workspace">
-    {% if can_manage_trainers %}<a href="#support-knowledge-access">Training access</a>{% endif %}
-    <a href="#support-knowledge-faq-library">FAQ library</a>
-    <a href="#support-knowledge-unanswered">Unanswered questions</a>
-    <a href="#support-knowledge-performance">Performance</a>
-    {% if not is_knowledge_trainer %}<a href="#support-knowledge-relationships">Relationships</a>{% endif %}
-    {% if not is_knowledge_trainer %}<a href="#support-knowledge-review">Conversation review</a>{% endif %}
-    <a href="#support-knowledge-playground">Retrieval playground</a>
-    {% if not is_knowledge_trainer %}<a href="#support-knowledge-settings">Bot settings</a>{% endif %}
-  </nav>
+    <div class="support-knowledge-workspace">
+      <header class="support-knowledge-page-heading">
+        <div>
+          <p class="support-knowledge-breadcrumb">Dashboard <span aria-hidden="true">/</span> Support bot</p>
+          <h1>Support bot knowledge</h1>
+          <p>{% if is_knowledge_trainer %}Review unanswered questions and improve the bot’s approved answers.{% else %}Manage the answers, training workflow, and access that keep customer support accurate.{% endif %}</p>
+          {% if is_knowledge_trainer %}
+          <span class="support-knowledge-badge">Knowledge-only trainer access</span>
+          {% endif %}
+        </div>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="support-knowledge-flashes" role="status">
+          {% for category, message in messages %}
+          <p class="support-knowledge-flash is-{{ category }}">{{ message }}</p>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+
+      <section class="support-knowledge-panel support-knowledge-overview" id="support-knowledge-overview" data-support-knowledge-panel aria-labelledby="support-knowledge-overview-title">
+        <div class="support-knowledge-overview-heading">
+          <div>
+            <h2 id="support-knowledge-overview-title">Overview</h2>
+            <p>Support bot activity and answer quality over the last 30 days.</p>
+          </div>
+          <span class="support-knowledge-period">LAST 30 DAYS</span>
+        </div>
+        <dl class="support-knowledge-dashboard-metrics">
+          <div class="metric-blue">
+            <dt>Bot interactions</dt>
+            <dd>{{ bot_metrics.interactions }}<span>Total customer interactions</span>
+              <svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="Daily bot interaction trend"><path d="{{ bot_trends.interaction_path }}"></path></svg>
+            </dd>
+          </div>
+          <div class="metric-green">
+            <dt>Approved replies</dt>
+            <dd>{{ bot_metrics.knowledge_replies }}<span>Answers from approved FAQs</span>
+              <svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="Daily approved reply trend"><path d="{{ bot_trends.knowledge_path }}"></path></svg>
+            </dd>
+          </div>
+          <div class="metric-red">
+            <dt>Fallback responses</dt>
+            <dd>{{ bot_metrics.fallbacks }}<span>Questions needing more knowledge</span>
+              <svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="Daily fallback response trend"><path d="{{ bot_trends.fallback_path }}"></path></svg>
+            </dd>
+          </div>
+          <div class="metric-amber">
+            <dt>Handover requests</dt>
+            <dd>{{ bot_metrics.escalations }}<span>Requests for customer care</span>
+              <svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="Daily interaction trend"><path d="{{ bot_trends.interaction_path }}"></path></svg>
+            </dd>
+          </div>
+        </dl>
+        <div class="support-knowledge-overview-grid">
+          <article class="support-knowledge-card support-knowledge-chart-card">
+            <div class="support-knowledge-chart-heading">
+              <div><h3>Daily bot activity</h3><p>Interactions, approved replies, and fallback responses</p></div>
+              <button type="button" class="support-knowledge-chart-link" data-support-knowledge-target="support-knowledge-performance" aria-controls="support-knowledge-performance">View performance</button>
+            </div>
+            <svg class="support-knowledge-chart" viewBox="0 0 600 180" role="img" aria-label="Daily bot interactions, approved replies, and fallback responses over the last 30 days">
+              <path class="chart-gridline" d="M20 30H580M20 70H580M20 110H580M20 154H580"></path>
+              <path class="chart-line chart-interactions" d="{{ bot_trends.interaction_path }}"></path>
+              <path class="chart-line chart-approved" d="{{ bot_trends.knowledge_path }}"></path>
+              <path class="chart-line chart-fallbacks" d="{{ bot_trends.fallback_path }}"></path>
+            </svg>
+            <div class="support-knowledge-chart-axis"><span>30 days ago</span><span>Today</span></div>
+            <div class="support-knowledge-chart-legend"><span class="legend-interactions">Interactions</span><span class="legend-approved">Approved replies</span><span class="legend-fallbacks">Fallbacks</span></div>
+          </article>
+          <article class="support-knowledge-card support-knowledge-chart-card">
+            <div class="support-knowledge-chart-heading">
+              <div><h3>Average response time</h3><p>Daily mean response latency</p></div>
+              <strong class="support-knowledge-chart-value">{{ bot_metrics.average_latency_ms }}<small>ms</small></strong>
+            </div>
+            <svg class="support-knowledge-chart" viewBox="0 0 600 180" role="img" aria-label="Average daily response time over the last 30 days">
+              <path class="chart-gridline" d="M20 30H580M20 70H580M20 110H580M20 154H580"></path>
+              <path class="chart-line chart-latency" d="{{ bot_trends.latency_path }}"></path>
+            </svg>
+            <div class="support-knowledge-chart-axis"><span>30 days ago</span><span>Today</span></div>
+            <p class="support-knowledge-chart-footnote">Calculated from recorded bot interactions. No customer message text is shown here.</p>
+          </article>
+        </div>
+        <div class="support-knowledge-quick-links">
+          <h3>Workspace shortcuts</h3>
+          <button type="button" data-support-knowledge-target="support-knowledge-faq-library" aria-controls="support-knowledge-faq-library"><span>FAQ library</span><small>Manage approved answers and drafts</small></button>
+          <button type="button" data-support-knowledge-target="support-knowledge-unanswered" aria-controls="support-knowledge-unanswered"><span>Unanswered questions</span><small>Find gaps in the bot’s knowledge</small></button>
+          <button type="button" data-support-knowledge-target="support-knowledge-playground" aria-controls="support-knowledge-playground"><span>Retrieval playground</span><small>Test how approved content matches</small></button>
+        </div>
+      </section>
 
   {% if can_manage_trainers %}
-  <section class="support-knowledge-card support-knowledge-access" id="support-knowledge-access" aria-labelledby="support-knowledge-access-title">
+  <section class="support-knowledge-panel support-knowledge-card support-knowledge-access" id="support-knowledge-access" data-support-knowledge-panel aria-labelledby="support-knowledge-access-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-knowledge-access-title">Training access</h2>
@@ -121,7 +243,8 @@
   </section>
   {% endif %}
 
-  <div class="support-knowledge-layout" id="support-knowledge-faq-library">
+  <section class="support-knowledge-panel support-knowledge-faq-library" id="support-knowledge-faq-library" data-support-knowledge-panel aria-labelledby="support-faq-list-title">
+  <div class="support-knowledge-layout">
     <section class="support-knowledge-card" aria-labelledby="support-faq-create-title">
       <h2 id="support-faq-create-title">{{ "Create an FAQ draft" if is_knowledge_trainer else "Add an approved FAQ" }}</h2>
       <p>{{ "Trainer entries are always saved as drafts and must be approved by an administrator before appearing in customer replies." if is_knowledge_trainer else "Draft entries stay out of customer replies until approved and activated." }}</p>
@@ -368,8 +491,9 @@
     </div>
     {% endif %}
   </section>
+  </section>
 
-  <section class="support-knowledge-card support-knowledge-unknown" id="support-knowledge-unanswered" aria-labelledby="support-unknown-title">
+  <section class="support-knowledge-panel support-knowledge-card support-knowledge-unknown" id="support-knowledge-unanswered" data-support-knowledge-panel aria-labelledby="support-unknown-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-unknown-title">Questions needing review</h2>
@@ -456,7 +580,7 @@
     {% endif %}
   </section>
 
-  <section class="support-knowledge-card support-knowledge-analytics" id="support-knowledge-performance" aria-labelledby="support-analytics-title">
+  <section class="support-knowledge-panel support-knowledge-card support-knowledge-analytics" id="support-knowledge-performance" data-support-knowledge-panel aria-labelledby="support-analytics-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-analytics-title">Bot performance · last 30 days</h2>
@@ -472,10 +596,36 @@
       <div><dt>Reviewed answers</dt><dd>{{ bot_metrics.reviewed_answers }}</dd></div>
       <div><dt>Potential training examples</dt><dd>{{ bot_metrics.potential_training }}</dd></div>
     </dl>
+    <div class="support-knowledge-trend-grid">
+      <article class="support-knowledge-chart-card">
+        <div class="support-knowledge-chart-heading">
+          <div><h3>Daily bot activity</h3><p>Interactions, approved replies, and fallback responses</p></div>
+        </div>
+        <svg class="support-knowledge-chart" viewBox="0 0 600 180" role="img" aria-label="Daily bot interactions, approved replies, and fallback responses over the last 30 days">
+          <path class="chart-gridline" d="M20 30H580M20 70H580M20 110H580M20 154H580"></path>
+          <path class="chart-line chart-interactions" d="{{ bot_trends.interaction_path }}"></path>
+          <path class="chart-line chart-approved" d="{{ bot_trends.knowledge_path }}"></path>
+          <path class="chart-line chart-fallbacks" d="{{ bot_trends.fallback_path }}"></path>
+        </svg>
+        <div class="support-knowledge-chart-axis"><span>30 days ago</span><span>Today</span></div>
+        <div class="support-knowledge-chart-legend"><span class="legend-interactions">Interactions</span><span class="legend-approved">Approved replies</span><span class="legend-fallbacks">Fallbacks</span></div>
+      </article>
+      <article class="support-knowledge-chart-card">
+        <div class="support-knowledge-chart-heading">
+          <div><h3>Average response time</h3><p>Daily mean response latency</p></div>
+          <strong class="support-knowledge-chart-value">{{ bot_metrics.average_latency_ms }}<small>ms</small></strong>
+        </div>
+        <svg class="support-knowledge-chart" viewBox="0 0 600 180" role="img" aria-label="Average daily response time over the last 30 days">
+          <path class="chart-gridline" d="M20 30H580M20 70H580M20 110H580M20 154H580"></path>
+          <path class="chart-line chart-latency" d="{{ bot_trends.latency_path }}"></path>
+        </svg>
+        <div class="support-knowledge-chart-axis"><span>30 days ago</span><span>Today</span></div>
+      </article>
+    </div>
   </section>
 
   {% if not is_knowledge_trainer %}
-  <section class="support-knowledge-card" id="support-knowledge-relationships" aria-labelledby="support-relationship-title">
+  <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-relationships" data-support-knowledge-panel aria-labelledby="support-relationship-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-relationship-title">Knowledge relationships</h2>
@@ -514,7 +664,7 @@
   {% endif %}
 
   {% if not is_knowledge_trainer %}
-  <section class="support-knowledge-card" id="support-knowledge-review" aria-labelledby="support-conversation-training-title">
+  <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-review" data-support-knowledge-panel aria-labelledby="support-conversation-training-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-conversation-training-title">Conversation review &amp; training</h2>
@@ -570,7 +720,7 @@
   </section>
   {% endif %}
 
-  <section class="support-knowledge-card" id="support-knowledge-playground" aria-labelledby="support-playground-title">
+  <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-playground" data-support-knowledge-panel aria-labelledby="support-playground-title">
     <h2 id="support-playground-title">Retrieval playground</h2>
     <p>Try a question against approved knowledge and inspect its matches. This preview does not read live customer orders.</p>
     <form data-support-knowledge-playground data-endpoint="{{ url_for('support_admin.run_support_bot_playground') }}" class="support-knowledge-form">
@@ -583,7 +733,7 @@
   </section>
 
   {% if not is_knowledge_trainer %}
-  <section class="support-knowledge-card" id="support-knowledge-settings" aria-labelledby="support-settings-title">
+  <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-settings" data-support-knowledge-panel aria-labelledby="support-settings-title">
     <h2 id="support-settings-title">Retrieval settings</h2>
     <p>External model providers are optional and configured only through server environment variables.</p>
     <ul class="support-knowledge-provider-status">
@@ -604,5 +754,7 @@
     </form>
   </section>
   {% endif %}
+    </div>
+  </div>
 </main>
 {% endblock %}

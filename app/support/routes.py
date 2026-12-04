@@ -29,7 +29,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
-from sqlalchemy import func, inspect, update
+from sqlalchemy import case, func, inspect, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.utils import secure_filename
@@ -2263,10 +2263,99 @@ def _render_support_knowledge(faq_import_report=None):
             or (admin.role == "admin" and admin.can_manage_support_agents)
         )
     )
-    since = datetime.utcnow() - timedelta(days=30)
+    now = datetime.utcnow()
+    since = now - timedelta(days=30)
     recent_interactions = SupportBotInteraction.query.filter(
         SupportBotInteraction.created_at >= since
     )
+    trend_start = now.date() - timedelta(days=29)
+    interaction_day = func.date(SupportBotInteraction.created_at)
+    daily_interactions = recent_interactions.with_entities(
+        interaction_day.label("day"),
+        func.count(SupportBotInteraction.id).label("interactions"),
+        func.sum(case(
+            (SupportBotInteraction.response_source == "fallback", 1),
+            else_=0,
+        )).label("fallbacks"),
+        func.sum(case(
+            (SupportBotInteraction.response_source == "approved_knowledge", 1),
+            else_=0,
+        )).label("knowledge_replies"),
+        func.avg(SupportBotInteraction.latency_ms).label("average_latency_ms"),
+    ).group_by(interaction_day).order_by(interaction_day).all()
+    daily_totals = {}
+    for row in daily_interactions:
+        day_key = row.day.isoformat() if hasattr(row.day, "isoformat") else str(row.day)
+        daily_totals[day_key] = {
+            "interactions": int(row.interactions or 0),
+            "fallbacks": int(row.fallbacks or 0),
+            "knowledge_replies": int(row.knowledge_replies or 0),
+            "average_latency_ms": (
+                round(float(row.average_latency_ms))
+                if row.average_latency_ms is not None
+                else None
+            ),
+        }
+
+    trend_values = []
+    for offset in range(30):
+        day = trend_start + timedelta(days=offset)
+        totals = daily_totals.get(day.isoformat(), {})
+        trend_values.append({
+            "date": day.isoformat(),
+            "interactions": totals.get("interactions", 0),
+            "fallbacks": totals.get("fallbacks", 0),
+            "knowledge_replies": totals.get("knowledge_replies", 0),
+            "average_latency_ms": totals.get("average_latency_ms"),
+        })
+
+    def chart_path(key, maximum):
+        maximum = max(maximum, 1)
+        last_index = max(len(trend_values) - 1, 1)
+        segments = []
+        current_segment = []
+        for index, trend in enumerate(trend_values):
+            value = trend[key]
+            if value is None:
+                if current_segment:
+                    segments.append(current_segment)
+                    current_segment = []
+                continue
+            current_segment.append((
+                20 + index * 560 / last_index,
+                154 - value * 124 / maximum,
+            ))
+        if current_segment:
+            segments.append(current_segment)
+
+        paths = []
+        for segment in segments:
+            if len(segment) == 1:
+                x, y = segment[0]
+                paths.append(f"M{x - 1:.1f} {y:.1f} L{x + 1:.1f} {y:.1f}")
+            else:
+                points = " L".join(f"{x:.1f} {y:.1f}" for x, y in segment)
+                paths.append(f"M{points}")
+        return " ".join(paths)
+
+    max_interactions = max(
+        (trend["interactions"] for trend in trend_values),
+        default=0,
+    )
+    max_latency = max(
+        (
+            trend["average_latency_ms"]
+            for trend in trend_values
+            if trend["average_latency_ms"] is not None
+        ),
+        default=0,
+    )
+    bot_trends = {
+        "interaction_path": chart_path("interactions", max_interactions),
+        "fallback_path": chart_path("fallbacks", max_interactions),
+        "knowledge_path": chart_path("knowledge_replies", max_interactions),
+        "latency_path": chart_path("average_latency_ms", max_latency),
+    }
     configuration = safe_configuration()
     average_latency = recent_interactions.with_entities(
         func.avg(SupportBotInteraction.latency_ms)
@@ -2360,6 +2449,7 @@ def _render_support_knowledge(faq_import_report=None):
                 SupportBotMessageFeedback.label == "potential_training",
             ).count(),
         },
+        bot_trends=bot_trends,
         configuration=configuration,
         provider_status=provider_status(),
         support_topics=SUPPORT_TOPICS,

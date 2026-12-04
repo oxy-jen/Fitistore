@@ -4,6 +4,57 @@
     if (form && !window.confirm(form.dataset.confirm)) event.preventDefault();
   });
 
+  const dashboard = document.querySelector("[data-support-knowledge-dashboard]");
+  if (dashboard) {
+    const panels = Array.from(dashboard.querySelectorAll("[data-support-knowledge-panel]"));
+    const controls = Array.from(dashboard.querySelectorAll("[data-support-knowledge-target]"));
+    const storageKey = "fity-support-knowledge-panel";
+    const activatePanel = (panelId, remember) => {
+      const activePanel = panels.find((panel) => panel.id === panelId);
+      if (!activePanel) return;
+
+      panels.forEach((panel) => {
+        panel.hidden = panel !== activePanel;
+      });
+      controls.forEach((control) => {
+        const isActive = control.dataset.supportKnowledgeTarget === panelId;
+        control.classList.toggle("is-active", isActive);
+        if (isActive) control.setAttribute("aria-current", "page");
+        else control.removeAttribute("aria-current");
+      });
+
+      if (remember) {
+        try {
+          window.sessionStorage.setItem(storageKey, panelId);
+        } catch (error) {
+          // Panel switching still works when browser storage is unavailable.
+        }
+      }
+
+      const dashboardTop = dashboard.getBoundingClientRect().top + window.scrollY;
+      if (window.scrollY > dashboardTop) window.scrollTo(0, dashboardTop);
+    };
+
+    dashboard.addEventListener("click", (event) => {
+      const control = event.target.closest("[data-support-knowledge-target]");
+      if (!control || !dashboard.contains(control)) return;
+      activatePanel(control.dataset.supportKnowledgeTarget, true);
+    });
+
+    let rememberedPanel = "";
+    try {
+      rememberedPanel = window.sessionStorage.getItem(storageKey) || "";
+    } catch (error) {
+      // Fall back to the server-provided starting panel.
+    }
+    activatePanel(
+      panels.some((panel) => panel.id === rememberedPanel)
+        ? rememberedPanel
+        : dashboard.dataset.initialPanel,
+      false,
+    );
+  }
+
   const form = document.querySelector("[data-support-knowledge-playground]");
   const output = document.querySelector("[data-support-knowledge-playground-result]");
   if (!form || !output) return;
