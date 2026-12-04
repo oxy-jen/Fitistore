@@ -2837,6 +2837,12 @@ def test_product_detail(client):
     assert b'data-product-like-status' in rv.data
     assert b'Collect<br>in person' in rv.data
     assert b'js/product-detail-interactions.js' in rv.data
+    design_system = client.get("/static/css/design-system.css")
+    assert design_system.status_code == 200
+    assert re.search(
+        rb"\.product-page \.product-detail-actions \.btn\{[^}]*border-radius:4px",
+        design_system.data,
+    )
     assert b"Comfortable" in rv.data
     assert b"Soft and comfortable." in rv.data
     assert b"This review is awaiting approval." not in rv.data
