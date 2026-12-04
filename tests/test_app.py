@@ -2852,6 +2852,12 @@ def test_product_detail(client):
     assert rv.data.count(b'class="product-copy-icon__sheet ') == 2
     design_system = client.get("/static/css/design-system.css")
     assert design_system.status_code == 200
+    assert b".product-page .detail-image{aspect-ratio:auto;max-height:none" in design_system.data
+    assert b".product-page .detail-image img{display:block;width:100%;height:auto;object-fit:contain" in design_system.data
+    assert b".product-page .detail-image{width:100%;aspect-ratio:auto;max-height:none" in design_system.data
+    storefront_css = client.get("/static/css/style.css")
+    assert storefront_css.status_code == 200
+    assert b".product-detail .detail-image img{height:auto;object-fit:contain}" in storefront_css.data
     assert re.search(
         rb"\.product-page \.product-detail-actions \.btn\{[^}]*border-radius:4px",
         design_system.data,
