@@ -4,6 +4,7 @@
   <div class="customer-account-shell">
     {% include "customer/_account_sidebar.html" %}
     <main class="customer-account-main account-profile-main">
+      <div data-account-home-view>
       <header class="account-profile-context">
         <nav class="account-profile-breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('customer.dashboard') }}">My account</a><span aria-hidden="true">›</span><span aria-current="page">{{ account.display_name or account.email.split('@', 1)[0] }}</span></nav>
         <div class="account-profile-context-title">
@@ -224,6 +225,262 @@
           </div>
         </section>
       </div>
+      </div>
+      <section class="account-profile-embedded-view" data-account-embedded-view aria-busy="false" hidden>
+        <p class="account-embedded-status" data-account-view-status role="status" aria-live="polite"></p>
+        <div data-account-view-content></div>
+      </section>
+      <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        const dashboard = document.querySelector('[data-account-dashboard]');
+        const sidebar = dashboard?.querySelector('.customer-account-sidebar nav');
+        const main = dashboard?.querySelector('.account-profile-main');
+        const home = main?.querySelector('[data-account-home-view]');
+        const embedded = main?.querySelector('[data-account-embedded-view]');
+        const status = embedded?.querySelector('[data-account-view-status]');
+        const content = embedded?.querySelector('[data-account-view-content]');
+        if (!dashboard || !sidebar || !main || !home || !embedded || !status || !content) return;
+
+        const viewLabels = {
+          inbox: 'Inbox',
+          reviews: 'Pending reviews',
+          referrals: 'Rewards and vouchers',
+          wishlist: 'Wishlist',
+          addresses: 'Address book',
+        };
+        const supportedViews = new Set(Object.keys(viewLabels));
+        const loadedScripts = new Map();
+        let activeController = null;
+        let requestVersion = 0;
+
+        const setActiveLink = (link) => {
+          sidebar.querySelectorAll('a[data-account-view]').forEach((item) => {
+            const selected = item === link;
+            item.classList.toggle('is-active', selected);
+            if (selected) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
+          });
+        };
+
+        const findLink = (view, hash = '') => {
+          const links = [...sidebar.querySelectorAll('a[data-account-view]')];
+          return links.find((link) => link.dataset.accountView === view && link.dataset.accountHash === hash)
+            || links.find((link) => link.dataset.accountView === view);
+        };
+
+        const showHome = (link = findLink('home')) => {
+          requestVersion += 1;
+          activeController?.abort();
+          activeController = null;
+          home.hidden = false;
+          embedded.hidden = true;
+          embedded.setAttribute('aria-busy', 'false');
+          setActiveLink(link);
+        };
+
+        const installViewStyles = (parsedPage, baseUrl) => {
+          parsedPage.querySelectorAll('link[data-account-view-style]').forEach((source) => {
+            const stylesheetUrl = new URL(source.getAttribute('href'), baseUrl);
+            const alreadyLoaded = [...document.querySelectorAll('link[data-account-view-loaded-style]')]
+              .some((link) => link.href === stylesheetUrl.href);
+            if (alreadyLoaded) return;
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = stylesheetUrl.href;
+            link.dataset.accountViewLoadedStyle = 'true';
+            if (source.integrity) link.integrity = source.integrity;
+            if (source.crossOrigin) link.crossOrigin = source.crossOrigin;
+            document.head.append(link);
+          });
+        };
+
+        const installViewScripts = async (parsedPage, baseUrl) => {
+          const failures = [];
+          for (const source of parsedPage.querySelectorAll('script[data-account-view-script][src]')) {
+            const scriptUrl = new URL(source.getAttribute('src'), baseUrl);
+            if (scriptUrl.origin !== window.location.origin && scriptUrl.origin !== 'https://unpkg.com') {
+              throw new Error('An account view requested an unapproved script origin.');
+            }
+            if (loadedScripts.has(scriptUrl.href)) {
+              try {
+                await loadedScripts.get(scriptUrl.href);
+              } catch (error) {
+                failures.push(error);
+              }
+              continue;
+            }
+
+            const script = document.createElement('script');
+            script.src = scriptUrl.href;
+            script.async = false;
+            script.dataset.accountViewLoadedScript = 'true';
+            if (source.integrity) script.integrity = source.integrity;
+            if (source.crossOrigin) script.crossOrigin = source.crossOrigin;
+            const loaded = new Promise((resolve, reject) => {
+              script.addEventListener('load', resolve, {once: true});
+              script.addEventListener('error', () => reject(new Error(`Could not load account view script: ${scriptUrl.pathname}`)), {once: true});
+            });
+            loadedScripts.set(scriptUrl.href, loaded);
+            document.head.append(script);
+            try {
+              await loaded;
+            } catch (error) {
+              loadedScripts.delete(scriptUrl.href);
+              script.remove();
+              failures.push(error);
+            }
+          }
+          return failures;
+        };
+
+        const showLoadError = (href, label, error) => {
+          console.error(`Could not load account view "${label}".`, error);
+          status.textContent = `${label} could not be loaded. Please try again or open it directly.`;
+          const fallback = document.createElement('a');
+          fallback.href = href;
+          fallback.textContent = `Open ${label}`;
+          content.append(fallback);
+          embedded.setAttribute('aria-busy', 'false');
+        };
+
+        const showEmbeddedView = async (view, link, updateHistory, requestUrl = link.href) => {
+          if (!supportedViews.has(view) || !link) return;
+          activeController?.abort();
+          activeController = new AbortController();
+          const controller = activeController;
+          const currentRequest = ++requestVersion;
+          home.hidden = true;
+          embedded.hidden = false;
+          embedded.setAttribute('aria-busy', 'true');
+          setActiveLink(link);
+          status.textContent = `Loading ${viewLabels[view]}…`;
+          content.replaceChildren();
+          if (updateHistory) {
+            window.history.pushState({accountView: view, accountViewUrl: requestUrl}, '', `${window.location.pathname}${window.location.search}#account-view-${view}`);
+          }
+
+          try {
+            const response = await fetch(requestUrl, {
+              credentials: 'same-origin',
+              headers: {'X-Requested-With': 'XMLHttpRequest'},
+              signal: controller.signal,
+            });
+            if (!response.ok) throw new Error(`Account view request failed with status ${response.status}.`);
+            const parsedPage = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const pageMain = parsedPage.querySelector('main.customer-account-main');
+            const referralView = parsedPage.querySelector('.referral-screen');
+            const viewRoot = pageMain || referralView;
+            if (!viewRoot) throw new Error('The requested page did not include account view content.');
+            if (currentRequest !== requestVersion) return;
+
+            installViewStyles(parsedPage, response.url);
+            const pageHeading = parsedPage.querySelector('.customer-account-page-heading');
+            if (pageHeading) content.append(document.importNode(pageHeading, true));
+            if (pageMain) {
+              [...pageMain.childNodes].forEach((node) => {
+                if (node.nodeName !== 'SCRIPT') content.append(document.importNode(node, true));
+              });
+            } else {
+              content.append(document.importNode(referralView, true));
+            }
+            status.textContent = '';
+            try {
+              const scriptFailures = await installViewScripts(parsedPage, response.url);
+              if (view === 'addresses') {
+                if (typeof window.initializeAddressMaps !== 'function' || typeof window.initializeAddressBook !== 'function') {
+                  throw new Error('Address view initialization is unavailable.');
+                }
+                window.initializeAddressMaps();
+                window.initializeAddressBook();
+              }
+              if (scriptFailures.length) {
+                status.textContent = `${viewLabels[view]} is open, but some interactive tools could not be loaded.`;
+              }
+            } catch (error) {
+              console.error(`Could not initialize account view "${viewLabels[view]}".`, error);
+              status.textContent = `${viewLabels[view]} is open, but some interactive tools could not be loaded.`;
+            }
+            if (currentRequest === requestVersion) embedded.setAttribute('aria-busy', 'false');
+          } catch (error) {
+            if (error.name === 'AbortError' || currentRequest !== requestVersion) return;
+            showLoadError(requestUrl, viewLabels[view], error);
+          }
+        };
+
+        sidebar.addEventListener('click', (event) => {
+          const link = event.target.closest('a[data-account-view]');
+          if (!link || !sidebar.contains(link)) return;
+          const view = link.dataset.accountView;
+          if (view === 'home') {
+            event.preventDefault();
+            showHome(link);
+            const hash = link.dataset.accountHash;
+            if (hash) {
+              const tab = [...dashboard.querySelectorAll('[data-account-tab]')]
+                .find((item) => item.dataset.accountTab === hash);
+              if (tab) tab.click();
+              else {
+                window.history.pushState({accountView: 'home'}, '', `${window.location.pathname}${window.location.search}#${hash}`);
+                document.getElementById(hash)?.scrollIntoView({block: 'nearest'});
+              }
+            } else {
+              window.history.pushState({accountView: 'home'}, '', `${window.location.pathname}${window.location.search}`);
+            }
+            return;
+          }
+          if (!supportedViews.has(view)) return;
+          event.preventDefault();
+          void showEmbeddedView(view, link, true);
+        });
+
+        embedded.addEventListener('click', (event) => {
+          const link = event.target.closest('a[href]');
+          if (!link || link.target || link.hasAttribute('download')) return;
+          const targetUrl = new URL(link.href, window.location.href);
+          if (targetUrl.origin !== window.location.origin) return;
+          if (targetUrl.pathname === new URL(findLink('home').href, window.location.href).pathname) {
+            event.preventDefault();
+            showHome();
+            if (targetUrl.hash) {
+              const hash = targetUrl.hash.slice(1);
+              const tab = [...dashboard.querySelectorAll('[data-account-tab]')]
+                .find((item) => item.dataset.accountTab === hash);
+              if (tab) tab.click();
+              else document.getElementById(hash)?.scrollIntoView({block: 'nearest'});
+            } else {
+              window.history.pushState({accountView: 'home'}, '', `${window.location.pathname}${window.location.search}`);
+            }
+            return;
+          }
+          const routeViews = [
+            ['inbox', findLink('inbox')],
+            ['reviews', findLink('reviews')],
+            ['referrals', findLink('referrals')],
+            ['wishlist', findLink('wishlist')],
+            ['addresses', findLink('addresses')],
+          ];
+          const matchingView = routeViews.find(([view, navLink]) => (
+            navLink && targetUrl.pathname === new URL(navLink.href, window.location.href).pathname
+          ));
+          if (!matchingView) return;
+          event.preventDefault();
+          void showEmbeddedView(matchingView[0], matchingView[1], true, targetUrl.href);
+        });
+
+        const restoreFromLocation = () => {
+          const match = /^#account-view-(inbox|reviews|referrals|wishlist|addresses)$/.exec(window.location.hash);
+          if (match) {
+            const link = findLink(match[1]);
+            void showEmbeddedView(match[1], link, false, window.history.state?.accountViewUrl || link.href);
+          } else if (!home.hidden || !embedded.hidden) {
+            const hash = window.location.hash.slice(1);
+            showHome(findLink('home', hash));
+          }
+        };
+        window.addEventListener('popstate', restoreFromLocation);
+        restoreFromLocation();
+      });
+      </script>
     </main>
   </div>
 </section>

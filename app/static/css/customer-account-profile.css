@@ -60,6 +60,56 @@
   min-width: 0;
 }
 
+.account-profile-embedded-view[hidden] {
+  display: none !important;
+}
+
+.account-profile-embedded-view:not([hidden]) {
+  min-width: 0;
+}
+
+.account-profile-embedded-view [data-account-view-content] {
+  max-height: min(68vh, 690px);
+  min-width: 0;
+  overflow: auto;
+  padding: .8rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  background: #fff;
+  scrollbar-width: thin;
+}
+
+.account-profile-embedded-view .account-embedded-status:empty {
+  display: none;
+}
+
+.account-profile-embedded-view .customer-account-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin: 0 0 .65rem;
+  padding: 0 .1rem;
+}
+
+.account-profile-embedded-view .customer-account-page-heading h1 {
+  margin: .05rem 0;
+  font-size: clamp(1.2rem, 2vw, 1.5rem);
+}
+
+.account-profile-embedded-view .account-panel {
+  margin: 0;
+}
+
+.account-profile-embedded-view .account-panel + .account-panel {
+  margin-top: .75rem;
+}
+
+.account-profile-embedded-view .referral-screen {
+  max-width: none;
+  margin: 0;
+}
+
 .account-profile-context {
   display: grid;
   gap: .3rem;
@@ -449,6 +499,10 @@
     min-height: 44px;
     padding-inline: .55rem;
     font-size: .76rem;
+  }
+
+  .account-profile-embedded-view .customer-account-page-heading {
+    align-items: flex-start;
   }
 }
 

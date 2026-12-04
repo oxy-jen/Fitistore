@@ -7838,6 +7838,40 @@ def test_customer_dashboard_activity_uses_owned_order_history_without_internal_n
     assert b"Internal stockroom note" not in response.data
 
 
+def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(client):
+    sign_in_verified_customer(client)
+    response = client.get("/account/")
+
+    assert response.status_code == 200
+    assert response.request.path == "/account/"
+    sidebar = response.data.split(b'<nav aria-label="Your account">', 1)[1].split(b"</nav>", 1)[0]
+    assert sidebar.count(b'data-account-view=') == 10
+    for view in (b"home", b"inbox", b"reviews", b"referrals", b"wishlist", b"addresses"):
+        assert b'data-account-view="' + view + b'"' in sidebar
+    for section in (
+        b'data-account-hash="account-orders"',
+        b'data-account-hash="account-recent-products"',
+        b'data-account-hash="account-details"',
+        b'data-account-hash="account-settings"',
+    ):
+        assert section in sidebar
+    assert b'data-account-home-view' in response.data
+    assert b'data-account-embedded-view' in response.data
+    assert b'data-account-view-content' in response.data
+    assert b'<form method="post" action="/account/logout">' in response.data
+
+    for path in ("/account/inbox", "/account/reviews", "/account/wishlist", "/account/addresses"):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert b'<main class="customer-account-main">' in page.data
+    address_page = client.get("/account/addresses")
+    assert b"data-account-view-style" in address_page.data
+    assert address_page.data.count(b"data-account-view-script") == 3
+    rewards_page = client.get("/referrals")
+    assert rewards_page.status_code == 200
+    assert b'class="referral-screen"' in rewards_page.data
+
+
 def test_customer_profile_menu_and_remembered_session(client, app, app_context):
     account = CustomerAccount(
         email="profile-menu@example.com", display_name="Profile Shopper",

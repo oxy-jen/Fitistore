@@ -1,4 +1,4 @@
-document.addEventListener("DOMContentLoaded", () => {
+const initializeAddressMaps = () => {
   const countryCenters = {
     Kenya: [-0.0236, 37.9062, 6],
     Uganda: [1.3733, 32.2903, 6],
@@ -34,6 +34,8 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   document.querySelectorAll("[data-place-picker]").forEach((picker) => {
+    if (picker.dataset.placePickerInitialized === "true") return;
+    picker.dataset.placePickerInitialized = "true";
     const mapElement = picker.querySelector("[data-place-map]");
     const search = picker.querySelector("[data-place-search]");
     const results = picker.querySelector("[data-place-results]");
@@ -340,4 +342,12 @@ document.addEventListener("DOMContentLoaded", () => {
       status.textContent = "The map is unavailable. Search results can still set a location pin.";
     }
   });
-});
+};
+
+window.initializeAddressMaps = initializeAddressMaps;
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initializeAddressMaps, { once: true });
+} else {
+  initializeAddressMaps();
+}
