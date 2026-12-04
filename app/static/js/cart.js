@@ -78,7 +78,7 @@ function syncOptionSwatches(){
       swatch.style.background='conic-gradient(#e52335 0 25%,#f3c440 25% 50%,#2876d2 50% 75%,#168046 75%)';
       swatch.classList.add('is-known-color');
     }else if(color){
-      swatch.style.backgroundColor=color;
+      swatch.style.background=color;
       swatch.style.borderColor=normalized==='white'?'#aeb4bd':'rgba(31,37,48,.16)';
       swatch.classList.add('is-known-color');
     }else{
