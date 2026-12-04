@@ -3181,11 +3181,18 @@ def test_product_detail_keeps_real_variant_options_and_stock(client, app):
     assert b'data-variant-dimension="color"' in rv.data
     assert b'data-variant-value="Black"' in rv.data
     assert b'data-variant-value="Pink"' in rv.data
+    assert b'class="product-option-picker product-option-picker--colors"' in rv.data
+    assert b'data-color-label="Black"' in rv.data
+    assert b'data-color-label="Pink"' in rv.data
+    assert b'data-color-label="Blue"' not in rv.data
     assert b"Large / Black" in rv.data
     assert b"3 available" in rv.data
     assert b"Medium / Black" in rv.data
     assert b"disabled" in rv.data
     assert b'data-total-stock="5"' in rv.data
+    design_system = client.get("/static/css/design-system.css")
+    assert b".product-option-picker--colors .product-option-chips{flex-wrap:nowrap;" in design_system.data
+    assert b".product-option-picker--colors .product-color-chip[aria-pressed=true] .variant-color-swatch{outline:2px solid var(--red)" in design_system.data
 
 def test_product_detail_recommendations_fall_back_when_category_has_no_siblings(client, app):
     with app.app_context():

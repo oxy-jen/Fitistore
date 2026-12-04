@@ -963,6 +963,19 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
 .product-page .product-option-native{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;clip-path:inset(50%)!important}
 @media(max-width:700px){.product-page .product-variant-picker{gap:.58rem}.product-page .product-option-chip{min-height:38px}}
 .product-page .variant-color-swatch[data-color-swatch="other"],.product-page .variant-color-swatch[data-color-swatch="multi"],.product-page .variant-color-swatch[data-color-swatch="multicolour"]{background:conic-gradient(#e52335 0 25%,#f3c440 25% 50%,#2876d2 50% 75%,#168046 75%)}
+/* From Uiverse.io by Cobp - https://uiverse.io/Cobp/horrible-quail-18
+   MIT License, Copyright (c) Cobp (Fabio Cobb) */
+.product-page .product-option-picker--colors .product-option-chips{flex-wrap:nowrap;gap:.32rem;overflow-x:auto;overflow-y:hidden;padding:.5rem .4rem;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}
+.product-page .product-option-picker--colors .product-option-chip{position:relative;display:grid;flex:0 0 42px;width:42px;height:44px;min-height:44px;place-items:center;padding:2px;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit;scroll-snap-align:center;transition:transform 500ms cubic-bezier(.175,.885,.32,1.1)}
+.product-page .product-option-picker--colors .variant-color-swatch{display:grid;width:36px;height:36px;place-items:center;border:1px solid rgba(31,37,48,.16);border-radius:6px;background:repeating-linear-gradient(135deg,#f8fafc 0 6px,#e2e6ec 6px 12px);box-shadow:0 2px 6px rgba(20,25,35,.18);transition:transform 500ms cubic-bezier(.175,.885,.32,1.1);pointer-events:none}
+.product-page .product-option-picker--colors .product-color-chip:hover:not(:disabled),.product-page .product-option-picker--colors .product-color-chip:focus-visible{z-index:3;transform:scale(1.25)}
+.product-page .product-option-picker--colors .product-color-chip:active:not(:disabled) .variant-color-swatch{transform:scale(1.1)}
+.product-page .product-option-picker--colors .product-color-chip[aria-pressed=true] .variant-color-swatch{outline:2px solid var(--red);outline-offset:2px}
+.product-page .product-option-picker--colors .product-color-chip:hover+.product-color-chip{z-index:2;transform:scale(1.14)}
+.product-page .product-option-picker--colors .product-color-chip:hover+.product-color-chip+.product-color-chip{z-index:1;transform:scale(1.07)}
+.product-page .product-option-picker--colors .product-color-chip:has(+.product-color-chip:hover){z-index:2;transform:scale(1.14)}
+.product-page .product-option-picker--colors .product-color-chip:has(+.product-color-chip+.product-color-chip:hover){z-index:1;transform:scale(1.07)}
+.product-page .product-option-picker--colors .product-color-chip:disabled .variant-color-swatch{filter:grayscale(.45)}
 
 /* Product detail: a complete shopping flow from product discovery to after-sales information. */
 .product-rating-summary{display:flex;flex-wrap:wrap;align-items:center;gap:.32rem .48rem;width:fit-content;margin:-.25rem 0 .1rem;color:#59616d;font-size:.81rem;text-decoration:none}
