@@ -2830,6 +2830,8 @@ def test_product_detail(client):
     assert b'data-product-quick-buy' in rv.data
     assert b'data-product-sticky-buy' in rv.data
     assert b'class="product-sticky-buy product-purchase-dock"' in rv.data
+    assert b'data-product-dock-dismiss aria-label="Hide quick purchase bar"' in rv.data
+    assert b'product-detail-interactions.js?v=dismissible-product-purchase-dock-v1' in rv.data
     assert b'Buy on WhatsApp' in rv.data
     assert b'data-product-like' in rv.data
     assert b'data-product-like-status' in rv.data

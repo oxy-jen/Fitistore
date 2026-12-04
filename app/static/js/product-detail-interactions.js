@@ -78,6 +78,7 @@
   }
 
   const stickyBar = page.querySelector('[data-product-sticky-buy]');
+  const dismissStickyBar = stickyBar?.querySelector('[data-product-dock-dismiss]');
   const primaryAction = page.querySelector('.product-detail-actions .btn.primary');
   const currentPrice = page.querySelector('#detail-current-price');
   const availability = page.querySelector('.product-availability');
@@ -123,9 +124,16 @@
     });
   }
 
+  let stickyBarDismissed = false;
+  dismissStickyBar?.addEventListener('click', () => {
+    stickyBarDismissed = true;
+    stickyBar.hidden = true;
+    page.classList.add('has-dismissed-product-dock');
+  });
+
   if (stickyBar && primaryAction && 'IntersectionObserver' in window) {
     const actionObserver = new IntersectionObserver(entries => {
-      stickyBar.hidden = entries[0].isIntersecting;
+      if (!stickyBarDismissed) stickyBar.hidden = entries[0].isIntersecting;
     }, { threshold: 0.01 });
     actionObserver.observe(primaryAction);
   }

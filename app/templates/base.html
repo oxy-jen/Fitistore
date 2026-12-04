@@ -39,7 +39,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=centered-home-banner-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/cookie-notice.css') }}?v=cookie-notice-20261127-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loading-skeletons.css') }}?v=fity-loading-skeletons-v1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-gallery-purchase-dock-20261126-v2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=dismissible-product-purchase-dock-v1">
   {% if request.endpoint == 'public.cart' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/cart-experience.css') }}?v=shopping-cart-layout-v4">{% endif %}
   {% if request.endpoint in ['public.checkout', 'public.checkout_ready'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/checkout-experience.css') }}?v=checkout-confirmation-layout-v6">{% endif %}
   {% if request.endpoint == 'admin.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-mpesa-dashboard.css') }}?v=mpesa-analytics-cards-v2">{% endif %}

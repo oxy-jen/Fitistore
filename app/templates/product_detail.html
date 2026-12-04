@@ -259,6 +259,7 @@
   </div>
   {% if related %}<section class="product-related-section" aria-labelledby="related-products-title" data-category-group-key="{{ category_group_key(product.category.name) or 'other' }}"><div class="product-related-heading"><div><p class="product-related-kicker">{{ product.category.name }}</p><h2 id="related-products-title">You may also like</h2><p class="product-related-note">{% if related_same_category_count %}More from this category, followed by other store picks.{% else %}More picks from the FityStores catalogue.{% endif %}</p></div><a href="{{ url_for('public.shop', category=product.category.slug) }}">View category <svg class="icon product-link-arrow" aria-hidden="true"><use href="#icon-arrow"></use></svg></a></div><div class="product-related-grid" aria-label="Products you may also like">{% for product in related %}{% with compact_product_card=true %}{% include "partials/product_card.html" %}{% endwith %}{% endfor %}</div></section>{% endif %}
   <div class="product-sticky-buy product-purchase-dock" data-product-sticky-buy hidden>
+    <button type="button" class="product-dock-dismiss" data-product-dock-dismiss aria-label="Hide quick purchase bar" title="Hide quick purchase bar"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
     <div class="product-dock-promises" aria-label="Shopping information">
       <div><svg class="icon" aria-hidden="true"><use href="#icon-shield"></use></svg><span>Order<br>request</span></div>
       <div><svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg><span>Delivery<br>options</span></div>
@@ -307,7 +308,7 @@
 <script defer src="{{ url_for('static', filename='js/product-gallery.js') }}?v=product-gallery-interactions-20261125"></script>
 <script defer src="{{ url_for('static', filename='js/product-recently-viewed.js') }}?v=product-recently-viewed-20261126"></script>
 <script defer src="{{ url_for('static', filename='js/product-variant-details.js') }}?v=product-variant-details-20261126"></script>
-<script defer src="{{ url_for('static', filename='js/product-detail-interactions.js') }}?v=product-detail-purchase-dock-like-20261126-v2"></script>
+<script defer src="{{ url_for('static', filename='js/product-detail-interactions.js') }}?v=dismissible-product-purchase-dock-v1"></script>
 <script>
 (() => { try { const key='fity-recently-viewed-products'; const id={{ product.id|tojson }}; const saved=JSON.parse(localStorage.getItem(key)||'[]'); const ids=Array.isArray(saved)?saved.map(Number).filter(value=>Number.isInteger(value)&&value>0):[]; localStorage.setItem(key,JSON.stringify([id,...ids.filter(value=>value!==id)].slice(0,8))); } catch (_) {} })();
 </script>
