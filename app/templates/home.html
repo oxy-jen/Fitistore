@@ -5,7 +5,7 @@
       {% if storefront_banner_managed and storefront_banners %}
       {% include "partials/storefront_banner_carousel.html" %}
       {% else %}
-      <div class="market-banner home-banner" data-home-banner data-interval="7500" role="region" aria-roledescription="carousel" aria-label="FityStores featured collections">
+      <div class="market-banner home-banner"{% if storefront_banner_full_width %} data-banner-full-width{% endif %} data-home-banner data-interval="7500" role="region" aria-roledescription="carousel" aria-label="FityStores featured collections">
         <article class="home-banner-slide home-banner-slide--dark home-banner-slide--black-friday is-active" data-home-banner-slide aria-label="1 of 4: Get ready for Black Friday">
           <img class="home-banner-photo" src="{{ url_for('static', filename='images/home-banner/home3banner.webp') }}" alt="Black Friday FityStores fashion and footwear offer" fetchpriority="high">
           <div class="home-banner-copy">

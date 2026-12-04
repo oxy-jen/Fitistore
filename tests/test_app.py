@@ -346,7 +346,44 @@ def test_storefront_banner_schema_adds_editor_columns_to_existing_tables():
                 "WHERE page_identifier = 'home'"
             ).scalar_one()
         assert adjustments == (100, 0, 0, 340, 28, 50, 6, 60, 0, "transparent")
-        assert full_width == 1
+        assert full_width == 0
+    finally:
+        engine.dispose()
+
+
+def test_storefront_banner_upgrade_compacts_legacy_width_defaults_once():
+    from app.services.storefront_banners import _add_banner_settings_columns
+
+    engine = create_engine("sqlite:///:memory:")
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE storefront_banner_settings ("
+                "page_identifier VARCHAR(40) PRIMARY KEY, "
+                "full_width BOOLEAN NOT NULL DEFAULT TRUE)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO storefront_banner_settings (page_identifier) "
+                "VALUES ('home')"
+            )
+
+            _add_banner_settings_columns(connection)
+            compact_default = connection.exec_driver_sql(
+                "SELECT full_width FROM storefront_banner_settings "
+                "WHERE page_identifier = 'home'"
+            ).scalar_one()
+            assert compact_default == 0
+
+            connection.exec_driver_sql(
+                "UPDATE storefront_banner_settings SET full_width = TRUE "
+                "WHERE page_identifier = 'home'"
+            )
+            _add_banner_settings_columns(connection)
+            admin_override = connection.exec_driver_sql(
+                "SELECT full_width FROM storefront_banner_settings "
+                "WHERE page_identifier = 'home'"
+            ).scalar_one()
+            assert admin_override == 1
     finally:
         engine.dispose()
 
@@ -595,14 +632,14 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         assert banner.is_enabled is False
 
 
-def test_home_storefront_banner_uses_media_showcase_width(client, app):
+def test_home_managed_banner_honors_width_setting(client, app):
     from app.models import StorefrontBanner, StorefrontBannerSettings
 
     with app.app_context():
         db.session.add(StorefrontBannerSettings(
             page_identifier="home",
             is_managed=True,
-            full_width=True,
+            full_width=False,
         ))
         db.session.add(StorefrontBanner(
             page_identifier="home",
@@ -621,7 +658,61 @@ def test_home_storefront_banner_uses_media_showcase_width(client, app):
     assert b"storefront-banner-carousel" in response.data
     assert b"data-banner-full-width" not in response.data
     assert b"--banner-width: 100%;" in response.data
-    assert b"css/style.css?v=home-banner-media-width-v1" in response.data
+    assert b"css/style.css?v=jumia-banner-width-v2" in response.data
+    banner_styles = client.get("/static/css/style.css").data
+    assert (
+        b"width:min(var(--banner-width,100%),82.4vw,var(--page-max,1280px))"
+        in banner_styles
+    )
+    assert b".shop-page>.shop-banner" in banner_styles
+    with app.app_context():
+        setting = StorefrontBannerSettings.query.filter_by(
+            page_identifier="home"
+        ).one()
+        setting.full_width = True
+        db.session.commit()
+
+    full_width_response = client.get("/")
+    assert full_width_response.status_code == 200
+    assert b"data-banner-full-width" in full_width_response.data
+    assert b"--banner-width: 100vw;" in full_width_response.data
+
+
+def test_builtin_home_and_shop_banners_use_compact_width_unless_enabled(client, app):
+    from app.models import StorefrontBannerSettings
+
+    migration = app.test_cli_runner().invoke(args=["migrate-storefront-banners"])
+    assert migration.exit_code == 0, migration.output
+
+    with app.app_context():
+        for page in ("home", "shop"):
+            setting = StorefrontBannerSettings.query.filter_by(
+                page_identifier=page
+            ).one()
+            setting.is_managed = False
+            setting.full_width = False
+        db.session.commit()
+
+    home = client.get("/")
+    shop = client.get("/shop")
+    assert home.status_code == 200
+    assert shop.status_code == 200
+    assert b'class="market-banner home-banner"' in home.data
+    assert b'data-banner-full-width' not in home.data
+    assert b'class="shop-banner"' in shop.data
+    assert b'data-banner-full-width' not in shop.data
+
+    with app.app_context():
+        for page in ("home", "shop"):
+            StorefrontBannerSettings.query.filter_by(
+                page_identifier=page
+            ).one().full_width = True
+        db.session.commit()
+
+    full_width_home = client.get("/")
+    full_width_shop = client.get("/shop")
+    assert b'data-banner-full-width' in full_width_home.data
+    assert b'data-banner-full-width' in full_width_shop.data
 
 
 def test_contact_page_shows_all_contact_channels_and_uses_othaya_location(client, app):

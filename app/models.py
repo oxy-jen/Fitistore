@@ -245,7 +245,10 @@ class StorefrontBannerSettings(db.Model):
     page_identifier = db.Column(db.String(40), primary_key=True)
     interval_ms = db.Column(db.Integer, nullable=False, default=7500, server_default="7500")
     is_managed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
-    full_width = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    full_width = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    compact_width_defaults_migrated = db.Column(
+        db.Boolean, nullable=False, default=True, server_default=db.true()
+    )
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     __table_args__ = (
         CheckConstraint("interval_ms BETWEEN 5000 AND 120000", name="ck_storefront_banner_interval"),

@@ -4,7 +4,7 @@
   {% if storefront_banner_managed and storefront_banners %}
   {% include "partials/storefront_banner_carousel.html" %}
   {% else %}
-  <section class="shop-banner" aria-labelledby="shop-banner-title">
+  <section class="shop-banner"{% if storefront_banner_full_width %} data-banner-full-width{% endif %} aria-labelledby="shop-banner-title">
     <div class="shop-banner-copy">
       <p class="eyebrow">FityStores Â· Everyday essentials</p>
       <h1 id="shop-banner-title">Good finds. Fair prices.<br><span>Fits poa.</span></h1>

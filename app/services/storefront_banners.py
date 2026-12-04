@@ -171,6 +171,7 @@ def _seed_initial_content(connection):
                     "page_identifier": page,
                     "interval_ms": STOREFRONT_BANNER_DEFAULT_INTERVAL_MS,
                     "is_managed": page in {"home", "shop", "upcoming"},
+                    "full_width": False,
                 }
                 for page in missing_pages
             ],
@@ -298,7 +299,17 @@ def _add_banner_settings_columns(connection):
     if "full_width" not in columns:
         connection.exec_driver_sql(
             f"ALTER TABLE {StorefrontBannerSettings.__tablename__} "
-            "ADD COLUMN full_width BOOLEAN NOT NULL DEFAULT TRUE"
+            "ADD COLUMN full_width BOOLEAN NOT NULL DEFAULT FALSE"
+        )
+    # Older installs seeded every page as full width, so compact that default once.
+    if "compact_width_defaults_migrated" not in columns:
+        connection.exec_driver_sql(
+            f"UPDATE {StorefrontBannerSettings.__tablename__} "
+            "SET full_width = FALSE"
+        )
+        connection.exec_driver_sql(
+            f"ALTER TABLE {StorefrontBannerSettings.__tablename__} "
+            "ADD COLUMN compact_width_defaults_migrated BOOLEAN NOT NULL DEFAULT TRUE"
         )
 
 
@@ -367,7 +378,7 @@ def storefront_banner_context(page_identifier):
         "storefront_banner_schema_ready": storefront_banner_schema_ready(),
         "storefront_banner_initialized": False,
         "storefront_banner_managed": False,
-        "storefront_banner_full_width": True,
+        "storefront_banner_full_width": False,
         "storefront_banners": [],
         "storefront_banner_interval": STOREFRONT_BANNER_DEFAULT_INTERVAL_MS,
     }

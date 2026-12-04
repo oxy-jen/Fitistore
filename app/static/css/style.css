@@ -1095,7 +1095,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-banner-slide--image-only .home-banner-image-actions .home-track-button{border-color:rgba(255,255,255,.84);background:rgba(12,13,16,.72);color:#fff}
 
 /* Managed banners keep the complete image visible and use only admin-selected overlays. */
-.storefront-banner-carousel{display:block;width:var(--banner-width,100%);max-width:none;height:var(--banner-height,340px);min-height:0;margin-inline:auto;padding:0;overflow:hidden;border:1px solid rgba(31,35,40,.08);border-radius:14px;background:var(--banner-background-color,#fff);color:#17191d;box-shadow:0 6px 22px rgba(20,25,32,.08)}
+.storefront-banner-carousel{display:block;width:min(var(--banner-width,100%),82.4vw,var(--page-max,1280px));max-width:100%;height:var(--banner-height,340px);min-height:0;margin-inline:auto;padding:0;overflow:hidden;border:1px solid rgba(31,35,40,.08);border-radius:14px;background:var(--banner-background-color,#fff);color:#17191d;box-shadow:0 6px 22px rgba(20,25,32,.08)}
 .storefront-banner-carousel[data-banner-full-width]{width:var(--banner-width,100vw);max-width:none;position:relative;left:50%;margin-inline:0;transform:translateX(-50%);border-radius:0}
 .storefront-banner-carousel .home-banner-slide{display:block;padding:0;background:var(--banner-background-color,#fff)}
 .storefront-banner-carousel .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));transform:scale(min(var(--banner-image-zoom,1),1));filter:none;background:var(--banner-background-color,#fff)}
@@ -1121,6 +1121,10 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .storefront-banner-carousel .home-banner-slide--image-only::before{display:block}
 .storefront-banner-carousel .home-banner-slide--image-only .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));filter:none}
 .storefront-banner-carousel .storefront-banner-heading-main{color:inherit}
+.home-shop-start .market-main>.home-banner:not(.storefront-banner-carousel),
+.shop-page>.shop-banner{width:min(82.4vw,var(--page-max,1280px));max-width:100%;margin-inline:auto}
+.home-shop-start .market-main>.home-banner[data-banner-full-width]:not(.storefront-banner-carousel),
+.shop-page>.shop-banner[data-banner-full-width]{position:relative;left:50%;width:100vw;max-width:none;margin-inline:0;transform:translateX(-50%);border-radius:0}
 @media(max-width:720px){
   .storefront-banner-carousel{height:var(--banner-height,340px);border-radius:13px}
   .storefront-banner-carousel[data-banner-full-width]{border-radius:0}

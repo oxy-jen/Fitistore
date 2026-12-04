@@ -523,6 +523,8 @@ Kenyan direct marketing requires an appropriate legal basis and opt-out. The app
 
 Admins can manage page banners at `/admin/storefront-banners`: add image banners, edit headings and descriptions, configure up to two safe destination links, publish or disable them, reorder slides, and set each page's autoplay interval. Existing Home, Shop, and Upcoming hero content is seeded as editable banner records; other supported storefront pages can use managed banners without removing their existing page content. Pages fall back to their built-in hero when no managed banner is published and enabled.
 
+Banners use a centered, Jumia-style content width by default. The per-page **Fill the page width** setting remains an explicit edge-to-edge override. On upgrade, the previous full-width defaults are changed to compact once; admins can re-enable full width for any page.
+
 The web app initializes the banner schema automatically. To initialize it manually, run `python -m flask --app manage:app migrate-storefront-banners`. The command is repeatable and preserves existing banner records.
 
 # Media Showcases

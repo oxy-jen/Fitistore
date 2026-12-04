@@ -178,7 +178,7 @@ def register_storefront_banner_routes(
             pages=STOREFRONT_BANNER_PAGES,
             page=preview_page,
             image_url=storefront_banner_image_url(banner) if banner else "",
-            full_width=setting.full_width if setting else True,
+            full_width=setting.full_width if setting else False,
         ), status
 
     def read_banner_upload():
@@ -264,7 +264,7 @@ def register_storefront_banner_routes(
                 else STOREFRONT_BANNER_DEFAULT_INTERVAL_MS // 1000
             ),
             is_managed=setting.is_managed if setting else False,
-            full_width=setting.full_width if setting else True,
+            full_width=setting.full_width if setting else False,
         )
 
     @admin_bp.post("/storefront-banners/settings")
