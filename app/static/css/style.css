@@ -1009,7 +1009,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 
 /* Compact four-slide homepage banner using the supplied Fity campaign images. */
 .home-shop-start{padding:.25rem clamp(1rem,4vw,3rem) 0;grid-template-columns:minmax(0,1fr)}
-.home-shop-start .market-main{display:grid;grid-template-rows:auto auto;width:100%;max-width:1320px;margin:0 auto;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
+.home-shop-start .market-main{display:grid;grid-template-rows:auto auto;grid-template-columns:minmax(0,1fr);width:100%;max-width:1320px;margin:0 auto;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
 .home-banner{position:relative;display:block;height:var(--banner-height,clamp(270px,23vw,340px));min-height:0;overflow:hidden;padding:0;isolation:isolate;border:1px solid rgba(255,255,255,.18);border-radius:16px;background:#101114;color:#fff;box-shadow:0 12px 30px rgba(18,18,20,.14);transition:height .25s ease}
 .home-banner-slide{position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;padding:clamp(1.25rem,3.6vw,2.7rem) clamp(1.2rem,6.4vw,5rem) clamp(3.2rem,4vw,4rem)}
 .home-banner-slide[hidden]{display:none}

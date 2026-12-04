@@ -88,6 +88,11 @@ def test_homepage_renders(client):
     rv = client.get("/")
     assert rv.status_code == 200
     assert b"home-banner-benefits" not in rv.data
+    banner_styles = client.get("/static/css/style.css").data
+    assert re.search(
+        rb"\.home-shop-start \.market-main\{[^}]*grid-template-columns:minmax\(0,1fr\)",
+        banner_styles,
+    )
     header_start = rv.data.index(b'<header class="site-header neu-navigation storefront-header home-header">')
     search_start = rv.data.index(b'<form class="header-shop-search header-store-search"', header_start)
     header_end = rv.data.index(b"</header>", search_start)
