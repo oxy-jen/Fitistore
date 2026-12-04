@@ -15,17 +15,20 @@
     <a href="{{ url_for('customer.dashboard') }}#account-view-profile" data-account-view="profile" data-label="My profile" aria-label="My profile" title="My profile">
       <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span class="customer-account-nav-label">My profile</span>
     </a>
+    <a href="{{ url_for('customer.dashboard') }}#account-orders" data-account-view="home" data-account-hash="account-orders" data-label="Orders" aria-label="Orders" title="Orders">
+      <svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg><span class="customer-account-nav-label">Orders</span>
+    </a>
+    <a class="{{ 'is-active' if active_section == 'addresses' else '' }}" {% if active_section == 'addresses' %}aria-current="page"{% endif %} href="{{ url_for('customer.address_book') }}" data-account-view="addresses" data-label="Address Book" aria-label="Address Book" title="Address Book">
+      <svg class="icon" aria-hidden="true"><use href="#icon-location"></use></svg><span class="customer-account-nav-label">Address Book</span>
+    </a>
 
     <details class="customer-account-nav-group" data-account-sidebar-group {% if active_section in ['inbox', 'reviews', 'wishlist'] %}open{% endif %}>
-      <summary data-label="Orders and activity" aria-label="Orders and activity" title="Orders and activity">
-        <svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg>
-        <span class="customer-account-nav-label">Orders &amp; activity</span>
+      <summary data-label="Activity &amp; saved items" aria-label="Activity &amp; saved items" title="Activity &amp; saved items">
+        <svg class="icon" aria-hidden="true"><use href="#icon-star"></use></svg>
+        <span class="customer-account-nav-label">Activity &amp; saved items</span>
         <svg class="icon customer-account-nav-chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
       </summary>
       <div class="customer-account-subnav">
-        <a href="{{ url_for('customer.dashboard') }}#account-orders" data-account-view="home" data-account-hash="account-orders" data-label="Orders" aria-label="Orders" title="Orders">
-          <svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg><span class="customer-account-nav-label">Orders</span>
-        </a>
         <a class="{{ 'is-active' if active_section == 'inbox' else '' }}" {% if active_section == 'inbox' %}aria-current="page"{% endif %} href="{{ url_for('customer.inbox') }}" data-account-view="inbox" data-label="Inbox" aria-label="Inbox" title="Inbox">
           <svg class="icon" aria-hidden="true"><use href="#icon-message"></use></svg><span class="customer-account-nav-label">Inbox</span>
         </a>
@@ -41,25 +44,13 @@
       </div>
     </details>
 
+    <a href="{{ url_for('customer.dashboard') }}#account-settings" data-account-view="home" data-account-hash="account-settings" data-label="Newsletter Preferences" aria-label="Newsletter Preferences" title="Newsletter Preferences">
+      <svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg><span class="customer-account-nav-label">Newsletter Preferences</span>
+    </a>
+
     <a href="{{ url_for('public.referrals') }}" data-account-view="referrals" data-label="Rewards and vouchers" aria-label="Rewards and vouchers" title="Rewards and vouchers">
       <svg class="icon" aria-hidden="true"><use href="#icon-gift"></use></svg><span class="customer-account-nav-label">Rewards &amp; vouchers</span>
     </a>
-
-    <details class="customer-account-nav-group" data-account-sidebar-group {% if active_section == 'addresses' %}open{% endif %}>
-      <summary data-label="Account settings" aria-label="Account settings" title="Account settings">
-        <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg>
-        <span class="customer-account-nav-label">Account settings</span>
-        <svg class="icon customer-account-nav-chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
-      </summary>
-      <div class="customer-account-subnav">
-        <a class="{{ 'is-active' if active_section == 'addresses' else '' }}" {% if active_section == 'addresses' %}aria-current="page"{% endif %} href="{{ url_for('customer.address_book') }}" data-account-view="addresses" data-label="Address Book" aria-label="Address Book" title="Address Book">
-          <svg class="icon" aria-hidden="true"><use href="#icon-location"></use></svg><span class="customer-account-nav-label">Address Book</span>
-        </a>
-        <a href="{{ url_for('customer.dashboard') }}#account-settings" data-account-view="home" data-account-hash="account-settings" data-label="Newsletter Preferences" aria-label="Newsletter Preferences" title="Newsletter Preferences">
-          <svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg><span class="customer-account-nav-label">Newsletter Preferences</span>
-        </a>
-      </div>
-    </details>
   </nav>
 
   <form method="post" action="{{ url_for('customer.logout') }}">

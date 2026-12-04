@@ -737,16 +737,30 @@
 .account-order-status-tabs button:hover,
 .account-order-status-tabs button:focus-visible,
 .account-order-status-tabs button.is-active {
-  color: #e96d16;
+  color: #08a64a;
 }
 
 .account-order-status-tabs button:focus-visible {
-  outline: 2px solid #e96d16;
+  outline: 2px solid #08a64a;
   outline-offset: -3px;
 }
 
 .account-order-status-tabs button.is-active {
-  border-bottom-color: #f37321;
+  border-bottom-color: #08a64a;
+}
+
+.account-order-status-tabs #customer-orders-closed-tab,
+.account-order-status-tabs #customer-orders-closed-tab:hover,
+.account-order-status-tabs #customer-orders-closed-tab:focus-visible {
+  color: #e52335;
+}
+
+.account-order-status-tabs #customer-orders-closed-tab:focus-visible {
+  outline-color: #e52335;
+}
+
+.account-order-status-tabs #customer-orders-closed-tab.is-active {
+  border-bottom-color: #e52335;
 }
 
 .account-order-count {

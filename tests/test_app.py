@@ -7950,6 +7950,11 @@ def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(cl
         b'data-account-hash="account-settings"',
     ):
         assert section in sidebar
+    first_group = sidebar.index(b'<details class="customer-account-nav-group"')
+    assert sidebar.index(b'data-account-hash="account-orders"') < first_group
+    assert sidebar.index(b'data-account-view="addresses"') < first_group
+    assert b"Email-code sign-in always requires a verification code." in response.data
+    assert b"This option also requires a code to complete Google sign-in" in response.data
     assert b'data-account-home-view' in response.data
     assert b'data-account-profile-view' in response.data
     assert b'id="account-profile-view" class="account-profile-details-view"' in response.data
