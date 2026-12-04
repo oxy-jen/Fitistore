@@ -7844,7 +7844,7 @@ def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(cl
 
     assert response.status_code == 200
     assert response.request.path == "/account/"
-    sidebar = response.data.split(b'<nav aria-label="Your account">', 1)[1].split(b"</nav>", 1)[0]
+    sidebar = response.data.split(b'<nav aria-label="Your account"', 1)[1].split(b"</nav>", 1)[0]
     assert sidebar.count(b'data-account-view=') == 10
     for view in (b"home", b"inbox", b"reviews", b"referrals", b"wishlist", b"addresses"):
         assert b'data-account-view="' + view + b'"' in sidebar
@@ -7858,6 +7858,9 @@ def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(cl
     assert b'data-account-home-view' in response.data
     assert b'data-account-embedded-view' in response.data
     assert b'data-account-view-content' in response.data
+    assert b'data-account-sidebar-toggle' in response.data
+    assert b'data-account-sidebar-group' in response.data
+    assert b'id="icon-home"' in response.data
     assert b'<form method="post" action="/account/logout">' in response.data
 
     for path in ("/account/inbox", "/account/reviews", "/account/wishlist", "/account/addresses"):

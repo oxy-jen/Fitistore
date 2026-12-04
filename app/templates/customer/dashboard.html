@@ -234,12 +234,14 @@
       document.addEventListener('DOMContentLoaded', () => {
         const dashboard = document.querySelector('[data-account-dashboard]');
         const sidebar = dashboard?.querySelector('.customer-account-sidebar nav');
+        const sidebarPanel = dashboard?.querySelector('[data-account-sidebar]');
+        const sidebarToggle = sidebarPanel?.querySelector('[data-account-sidebar-toggle]');
         const main = dashboard?.querySelector('.account-profile-main');
         const home = main?.querySelector('[data-account-home-view]');
         const embedded = main?.querySelector('[data-account-embedded-view]');
         const status = embedded?.querySelector('[data-account-view-status]');
         const content = embedded?.querySelector('[data-account-view-content]');
-        if (!dashboard || !sidebar || !main || !home || !embedded || !status || !content) return;
+        if (!dashboard || !sidebar || !sidebarPanel || !sidebarToggle || !main || !home || !embedded || !status || !content) return;
 
         const viewLabels = {
           inbox: 'Inbox',
@@ -252,6 +254,47 @@
         const loadedScripts = new Map();
         let activeController = null;
         let requestVersion = 0;
+        const sidebarStorageKey = 'fity-account-sidebar-collapsed';
+        const setSidebarCollapsed = (collapsed, persist = true) => {
+          const nextState = collapsed && !window.matchMedia('(max-width: 700px)').matches;
+          sidebarPanel.dataset.collapsed = String(nextState);
+          dashboard.dataset.sidebarCollapsed = String(nextState);
+          if (nextState) {
+            sidebar.querySelectorAll('details[data-account-sidebar-group]').forEach((group) => { group.open = false; });
+          } else {
+            const activeGroup = sidebar.querySelector('a.is-active')?.closest('details[data-account-sidebar-group]');
+            if (activeGroup) activeGroup.open = true;
+          }
+          sidebarToggle.setAttribute('aria-expanded', String(!nextState));
+          const label = nextState ? 'Expand account navigation' : 'Collapse account navigation';
+          sidebarToggle.setAttribute('aria-label', label);
+          sidebarToggle.title = label;
+          if (persist) {
+            try {
+              window.localStorage.setItem(sidebarStorageKey, String(nextState));
+            } catch (error) {
+              console.warn('Account navigation preference could not be saved.', error);
+            }
+          }
+        };
+        let initiallyCollapsed = false;
+        try {
+          initiallyCollapsed = window.localStorage.getItem(sidebarStorageKey) === 'true';
+        } catch (error) {
+          console.warn('Account navigation preference could not be loaded.', error);
+        }
+        setSidebarCollapsed(initiallyCollapsed, false);
+        sidebarToggle.addEventListener('click', () => {
+          setSidebarCollapsed(sidebarPanel.dataset.collapsed !== 'true');
+        });
+        sidebar.querySelectorAll('details[data-account-sidebar-group]').forEach((group) => {
+          group.addEventListener('toggle', () => {
+            if (!group.open) return;
+            sidebar.querySelectorAll('details[data-account-sidebar-group]').forEach((otherGroup) => {
+              if (otherGroup !== group) otherGroup.open = false;
+            });
+          });
+        });
 
         const setActiveLink = (link) => {
           sidebar.querySelectorAll('a[data-account-view]').forEach((item) => {
@@ -260,6 +303,8 @@
             if (selected) item.setAttribute('aria-current', 'page');
             else item.removeAttribute('aria-current');
           });
+          const activeGroup = link?.closest('details[data-account-sidebar-group]');
+          if (activeGroup) activeGroup.open = true;
         };
 
         const findLink = (view, hash = '') => {
