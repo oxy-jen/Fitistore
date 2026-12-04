@@ -502,6 +502,12 @@ def referrals():
     settings = current_settings()
     profile = CustomerProfile.query.filter_by(account_id=customer_account.id).first()
     if request.method == "POST":
+        return_to_account = request.form.get("return_to") == "account"
+        redirect_url = (
+            url_for("customer.dashboard", _anchor="account-view-referrals")
+            if return_to_account
+            else url_for("public.referrals")
+        )
         phone = request.form.get("phone", "").strip()
         try:
             profile = get_or_create_profile(
@@ -514,9 +520,9 @@ def referrals():
         except ValueError as exc:
             db.session.rollback()
             flash(str(exc), "error")
-            return redirect(url_for("public.referrals"))
+            return redirect(redirect_url)
         flash("Your account rewards profile is ready. Share your referral link to earn points.", "success")
-        return redirect(url_for("public.referrals"))
+        return redirect(redirect_url)
 
     share_url = url_for("public.referral_visit", code=profile.referral_code, _external=True) if profile else ""
     click_count = ReferralClick.query.filter_by(referral_code=profile.referral_code).count() if profile else 0
@@ -532,7 +538,18 @@ def referrals():
             LoyaltyTransaction.customer_key.in_(customer_keys),
             LoyaltyTransaction.status == "posted",
         ).scalar() or 0
-    return render_template("referrals.html", title="Rewards", profile=profile, share_url=share_url, click_count=click_count, rewarded_clicks=rewarded_clicks, points=points, referral_settings=settings, customer_account=customer_account)
+    return render_template(
+        "referrals.html",
+        title="Rewards",
+        profile=profile,
+        share_url=share_url,
+        click_count=click_count,
+        rewarded_clicks=rewarded_clicks,
+        points=points,
+        referral_settings=settings,
+        customer_account=customer_account,
+        account_embedded=request.headers.get("X-Requested-With") == "XMLHttpRequest",
+    )
 
 @public_bp.route("/r/<code>")
 def referral_visit(code):

@@ -7917,6 +7917,7 @@ def test_customer_dashboard_activity_uses_owned_order_history_without_internal_n
     assert response.status_code == 200
     assert response.request.path == "/account/"
     assert b"customer-account-profile.css" in response.data
+    assert b"referrals.css" in response.data
     assert b'class="customer-account-footer"' in response.data
     assert b'class="footer enhanced-footer"' not in response.data
     assert b'role="tablist"' in response.data
@@ -7975,6 +7976,72 @@ def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(cl
     rewards_page = client.get("/referrals")
     assert rewards_page.status_code == 200
     assert b'class="referral-screen"' in rewards_page.data
+    assert b"referrals.css" in rewards_page.data
+
+
+def test_referral_profile_connects_to_signed_in_account_and_returns_to_rewards_view(client, app):
+    sign_in_verified_customer(client)
+    with app.app_context():
+        account_id = CustomerAccount.query.filter_by(email="verified-customer@example.com").one().id
+
+    embedded_page = client.get("/referrals", headers={"X-Requested-With": "XMLHttpRequest"})
+    assert embedded_page.status_code == 200
+    assert b'name="return_to" value="account"' in embedded_page.data
+    assert b"Connect &amp; create my link" in embedded_page.data
+
+    connected = client.post(
+        "/referrals",
+        data={"phone": "0712 345 678", "return_to": "account"},
+        follow_redirects=False,
+    )
+    assert connected.status_code == 302
+    assert connected.headers["Location"].endswith("/account/#account-view-referrals")
+
+    with app.app_context():
+        from app.models import CustomerProfile
+
+        profile = CustomerProfile.query.filter_by(account_id=account_id).one()
+        assert profile.phone == "254712345678"
+        referral_code = profile.referral_code
+
+    rewards_page = client.get("/referrals")
+    assert rewards_page.status_code == 200
+    assert f"/r/{referral_code}".encode() in rewards_page.data
+    assert b'data-copy-link="' in rewards_page.data
+    assert b'data-share-native' in rewards_page.data
+    assert b"twitter.com/intent/tweet" in rewards_page.data
+
+
+def test_referral_visit_rewards_a_unique_visitor_once(client, app):
+    sign_in_verified_customer(client)
+    with app.app_context():
+        from app.models import CustomerProfile, LoyaltyTransaction, ReferralClick
+        from app.services.referrals import get_or_create_profile
+
+        account = CustomerAccount.query.filter_by(email="verified-customer@example.com").one()
+        profile = get_or_create_profile("0712 345 678", account.display_name, account_id=account.id)
+        settings = ShopSettings.query.first()
+        settings.referral_enabled = True
+        settings.referral_reward_points = 25
+        db.session.commit()
+        referral_code = profile.referral_code
+
+    with app.test_client() as visitor:
+        for _ in range(2):
+            response = visitor.get(
+                f"/r/{referral_code}",
+                headers={"User-Agent": "Referral test visitor/1.0"},
+            )
+            assert response.status_code == 302
+
+    with app.app_context():
+        assert ReferralClick.query.filter_by(referral_code=referral_code).count() == 1
+        reward = LoyaltyTransaction.query.filter_by(
+            customer_key="254712345678",
+            transaction_type="referral_click",
+            status="posted",
+        ).one()
+        assert reward.points == 25
 
 
 def test_customer_profile_menu_and_remembered_session(client, app, app_context):

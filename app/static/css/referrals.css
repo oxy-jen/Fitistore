@@ -1,0 +1,541 @@
+.referral-screen {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2rem) clamp(.75rem, 2vw, 1.25rem) 2rem;
+}
+
+.referral-shell {
+  display: grid;
+  width: min(820px, 100%);
+  gap: 1.5rem;
+  margin: 0 auto;
+}
+
+.referral-brand-lockup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  color: #252a32;
+  font-size: 1.05rem;
+  font-weight: 850;
+  letter-spacing: -.025em;
+}
+
+.referral-brand-lockup img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.referral-brand-lockup small {
+  display: block;
+  margin-top: .05rem;
+  color: #818792;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.referral-intro {
+  max-width: 650px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.referral-intro .eyebrow {
+  margin: 0 0 .45rem;
+  color: #c8172b;
+  font-size: .76rem;
+  font-weight: 850;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.referral-intro h1 {
+  margin: 0;
+  color: #252a32;
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  font-weight: 850;
+  letter-spacing: -.045em;
+  line-height: 1.08;
+}
+
+.referral-intro > p:last-child {
+  max-width: 56ch;
+  margin: .8rem auto 0;
+  color: #68717d;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.referral-link-card,
+.referral-connect-card,
+.referral-how-card {
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid #e6e8ec;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 26px rgba(34, 39, 47, .07);
+}
+
+.referral-section-label {
+  margin: 0;
+  color: #68717d;
+  font-size: .76rem;
+  font-weight: 850;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.referral-link-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  margin-top: .6rem;
+}
+
+.referral-link-controls input {
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: .7rem .85rem;
+  border: 1px solid #e9c2c7;
+  border-right: 0;
+  border-radius: 11px 0 0 11px;
+  background: #fff;
+  color: #bb2637;
+  font: inherit;
+  font-size: .9rem;
+}
+
+.referral-copy-button,
+.referral-connect-button {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .65rem .9rem;
+  border: 1px solid #c8172b;
+  border-radius: 0 11px 11px 0;
+  background: #c8172b;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.referral-copy-button:hover,
+.referral-connect-button:hover {
+  background: #a91526;
+  box-shadow: 0 5px 14px rgba(200, 23, 43, .2);
+}
+
+.referral-copy-button:focus-visible,
+.referral-connect-button:focus-visible,
+.referral-social-button:focus-visible {
+  outline: 3px solid rgba(200, 23, 43, .28);
+  outline-offset: 3px;
+}
+
+.referral-copy-button .icon,
+.referral-connect-button .icon {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+}
+
+.referral-connected-number {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin: .75rem 0 0;
+  color: #68717d;
+  font-size: .82rem;
+}
+
+.referral-connected-number .icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.referral-connected-number strong {
+  color: #343942;
+  letter-spacing: .08em;
+}
+
+.referral-share-block {
+  text-align: center;
+}
+
+.referral-share-block h2,
+.referral-how-card h2 {
+  margin: 0;
+  color: #30343b;
+  font-size: 1.2rem;
+}
+
+.referral-social-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  margin-top: .9rem;
+}
+
+.referral-social-button {
+  display: inline-grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+
+.referral-social-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 14px rgba(20, 25, 32, .2);
+}
+
+.referral-social-button .icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.referral-social-button--facebook {
+  background: #2463b8;
+}
+
+.referral-social-button--facebook .icon {
+  fill: currentColor;
+  stroke: none;
+}
+
+.referral-social-button--whatsapp {
+  background: #1fae67;
+}
+
+.referral-social-button--x {
+  background: #17191d;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.referral-social-button--telegram {
+  background: #239ed5;
+}
+
+.referral-social-button--email {
+  background: #68717d;
+}
+
+.referral-social-button--telegram .icon,
+.referral-social-button--email .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.referral-social-button--more {
+  background: #c8172b;
+}
+
+.referral-share-status {
+  min-height: 1.25em;
+  margin: .7rem 0 0;
+  color: #4a535e;
+  font-size: .82rem;
+}
+
+.referral-share-note {
+  margin: .2rem 0 0;
+  color: #858b95;
+  font-size: .8rem;
+}
+
+.referral-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .65rem;
+}
+
+.referral-stats article {
+  display: grid;
+  min-width: 0;
+  gap: .25rem;
+  padding: .85rem 1rem;
+  border: 1px solid #e6e8ec;
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+}
+
+.referral-stats span {
+  color: #68717d;
+  font-size: .75rem;
+  font-weight: 750;
+}
+
+.referral-stats strong {
+  color: #c8172b;
+  font-size: 1.45rem;
+  line-height: 1.1;
+}
+
+.referral-connect-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: .85rem;
+}
+
+.referral-step-number {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 50%;
+  background: #fcebed;
+  color: #c8172b;
+  font-size: .82rem;
+  font-weight: 900;
+}
+
+.referral-connect-heading h2 {
+  margin: .2rem 0 .35rem;
+  color: #30343b;
+  font-size: 1.18rem;
+}
+
+.referral-connect-heading p:last-child {
+  margin: 0;
+  color: #68717d;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+.referral-connect-form {
+  margin-top: 1.1rem;
+}
+
+.referral-connect-form > label {
+  display: block;
+  margin-bottom: .4rem;
+  color: #414750;
+  font-size: .84rem;
+  font-weight: 750;
+}
+
+.referral-phone-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.referral-phone-controls input {
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: .7rem .85rem;
+  border: 1px solid #dfe2e7;
+  border-right: 0;
+  border-radius: 11px 0 0 11px;
+  background: #fff;
+  color: #30343b;
+  font: inherit;
+}
+
+.referral-phone-controls .referral-connect-button {
+  border-radius: 0 11px 11px 0;
+}
+
+.referral-phone-note {
+  margin: .55rem 0 0;
+  color: #737b86;
+  font-size: .78rem;
+  line-height: 1.5;
+}
+
+.referral-paused {
+  margin: 0;
+  padding: .8rem 1rem;
+  border: 1px solid #f0d7b4;
+  border-radius: 10px;
+  background: #fff8eb;
+  color: #745222;
+  font-size: .87rem;
+  line-height: 1.5;
+}
+
+.referral-how-card {
+  border-top: 1px solid #e6e8ec;
+  box-shadow: none;
+  text-align: center;
+}
+
+.referral-how-card > .referral-section-label {
+  margin-bottom: .3rem;
+}
+
+.referral-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .85rem;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.referral-steps li {
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  min-width: 0;
+  padding: .5rem;
+}
+
+.referral-step-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  margin-bottom: .25rem;
+  border-radius: 50%;
+  background: #f4f5f7;
+  color: #656d78;
+}
+
+.referral-step-icon .icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.referral-steps strong {
+  color: #353a42;
+  font-size: .9rem;
+}
+
+.referral-steps p {
+  max-width: 25ch;
+  margin: 0;
+  color: #737b86;
+  font-size: .8rem;
+  line-height: 1.45;
+}
+
+.referral-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .referral-screen {
+    padding: .8rem .55rem 1.25rem;
+  }
+
+  .referral-shell {
+    gap: 1.1rem;
+  }
+
+  .referral-intro > p:last-child {
+    font-size: .9rem;
+  }
+
+  .referral-link-card,
+  .referral-connect-card,
+  .referral-how-card {
+    padding: 1rem;
+  }
+
+  .referral-copy-button {
+    padding-inline: .7rem;
+  }
+
+  .referral-social-links {
+    gap: .65rem;
+  }
+
+  .referral-social-button {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .referral-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem;
+    text-align: left;
+  }
+
+  .referral-steps li {
+    grid-template-columns: 46px minmax(0, 1fr);
+    justify-items: start;
+    gap: .15rem .75rem;
+    padding: .55rem 0;
+  }
+
+  .referral-step-icon {
+    grid-row: span 2;
+    margin: 0;
+  }
+
+  .referral-steps p {
+    max-width: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .referral-link-controls,
+  .referral-phone-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .55rem;
+  }
+
+  .referral-link-controls input,
+  .referral-phone-controls input {
+    min-height: 48px;
+    border: 1px solid #e9c2c7;
+    border-radius: 10px;
+  }
+
+  .referral-phone-controls input {
+    border-color: #dfe2e7;
+  }
+
+  .referral-copy-button,
+  .referral-phone-controls .referral-connect-button {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 10px;
+  }
+}

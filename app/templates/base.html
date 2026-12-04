@@ -50,6 +50,7 @@
   {% endif %}
   {% if request.endpoint == 'support_admin.knowledge' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-importer-v3">{% endif %}
   {% if request.endpoint == 'customer.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-account-profile.css') }}?v=customer-account-mobile-nav-20261204-v8">{% endif %}
+  {% if request.endpoint in ['public.referrals', 'customer.dashboard'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/referrals.css') }}?v=referral-share-steps-20261204-v1">{% endif %}
   {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=brand-two-column-login-20261203-v7">{% endif %}
 {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/verification-code-loader.css') }}?v=otp-code-ui-20261127-v1">{% endif %}
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
@@ -75,7 +76,7 @@
   <script defer src="{{ url_for('static', filename='js/loading-skeletons.js') }}?v=fity-loading-skeletons-v1"></script>
   <script defer src="{{ url_for('static', filename='js/cart.js') }}?v=admin-defined-colour-swatches-v2"></script>
   <script defer src="{{ url_for('static', filename='js/nav-overflow.js') }}?v=responsive-nav-overflow-20261125"></script>
-  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=product-share-radial-v1"></script>
+  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=referral-share-actions-20261204-v2"></script>
   <script defer src="{{ url_for('static', filename='js/cookie-notice.js') }}?v=cookie-notice-20261127-v1"></script>
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
   {% if request.endpoint == 'admin.sponsor_logos' %}<script defer src="{{ url_for('static', filename='js/sponsor-logo-admin.js') }}?v=sponsor-logo-admin-v3"></script>{% endif %}

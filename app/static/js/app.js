@@ -651,18 +651,45 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
   }
 
-  document.querySelectorAll('[data-copy-link]').forEach(button=>{
-    button.addEventListener('click',async()=>{
-      const link=button.dataset.copyLink||'';
-      try{
-        await navigator.clipboard.writeText(link);
-        button.textContent='Copied';
-      }catch(error){
-        const input=button.closest('.share-link-box')?.querySelector('input');
-        if(input){input.select();document.execCommand('copy');button.textContent='Copied';}
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-copy-link]');
+    if(!button)return;
+    const link=button.dataset.copyLink||'';
+    const label=button.querySelector('[data-copy-link-label]');
+    const originalLabel=label?.textContent||button.dataset.copyLabel||'Copy';
+    const originalMarkup=label?null:button.innerHTML;
+    const status=button.closest('[data-social-share]')?.querySelector('[data-share-status]');
+    let copied=false;
+    try{
+      await copyShareUrl(link);
+      copied=true;
+    }catch(error){
+      const input=button.closest('.share-link-box,.referral-link-controls')?.querySelector('input');
+      if(input){
+        input.focus();
+        input.select();
+        try{copied=document.execCommand('copy')}
+        catch(fallbackError){console.warn('The fallback copy command failed.',fallbackError)}
       }
-      setTimeout(()=>{button.textContent='Copy'},1200);
-    });
+      if(!copied){
+        console.error('Could not copy the shared link.',error);
+        if(status)status.textContent='Copying failed. Select the link and copy it manually.';
+      }
+    }
+    if(copied){
+      if(status)status.textContent='Your referral link has been copied.';
+      if(label)label.textContent='Copied';
+      else button.textContent='Copied';
+    }else if(label){
+      label.textContent='Copy failed';
+    }else{
+      button.textContent='Copy failed';
+    }
+    setTimeout(()=>{
+      if(!button.isConnected)return;
+      if(label)label.textContent=originalLabel;
+      else button.innerHTML=originalMarkup;
+    },1600);
   });
   async function copyShareUrl(url){
     if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(url);return}

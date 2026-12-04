@@ -1,51 +1,140 @@
-{% extends "base.html" %}{% block content %}
-<section class="referral-screen">
-  <div class="referral-hero">
-    <p class="eyebrow">FityStores rewards</p>
-    <h1>Share your link. Earn points.</h1>
-    <p>Your points and referral link are connected to your signed-in customer account.</p>
-  </div>
-
-  {% if profile %}
-    <section class="referral-card referral-profile-card">
-      <div>
-        <span>Your referral code</span>
-        <strong>{{ profile.referral_code }}</strong>
-        <p>{{ profile.phone }}{% if profile.display_name %} | {{ profile.display_name }}{% endif %}</p>
-      </div>
-      <div class="referral-stats">
-        <article><span>Points</span><strong>{{ points }}</strong></article>
-        <article><span>Visits</span><strong>{{ click_count }}</strong></article>
-        <article><span>Rewarded</span><strong>{{ rewarded_clicks }}</strong></article>
-      </div>
-    </section>
-
-    <section class="referral-card">
-      <h2>Your share link</h2>
-      <div class="share-link-box"><input value="{{ share_url }}" readonly onclick="this.select()"><button class="btn" type="button" data-copy-link="{{ share_url }}">Copy</button></div>
-      <div class="referral-actions">
-        <a class="btn primary" target="_blank" rel="noopener" href="{{ whatsapp_text_link(settings, 'Shop at FityStores using my referral link: ' ~ share_url) }}"><svg class="icon"><use href="#icon-message"></use></svg><span>Share on WhatsApp</span></a>
-        <a class="btn" href="{{ url_for('public.shop') }}"><svg class="icon"><use href="#icon-shop"></use></svg><span>Shop now</span></a>
-      </div>
-    </section>
-  {% else %}
-    <section class="referral-card"><h2>Your order rewards</h2><p><strong>{{ points }} points</strong> from orders linked to your signed-in account.</p><p>Connect a referral profile to unlock your personal share link and referral rewards.</p></section>
-    <form class="referral-card referral-form" method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <h2>Connect your rewards profile</h2>
-      <label>Phone number for your rewards profile<input name="phone" inputmode="tel" autocomplete="tel" placeholder="0712 345 678" required></label><p class="note small">For privacy, existing phone-based rewards profiles cannot be claimed by entering a number alone. Contact support if you already have a referral profile to link.</p>
-
-      <button class="btn primary"><svg class="icon"><use href="#icon-checkout"></use></svg><span>Connect rewards</span></button>
-    </form>
-  {% endif %}
-
-  <section class="referral-card referral-rules">
-    <h2>How rewards work</h2>
-    <div class="referral-rule-grid">
-      <article><span>1</span><strong>Share</strong><p>Send your link to a friend.</p></article>
-      <article><span>2</span><strong>Visit</strong><p>When a new visitor opens it, the click is recorded once.</p></article>
-      <article><span>3</span><strong>Earn</strong><p>{% if referral_settings.referral_enabled %}You earn {{ referral_settings.referral_reward_points }} point(s) per counted visit.{% else %}Referral rewards are not available right now. You can still share the shop with friends.{% endif %}</p></article>
+{% extends "base.html" %}
+{% block content %}
+{% set share_text = "I thought you might like FityStores. Take a look at the shop using my invitation." %}
+<section class="referral-screen" aria-labelledby="referral-title">
+  <div class="referral-shell">
+    <div class="referral-brand-lockup">
+      <img src="{{ url_for('static', filename='images/mainLogo-160.png') }}" alt="" width="40" height="40">
+      <span>FityStores <small>Rewards</small></span>
     </div>
-  </section>
+
+    <header class="referral-intro">
+      <p class="eyebrow">A little something to share</p>
+      <h1 id="referral-title">Invite friends. Earn points.</h1>
+      <p>Share your personal FityStores link. Eligible points are credited to the account connected to your number.</p>
+    </header>
+
+    {% if profile %}
+      <section class="referral-link-card" aria-labelledby="referral-link-title">
+        <p class="referral-section-label" id="referral-link-title">Your personal invitation link</p>
+        <div class="referral-link-controls">
+          <label class="referral-visually-hidden" for="referral-share-url">Your referral link</label>
+          <input id="referral-share-url" type="url" value="{{ share_url }}" readonly>
+          <button class="referral-copy-button" type="button" data-copy-link="{{ share_url }}" data-copy-label="Copy link" aria-label="Copy your referral link">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>
+            <span data-copy-link-label>Copy link</span>
+          </button>
+        </div>
+        <p class="referral-connected-number">
+          <svg class="icon" aria-hidden="true"><use href="#icon-phone"></use></svg>
+          Connected to the number ending in <strong>{{ profile.phone[-4:] }}</strong>
+        </p>
+      </section>
+
+      <section class="referral-share-block" data-social-share data-share-title="A FityStores invitation" data-share-text="{{ share_text }}" data-share-url="{{ share_url }}" aria-labelledby="referral-share-title">
+        <h2 id="referral-share-title">Share with friends</h2>
+        <div class="referral-social-links">
+          <a class="referral-social-button referral-social-button--facebook" href="https://www.facebook.com/sharer/sharer.php?u={{ share_url|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook" title="Facebook">
+            <svg class="icon" aria-hidden="true"><use href="#icon-facebook"></use></svg>
+          </a>
+          <a class="referral-social-button referral-social-button--whatsapp" href="https://wa.me/?text={{ (share_text ~ ' ' ~ share_url)|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp" title="WhatsApp">
+            <svg class="icon" aria-hidden="true"><use href="#icon-whatsapp"></use></svg>
+          </a>
+          <a class="referral-social-button referral-social-button--x" href="https://twitter.com/intent/tweet?text={{ share_text|urlencode }}&amp;url={{ share_url|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="Share on X" title="X">
+            <span aria-hidden="true">X</span>
+          </a>
+          <a class="referral-social-button referral-social-button--telegram" href="https://t.me/share/url?url={{ share_url|urlencode }}&amp;text={{ share_text|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="Share on Telegram" title="Telegram">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m22 3-7 18-4-7-8-4 19-7Z"></path><path d="M22 3 11 14"></path></svg>
+          </a>
+          <a class="referral-social-button referral-social-button--email" href="mailto:?subject={{ 'A FityStores invitation'|urlencode }}&amp;body={{ (share_text ~ ' ' ~ share_url)|urlencode }}" aria-label="Share by email" title="Email">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path></svg>
+          </a>
+          <button class="referral-social-button referral-social-button--more" type="button" data-share-native aria-label="More sharing options" title="More sharing options">
+            <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
+          </button>
+        </div>
+        <p class="referral-share-status" data-share-status role="status" aria-live="polite"></p>
+        <p class="referral-share-note">Your invitation and link will be ready in the sharing app before you send them.</p>
+      </section>
+
+      <section class="referral-stats" aria-label="Referral account activity">
+        <article><span>Points balance</span><strong>{{ points }}</strong></article>
+        <article><span>Link visits</span><strong>{{ click_count }}</strong></article>
+        <article><span>Visits rewarded</span><strong>{{ rewarded_clicks }}</strong></article>
+      </section>
+    {% else %}
+      <section class="referral-connect-card" aria-labelledby="referral-connect-title">
+        <div class="referral-connect-heading">
+          <span class="referral-step-number">01</span>
+          <div>
+            <p class="referral-section-label">Start here</p>
+            <h2 id="referral-connect-title">Connect your phone number</h2>
+            <p>Your personal link will be created for the FityStores account you are signed into.</p>
+          </div>
+        </div>
+        <form class="referral-connect-form" method="post" action="{{ url_for('public.referrals') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="return_to" value="{{ 'account' if account_embedded else 'referrals' }}">
+          <label for="referral-phone">Mobile number for your rewards profile</label>
+          <div class="referral-phone-controls">
+            <input id="referral-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" placeholder="0712 345 678" aria-describedby="referral-phone-note" required>
+            <button class="referral-connect-button" type="submit">
+              <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
+              <span>Connect &amp; create my link</span>
+            </button>
+          </div>
+          <p class="referral-phone-note" id="referral-phone-note">Already linked to another account? Contact support so we can safely connect the existing rewards profile.</p>
+        </form>
+      </section>
+    {% endif %}
+
+    {% if not referral_settings.referral_enabled %}
+      <p class="referral-paused" role="status">Referral rewards are paused right now. You can connect and share your link, but visits will not earn points until rewards are enabled.</p>
+    {% endif %}
+
+    <section class="referral-how-card" aria-labelledby="referral-how-title">
+      <p class="referral-section-label">A simple way to share</p>
+      <h2 id="referral-how-title">How it works</h2>
+      <ol class="referral-steps">
+        {% if profile %}
+          <li>
+            <span class="referral-step-icon"><svg class="icon" aria-hidden="true"><use href="#icon-message"></use></svg></span>
+            <strong>Share your link</strong>
+            <p>Send your personal invitation to a friend.</p>
+          </li>
+          <li>
+            <span class="referral-step-icon"><svg class="icon" aria-hidden="true"><use href="#icon-shop"></use></svg></span>
+            <strong>A friend visits</strong>
+            <p>Their first eligible visit is recorded through your link.</p>
+          </li>
+        {% else %}
+          <li>
+            <span class="referral-step-icon"><svg class="icon" aria-hidden="true"><use href="#icon-phone"></use></svg></span>
+            <strong>Connect your number</strong>
+            <p>Attach rewards to the customer account you are signed into.</p>
+          </li>
+          <li>
+            <span class="referral-step-icon"><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></span>
+            <strong>Get your link</strong>
+            <p>Your own referral link is created after you connect.</p>
+          </li>
+        {% endif %}
+        <li>
+          <span class="referral-step-icon"><svg class="icon" aria-hidden="true"><use href="#icon-gift"></use></svg></span>
+          <strong>Earn points</strong>
+          <p>
+            {% if referral_settings.referral_enabled %}
+              Earn {{ referral_settings.referral_reward_points }} points for each eligible unique visit.
+              {% if referral_settings.referral_min_order_cents %}
+                Qualifying paid orders may also earn points when they meet the {{ money(referral_settings.referral_min_order_cents, settings.currency) }} minimum.
+              {% endif %}
+            {% else %}
+              Points are not awarded while referral rewards are paused.
+            {% endif %}
+          </p>
+        </li>
+      </ol>
+    </section>
+  </div>
 </section>
 {% endblock %}
