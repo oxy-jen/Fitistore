@@ -271,7 +271,7 @@ class Product(TimestampMixin, db.Model):
     name = db.Column(db.String(140), nullable=False, index=True)
     slug = db.Column(db.String(170), unique=True, nullable=False, index=True)
     sku = db.Column(db.String(80), default="", index=True)
-    description = db.Column(db.Text, nullable=False, default="")
+    description = deferred(db.Column(db.Text, nullable=False, default=""))
     price_cents = db.Column(db.Integer)
     previous_price_cents = db.Column(db.Integer)
     stock_quantity = db.Column(db.Integer, default=0, nullable=False)
@@ -1308,6 +1308,7 @@ class SupportBotFAQ(TimestampMixin, db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(240), nullable=False, default="")
+    description = db.Column(db.Text, nullable=False, default="")
     topic = db.Column(db.String(24), nullable=False, default="general", index=True)
     question = db.Column(db.String(240), nullable=False)
     variations = db.Column(db.Text, nullable=False, default="")
@@ -1319,10 +1320,27 @@ class SupportBotFAQ(TimestampMixin, db.Model):
     status = db.Column(db.String(16), nullable=False, default="active", index=True)
     review_date = db.Column(db.Date)
     active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    created_by_admin_id = deferred(
+        db.Column(db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL"))
+    )
     updated_by_admin_id = db.Column(
         db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
     )
-    updated_by_admin = db.relationship("AdminUser")
+    approved_by_admin_id = deferred(
+        db.Column(db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL"))
+    )
+    approved_at = deferred(db.Column(db.DateTime))
+    created_by_admin = db.relationship("AdminUser", foreign_keys=[created_by_admin_id])
+    updated_by_admin = db.relationship(
+        "AdminUser", foreign_keys=[updated_by_admin_id]
+    )
+    approved_by_admin = db.relationship("AdminUser", foreign_keys=[approved_by_admin_id])
+    canonical_question_variations = db.relationship(
+        "SupportBotFAQVariation",
+        back_populates="faq",
+        cascade="all, delete-orphan",
+        order_by="SupportBotFAQVariation.id",
+    )
     __table_args__ = (
         CheckConstraint(
             "topic IN ('general', 'orders', 'payments', 'delivery', 'returns', 'products')",
@@ -1341,6 +1359,82 @@ class SupportBotFAQ(TimestampMixin, db.Model):
         ),
         CheckConstraint("priority BETWEEN -100 AND 100", name="ck_support_bot_faq_priority"),
         Index("ix_support_bot_faq_active_topic", "active", "topic"),
+    )
+
+
+class SupportBotFAQVariation(TimestampMixin, db.Model):
+    __tablename__ = "support_bot_faq_variation"
+    id = db.Column(db.Integer, primary_key=True)
+    faq_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_faq.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    question = db.Column(db.Text, nullable=False)
+    normalized_question = db.Column(db.String(1000), nullable=False, index=True)
+    status = db.Column(db.String(16), nullable=False, default="draft", index=True)
+    is_primary = db.Column(db.Boolean, nullable=False, default=False)
+    source_unknown_question_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_unknown_question.id", ondelete="SET NULL"),
+    )
+    created_by_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    updated_by_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    faq = db.relationship("SupportBotFAQ", back_populates="canonical_question_variations")
+    source_unknown_question = db.relationship("SupportBotUnknownQuestion")
+    created_by_admin = db.relationship("AdminUser", foreign_keys=[created_by_admin_id])
+    updated_by_admin = db.relationship("AdminUser", foreign_keys=[updated_by_admin_id])
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'active', 'archived')",
+            name="ck_support_bot_faq_variation_status",
+        ),
+        UniqueConstraint(
+            "faq_id",
+            "normalized_question",
+            name="uq_support_bot_faq_variation_question",
+        ),
+        Index(
+            "ix_support_bot_faq_variation_active_normalized",
+            "status",
+            "normalized_question",
+        ),
+    )
+
+
+class SupportBotKnowledgeAudit(TimestampMixin, db.Model):
+    __tablename__ = "support_bot_knowledge_audit"
+    id = db.Column(db.Integer, primary_key=True)
+    event_type = db.Column(db.String(48), nullable=False, index=True)
+    actor_admin_id = db.Column(
+        db.Integer, db.ForeignKey("admin_user.id", ondelete="SET NULL")
+    )
+    faq_id = db.Column(
+        db.Integer, db.ForeignKey("support_bot_faq.id", ondelete="SET NULL"), index=True
+    )
+    variation_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_faq_variation.id", ondelete="SET NULL"),
+        index=True,
+    )
+    unknown_question_id = db.Column(
+        db.Integer,
+        db.ForeignKey("support_bot_unknown_question.id", ondelete="SET NULL"),
+        index=True,
+    )
+    reason = db.Column(db.String(1000), nullable=False, default="")
+    details = db.Column(db.JSON, nullable=False, default=dict)
+    actor_admin = db.relationship("AdminUser")
+    faq = db.relationship("SupportBotFAQ")
+    variation = db.relationship("SupportBotFAQVariation")
+    unknown_question = db.relationship("SupportBotUnknownQuestion")
+    __table_args__ = (
+        Index("ix_support_bot_knowledge_audit_created_at", "created_at"),
     )
 
 
@@ -1490,6 +1584,13 @@ class SupportBotInteraction(db.Model):
     language = db.Column(db.String(16), nullable=False, default="unknown")
     confidence = db.Column(db.Float, nullable=False, default=0)
     retrieved_faq_ids = db.Column(db.JSON, nullable=False, default=list)
+    resolved_faq_id = deferred(
+        db.Column(
+            db.Integer,
+            db.ForeignKey("support_bot_faq.id", ondelete="SET NULL"),
+            index=True,
+        )
+    )
     live_data_sources = db.Column(db.JSON, nullable=False, default=list)
     response_source = db.Column(db.String(32), nullable=False, default="template")
     fallback_reason = db.Column(db.String(120), nullable=False, default="")
@@ -1497,6 +1598,7 @@ class SupportBotInteraction(db.Model):
     escalated = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     conversation = db.relationship("SupportConversation")
+    resolved_faq = db.relationship("SupportBotFAQ")
     customer_message = db.relationship("SupportMessage", foreign_keys=[customer_message_id])
     bot_message = db.relationship("SupportMessage", foreign_keys=[bot_message_id])
     __table_args__ = (

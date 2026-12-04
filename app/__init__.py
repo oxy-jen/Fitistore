@@ -715,6 +715,8 @@ def register_cli(app: Flask):
             SupportBotFAQ,
             SupportBotFAQEmbedding,
             SupportBotInteraction,
+            SupportBotFAQVariation,
+            SupportBotKnowledgeAudit,
             SupportBotKnowledgeRelationship,
             SupportBotMessageFeedback,
             SupportBotUnknownQuestion,
@@ -753,6 +755,10 @@ def register_cli(app: Flask):
         added_columns = {
             "support_bot_faq": {
                 "title": "VARCHAR(240) NOT NULL DEFAULT ''",
+                "description": "TEXT NOT NULL DEFAULT ''",
+                "variations": "TEXT NOT NULL DEFAULT ''",
+                "keywords": "TEXT NOT NULL DEFAULT ''",
+                "answer": "TEXT NOT NULL DEFAULT ''",
                 "action_type": (
                     "VARCHAR(32) NOT NULL DEFAULT 'answer_only' CHECK "
                     "(action_type IN ('answer_only', 'show_products', "
@@ -762,6 +768,16 @@ def register_cli(app: Flask):
                 "priority": "INTEGER NOT NULL DEFAULT 0",
                 "status": "VARCHAR(16) NOT NULL DEFAULT 'draft'",
                 "review_date": "DATE",
+                "created_by_admin_id": (
+                    "INTEGER REFERENCES admin_user(id) ON DELETE SET NULL"
+                ),
+                "updated_by_admin_id": (
+                    "INTEGER REFERENCES admin_user(id) ON DELETE SET NULL"
+                ),
+                "approved_by_admin_id": (
+                    "INTEGER REFERENCES admin_user(id) ON DELETE SET NULL"
+                ),
+                "approved_at": "DATETIME",
             },
             "support_bot_unknown_question": {
                 "admin_notes": "TEXT NOT NULL DEFAULT ''",
@@ -780,6 +796,8 @@ def register_cli(app: Flask):
             SupportBotConfiguration,
             SupportBotInteraction,
             SupportBotMessageFeedback,
+            SupportBotFAQVariation,
+            SupportBotKnowledgeAudit,
         )
 
         try:
@@ -809,13 +827,19 @@ def register_cli(app: Flask):
                         / "migrations"
                         / "20261203_support_bot_intelligence.sql"
                     )
-                    statements = [
-                        statement.strip()
-                        for statement in migration_path.read_text(encoding="utf-8").split(";")
-                        if statement.strip()
-                    ]
-                    for statement in statements:
-                        connection.execute(text(statement))
+                    canonical_migration_path = (
+                        Path(__file__).resolve().parent.parent
+                        / "migrations"
+                        / "20261204_support_bot_canonical_knowledge.sql"
+                    )
+                    for path in (migration_path, canonical_migration_path):
+                        statements = [
+                            statement.strip()
+                            for statement in path.read_text(encoding="utf-8").split(";")
+                            if statement.strip()
+                        ]
+                        for statement in statements:
+                            connection.execute(text(statement))
                 else:
                     for table_name, columns in added_columns.items():
                         existing_columns = {
@@ -845,6 +869,80 @@ def register_cli(app: Flask):
                     )
                     for model in new_models:
                         model.__table__.create(bind=connection, checkfirst=True)
+                    interaction_columns = {
+                        column["name"]
+                        for column in inspect(connection).get_columns(
+                            "support_bot_interaction"
+                        )
+                    }
+                    if "resolved_faq_id" not in interaction_columns:
+                        connection.execute(
+                            text(
+                                "ALTER TABLE support_bot_interaction ADD COLUMN "
+                                "resolved_faq_id INTEGER REFERENCES support_bot_faq(id) "
+                                "ON DELETE SET NULL"
+                            )
+                        )
+                    connection.execute(
+                        text(
+                            "CREATE INDEX IF NOT EXISTS "
+                            "ix_support_bot_interaction_resolved_faq_id "
+                            "ON support_bot_interaction(resolved_faq_id)"
+                        )
+                    )
+                    if dialect == "sqlite":
+                        import re
+                        from .services.support_bot_engine import normalized_text
+
+                        legacy_faqs = connection.execute(
+                            text(
+                                "SELECT id, question, variations, status, "
+                                "created_by_admin_id, updated_by_admin_id "
+                                "FROM support_bot_faq"
+                            )
+                        ).mappings()
+                        for faq in legacy_faqs:
+                            candidates = [(faq["question"], True)]
+                            candidates.extend(
+                                (value.strip(), False)
+                                for value in re.split(
+                                    r"[\r\n;]+", faq["variations"] or ""
+                                )
+                                if value.strip()
+                            )
+                            seen = set()
+                            actor_id = (
+                                faq["created_by_admin_id"]
+                                or faq["updated_by_admin_id"]
+                            )
+                            status = faq["status"] or "draft"
+                            if status not in {"draft", "active", "archived"}:
+                                status = "draft"
+                            for question, is_primary in candidates:
+                                normalized = normalized_text(question)[:1000]
+                                if not normalized or normalized in seen:
+                                    continue
+                                seen.add(normalized)
+                                connection.execute(
+                                    text(
+                                        "INSERT OR IGNORE INTO "
+                                        "support_bot_faq_variation "
+                                        "(faq_id, question, normalized_question, "
+                                        "status, is_primary, created_by_admin_id, "
+                                        "updated_by_admin_id, created_at, updated_at) "
+                                        "VALUES (:faq_id, :question, :normalized, "
+                                        ":status, :is_primary, :actor_id, :actor_id, "
+                                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                                    ),
+                                    {
+                                        "faq_id": faq["id"],
+                                        "question": question.strip(),
+                                        "normalized": normalized,
+                                        "status": status,
+                                        "is_primary": is_primary,
+                                        "actor_id": actor_id,
+                                    },
+                                )
                     for statement in (
                         "CREATE INDEX IF NOT EXISTS ix_support_bot_faq_status "
                         "ON support_bot_faq(status)",
@@ -893,6 +991,26 @@ def register_cli(app: Flask):
                     if missing_columns:
                         raise click.ClickException(
                             f"Bot Intelligence schema is incomplete for {table_name}: "
+                            + ", ".join(sorted(missing_columns))
+                        )
+                canonical_columns = {
+                    "support_bot_faq": {
+                        "description",
+                        "created_by_admin_id",
+                        "approved_by_admin_id",
+                        "approved_at",
+                    },
+                    "support_bot_interaction": {"resolved_faq_id"},
+                }
+                for table_name, columns in canonical_columns.items():
+                    actual_columns = {
+                        column["name"]
+                        for column in final_inspector.get_columns(table_name)
+                    }
+                    missing_columns = columns - actual_columns
+                    if missing_columns:
+                        raise click.ClickException(
+                            f"Canonical knowledge schema is incomplete for {table_name}: "
                             + ", ".join(sorted(missing_columns))
                         )
         except click.ClickException:

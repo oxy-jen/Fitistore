@@ -56,6 +56,9 @@
           <svg aria-hidden="true"><use href="#icon-search"></use></svg><span>Retrieval playground</span>
         </button>
         {% if not is_knowledge_trainer %}
+        <button type="button" data-support-knowledge-target="support-knowledge-audit" aria-controls="support-knowledge-audit">
+          <svg aria-hidden="true"><use href="#icon-checkout"></use></svg><span>Change history</span>
+        </button>
         <button type="button" data-support-knowledge-target="support-knowledge-settings" aria-controls="support-knowledge-settings">
           <svg aria-hidden="true"><use href="#icon-settings"></use></svg><span>Bot settings</span>
         </button>
@@ -255,6 +258,10 @@
           <input name="title" maxlength="240" placeholder="Short searchable label">
         </label>
         <label>
+          <span>Intent description</span>
+          <textarea name="description" maxlength="1000" rows="2" placeholder="When should this intent answer a customer?"></textarea>
+        </label>
+        <label>
           <span>Topic</span>
           <select name="topic" required>
             {% for key, label in support_topics.items() %}
@@ -314,6 +321,12 @@
           </select>
           {% else %}<span>Lifecycle status</span><input value="Draft — administrator approval required" readonly>{% endif %}
         </label>
+        {% if not is_knowledge_trainer %}
+        <label>
+          <span>Review note (optional)</span>
+          <input name="review_reason" maxlength="1000" placeholder="Why this knowledge was approved or changed">
+        </label>
+        {% endif %}
         <button class="support-knowledge-primary" type="submit">{{ "Save draft" if is_knowledge_trainer else "Save knowledge entry" }}</button>
       </form>
     </section>
@@ -329,10 +342,23 @@
         {% for faq in faqs %}
         <details class="support-knowledge-faq" {% if not faq.active %}data-disabled="true"{% endif %}>
           <summary>
-            <span>{{ faq.question }}</span>
+            <span>Intent #{{ faq.id }} · {{ faq.question }}</span>
             <span class="support-knowledge-badge">{{ support_topics.get(faq.topic, faq.topic) }}</span>
             <span class="support-knowledge-disabled">{{ faq.status|title }}</span>
           </summary>
+          {% if faq.description %}
+          <p class="support-knowledge-note">{{ faq.description }}</p>
+          {% endif %}
+          {% if faq.canonical_question_variations %}
+          <details class="support-knowledge-action">
+            <summary>Canonical questions ({{ faq.canonical_question_variations|length }})</summary>
+            <ul>
+              {% for variation in faq.canonical_question_variations %}
+              <li>{{ variation.question }} · {{ variation.status|title }}{% if variation.is_primary %} · primary{% endif %}</li>
+              {% endfor %}
+            </ul>
+          </details>
+          {% endif %}
           {% if is_knowledge_trainer and faq.status != "draft" %}
           <div class="support-knowledge-form">
             <p><strong>{{ "Approved answer" if faq.active else "Archived answer" }}</strong></p>
@@ -346,6 +372,10 @@
             <label>
               <span>Entry title</span>
               <input name="title" maxlength="240" value="{{ faq.title or faq.question }}">
+            </label>
+            <label>
+              <span>Intent description</span>
+              <textarea name="description" maxlength="1000" rows="2">{{ faq.description }}</textarea>
             </label>
             <label>
               <span>Topic</span>
@@ -407,6 +437,12 @@
               </select>
               {% else %}<span>Lifecycle status</span><input value="Draft — administrator approval required" readonly>{% endif %}
             </label>
+            {% if not is_knowledge_trainer %}
+            <label>
+              <span>Review note (optional)</span>
+              <input name="review_reason" maxlength="1000" placeholder="Why this knowledge was approved or changed">
+            </label>
+            {% endif %}
             <button class="support-knowledge-primary" type="submit">{{ "Save draft" if is_knowledge_trainer else "Save changes" }}</button>
           </form>
           {% endif %}
@@ -746,6 +782,38 @@
     </form>
     <div data-support-knowledge-playground-result class="support-knowledge-playground-result" role="status" aria-live="polite"></div>
   </section>
+
+  {% if not is_knowledge_trainer %}
+  <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-audit" data-support-knowledge-panel aria-labelledby="support-knowledge-audit-title">
+    <div class="support-knowledge-section-heading">
+      <div>
+        <h2 id="support-knowledge-audit-title">Knowledge change history</h2>
+        <p>Recent intent, approval, import, and unanswered-question actions.</p>
+      </div>
+    </div>
+    {% if knowledge_audits %}
+    <div class="support-knowledge-review-list">
+      {% for audit in knowledge_audits %}
+      <article class="support-knowledge-review-card">
+        <h3>{{ audit.event_type|replace("_", " ")|title }}</h3>
+        {% if audit.faq %}
+        <p>Intent #{{ audit.faq_id }} · {{ audit.faq.title or audit.faq.question }}</p>
+        {% elif audit.unknown_question_id %}
+        <p>Unanswered question #{{ audit.unknown_question_id }}</p>
+        {% endif %}
+        <p class="support-knowledge-meta">
+          {{ (audit.actor_admin.display_name or audit.actor_admin.username) if audit.actor_admin else "Former team member" }}
+          · <time datetime="{{ audit.created_at.isoformat() }}">{{ audit.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+          {% if audit.reason %} · {{ audit.reason }}{% endif %}
+        </p>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="support-knowledge-empty">No knowledge changes have been recorded yet.</p>
+    {% endif %}
+  </section>
+  {% endif %}
 
   {% if not is_knowledge_trainer %}
   <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-settings" data-support-knowledge-panel aria-labelledby="support-settings-title">

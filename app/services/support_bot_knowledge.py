@@ -1012,15 +1012,21 @@ def _record_retrieval_trace(retrieval: KnowledgeRetrieval) -> None:
     trace = _ACTIVE_TRACE.get()
     if trace is None:
         return
-    trace["retrieved_faq_ids"] = [match.faq_id for match in retrieval.matches]
-    trace["matches"] = [match.as_dict() for match in retrieval.matches]
+    traced_matches = retrieval.ambiguous_matches or retrieval.matches
+    trace["retrieved_faq_ids"] = [match.faq_id for match in traced_matches]
+    trace["matches"] = [match.as_dict() for match in traced_matches]
     trace["confidence"] = (
         retrieval.matches[0].score if retrieval.matches else 0.0
     )
     trace["conflicts"] = [list(pair) for pair in retrieval.conflicts]
-    if retrieval.conflicts:
+    if retrieval.ambiguous_matches:
+        trace["fallback_reason"] = "ambiguous_knowledge"
+        trace["response_source"] = "fallback"
+    elif retrieval.conflicts:
         trace["fallback_reason"] = "conflicting_approved_knowledge"
         trace["response_source"] = "fallback"
+    elif retrieval.matches:
+        trace["resolved_faq_id"] = retrieval.matches[0].faq_id
 
 
 def _mark_live_data_source(source: str) -> None:
@@ -1039,9 +1045,14 @@ def _matched_faq_response(
     *,
     conversation: SupportConversation | None = None,
     current_message_id: int | None = None,
+    selected_faq_id: int | None = None,
 ) -> tuple[str, list[dict]] | None:
     try:
-        retrieval = retrieve_knowledge(question, topic)
+        retrieval = retrieve_knowledge(
+            question,
+            topic,
+            selected_faq_id=selected_faq_id,
+        )
     except SQLAlchemyError:
         db.session.rollback()
         logger.exception("support_bot_knowledge_retrieval_failed")
@@ -1058,11 +1069,23 @@ def _matched_faq_response(
     if (
         trace is not None
         and not retrieval.conflicts
+        and not retrieval.ambiguous_matches
         and trace.get("response_source") != "live_data"
     ):
         trace["response_source"] = "approved_knowledge"
     if retrieval.conflicts:
         return answer, [_HUMAN_REPLY]
+    if retrieval.ambiguous_matches:
+        choices = [
+            {
+                "label": match.title[:80] or match.question[:80],
+                "message": match.question,
+                "selected_faq_id": match.faq_id,
+                "action": "reply",
+            }
+            for match in retrieval.ambiguous_matches
+        ]
+        return answer, choices
 
     action_type = retrieval.matches[0].action_type
     if action_type == "verify_order":
@@ -2123,10 +2146,21 @@ def _answer_support_question(
     *,
     conversation: SupportConversation | None = None,
     current_message_id: int | None = None,
+    selected_faq_id: int | None = None,
 ) -> tuple[str, list[dict]]:
     normalized = _normalize(question)
     if not normalized:
         return "Tell me what you would like help with.", []
+    if selected_faq_id is not None:
+        selected_answer = _matched_faq_response(
+            topic,
+            question,
+            conversation=conversation,
+            current_message_id=current_message_id,
+            selected_faq_id=selected_faq_id,
+        )
+        if selected_answer:
+            return selected_answer
     if support_human_handover_cancel_requested(question):
         name = (
             support_conversation_customer_name(conversation)
@@ -2295,6 +2329,7 @@ def answer_support_question(
     *,
     conversation: SupportConversation | None = None,
     current_message_id: int | None = None,
+    selected_faq_id: int | None = None,
 ) -> tuple[str, list[dict]]:
     started_at = time.perf_counter()
     trace: dict[str, Any] = {
@@ -2308,6 +2343,7 @@ def answer_support_question(
         "live_data_sources": [],
         "response_source": "template",
         "fallback_reason": "",
+        "resolved_faq_id": None,
         "escalated": False,
     }
     token = _ACTIVE_TRACE.set(trace)
@@ -2317,6 +2353,7 @@ def answer_support_question(
             question,
             conversation=conversation,
             current_message_id=current_message_id,
+            selected_faq_id=selected_faq_id,
         )
         if not _is_broad_help_request(question):
             answer = (

@@ -29,7 +29,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
-from sqlalchemy import case, func, inspect, update
+from sqlalchemy import case, func, inspect, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.utils import secure_filename
@@ -51,6 +51,7 @@ from app.models import (
     SupportBotInteraction,
     SupportBotConfiguration,
     SupportBotFAQ,
+    SupportBotKnowledgeAudit,
     SupportBotKnowledgeRelationship,
     SupportBotMessageFeedback,
     SupportBotUnknownQuestion,
@@ -104,6 +105,11 @@ from app.services.support_bot_engine import (
     retrieval_diagnostics,
     safe_configuration,
     safe_provider_text,
+)
+from app.services.support_bot_knowledge_admin import (
+    add_knowledge_audit,
+    find_active_variation_conflicts,
+    sync_faq_variations,
 )
 from app.services.orders import order_progress_steps
 from app.services.product_images import (
@@ -492,23 +498,49 @@ def _read_support_attachment(uploaded) -> tuple[dict | None, str | None]:
         }, None
 
 
-def _message_request_data() -> tuple[str, str, dict | None, str | None]:
+def _message_request_data() -> tuple[str, str, dict | None, str | None, int | None]:
         if request.mimetype == "multipart/form-data":
             body = str(request.form.get("body") or "").strip()
             client_message_id = str(request.form.get("client_message_id") or "").strip()
+            raw_selected_faq_id = request.form.get("selected_faq_id")
             attachment, error_message = _read_support_attachment(request.files.get("attachment"))
         else:
             payload = request.get_json(silent=True) or {}
             body = str(payload.get("body") or "").strip()
             client_message_id = str(payload.get("client_message_id") or "").strip()
+            raw_selected_faq_id = payload.get("selected_faq_id")
             attachment, error_message = None, None
+        selected_faq_id = None
+        if raw_selected_faq_id not in (None, ""):
+            if isinstance(raw_selected_faq_id, bool):
+                return body, client_message_id, None, "Choose a valid knowledge topic.", None
+            try:
+                selected_faq_id = int(raw_selected_faq_id)
+            except (TypeError, ValueError):
+                return body, client_message_id, None, "Choose a valid knowledge topic.", None
+            if selected_faq_id < 1:
+                return body, client_message_id, None, "Choose a valid knowledge topic.", None
+            if attachment:
+                return (
+                    body,
+                    client_message_id,
+                    None,
+                    "A knowledge topic cannot be selected with an attachment.",
+                    None,
+                )
         if error_message:
-            return body, client_message_id, None, error_message
+            return body, client_message_id, None, error_message, None
         if not body and not attachment:
-            return body, client_message_id, None, "Write a message or choose a file to attach."
+            return (
+                body,
+                client_message_id,
+                None,
+                "Write a message or choose a file to attach.",
+                None,
+            )
         if not body:
             body = "Shared an attachment."
-        return body, client_message_id, attachment, None
+        return body, client_message_id, attachment, None, selected_faq_id
 
 
 def _store_bot_message(
@@ -587,6 +619,12 @@ def _record_support_bot_interaction(
         language=str(trace.get("language") or "unknown")[:16],
         confidence=max(0.0, min(1.0, confidence)),
         retrieved_faq_ids=retrieved_faq_ids,
+        resolved_faq_id=(
+            trace.get("resolved_faq_id")
+            if isinstance(trace.get("resolved_faq_id"), int)
+            and trace.get("resolved_faq_id") > 0
+            else None
+        ),
         live_data_sources=live_data_sources,
         response_source=str(trace.get("response_source") or "template")[:32],
         fallback_reason=str(trace.get("fallback_reason") or "")[:120],
@@ -1435,7 +1473,13 @@ def customer_send_message(public_id: str):
     if not current_customer():
         return jsonify({"error": "Sign in with your FityStores account to use chat."}), 401
     conversation = _find_owned_conversation(public_id)
-    body, client_message_id, attachment, attachment_error = _message_request_data()
+    (
+        body,
+        client_message_id,
+        attachment,
+        attachment_error,
+        selected_faq_id,
+    ) = _message_request_data()
     if attachment_error:
         return jsonify({"error": attachment_error}), 400
     if not body or len(body) > 2000:
@@ -1648,7 +1692,15 @@ def customer_send_message(public_id: str):
                 if not order_detail_step
                 else None
             )
-            if support_human_handover_requested(
+            if selected_faq_id is not None and not attachment:
+                answer, quick_replies = answer_support_question(
+                    conversation.topic,
+                    body,
+                    conversation=conversation,
+                    current_message_id=message.id,
+                    selected_faq_id=selected_faq_id,
+                )
+            elif support_human_handover_requested(
                 body,
                 conversation=conversation,
                 current_message_id=message.id,
@@ -2034,9 +2086,16 @@ def _require_support_manager():
         "support_bot_configuration",
         "support_bot_interaction",
         "support_bot_message_feedback",
+        "support_bot_faq_variation",
+        "support_bot_knowledge_audit",
     }
     required_columns = {
-        "support_bot_faq": {"title", "language", "priority", "status", "review_date"},
+        "support_bot_faq": {
+            "title", "description", "language", "priority", "status",
+            "review_date", "created_by_admin_id", "approved_by_admin_id",
+            "approved_at",
+        },
+        "support_bot_interaction": {"resolved_faq_id"},
         "support_bot_unknown_question": {
             "admin_notes", "merged_into_id", "linked_faq_id"
         },
@@ -2393,7 +2452,9 @@ def _render_support_knowledge(faq_import_report=None):
         trainers=trainers,
         trainer_invitations=trainer_invitations,
         trainer_now=datetime.utcnow(),
-        faqs=SupportBotFAQ.query.order_by(
+        faqs=SupportBotFAQ.query.options(
+            selectinload(SupportBotFAQ.canonical_question_variations)
+        ).order_by(
             SupportBotFAQ.topic.asc(),
             SupportBotFAQ.question.asc(),
         ).all(),
@@ -2431,6 +2492,11 @@ def _render_support_knowledge(faq_import_report=None):
                 ).limit(100).all()
             }
         ),
+        knowledge_audits=SupportBotKnowledgeAudit.query.options(
+            joinedload(SupportBotKnowledgeAudit.actor_admin)
+        ).order_by(
+            SupportBotKnowledgeAudit.created_at.desc()
+        ).limit(50).all(),
         bot_metrics={
             "interactions": recent_interactions.count(),
             "fallbacks": recent_interactions.filter_by(
@@ -2822,7 +2888,7 @@ def confirm_support_bot_faq_csv_import():
     report["valid_entries"] = len(candidates)
     try:
         for row in candidates:
-            db.session.add(SupportBotFAQ(
+            faq = SupportBotFAQ(
                 title=row["title"],
                 topic=row["topic"],
                 question=row["question"],
@@ -2834,10 +2900,19 @@ def confirm_support_bot_faq_csv_import():
                 priority=row["priority"],
                 status="draft",
                 active=False,
+                created_by_admin_id=admin.id,
                 updated_by_admin_id=admin.id,
-            ))
-        if candidates:
+            )
+            db.session.add(faq)
             db.session.flush()
+            sync_faq_variations(faq, actor_admin_id=admin.id)
+            add_knowledge_audit(
+                "faq_imported",
+                actor_admin_id=admin.id,
+                faq_id=faq.id,
+                details={"status": "draft", "action_type": faq.action_type},
+            )
+        if candidates:
             db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -2877,6 +2952,7 @@ def confirm_support_bot_faq_csv_import():
 def _support_bot_faq_form_data():
     topic = str(request.form.get("topic") or "").strip().lower()
     question = str(request.form.get("question") or "").strip()
+    description = str(request.form.get("description") or "").strip()
     answer = str(request.form.get("answer") or "").strip()
     title = str(request.form.get("title") or "").strip() or question
     variations = str(request.form.get("variations") or "").strip()
@@ -2903,6 +2979,8 @@ def _support_bot_faq_form_data():
         return None, "The FAQ question must contain 1–240 characters."
     if not title or len(title) > 240:
         return None, "The FAQ title must contain 1–240 characters."
+    if len(description) > 1000:
+        return None, "The intent description must be 1,000 characters or fewer."
     if not answer or len(answer) > 2000:
         return None, "The FAQ answer must contain 1–2000 characters."
     if len(variations) > 4000 or len(keywords) > 1000:
@@ -2917,6 +2995,7 @@ def _support_bot_faq_form_data():
         return None, "Priority must be between -100 and 100."
     return {
         "title": title,
+        "description": description,
         "topic": topic,
         "question": question,
         "answer": answer,
@@ -2931,6 +3010,31 @@ def _support_bot_faq_form_data():
     }, None
 
 
+def _active_faq_conflict_message(
+    question: str,
+    variations: str,
+    *,
+    exclude_faq_id: int | None = None,
+) -> str | None:
+    if db.engine.dialect.name in {"postgresql", "postgres"}:
+        db.session.execute(text("SELECT pg_advisory_xact_lock(724930122)"))
+    conflicts = find_active_variation_conflicts(
+        question,
+        variations,
+        exclude_faq_id=exclude_faq_id,
+    )
+    if not conflicts:
+        return None
+    examples = "; ".join(
+        f"“{item['existing_question']}” ({item['title']})"
+        for item in conflicts[:3]
+    )
+    return (
+        "This active intent overlaps existing approved knowledge. Investigate "
+        f"and resolve the duplicate before publishing: {examples}."
+    )
+
+
 @support_admin_bp.post("/knowledge/faq")
 @login_required
 def create_support_bot_faq():
@@ -2942,9 +3046,33 @@ def create_support_bot_faq():
     if admin.support_knowledge_only:
         values["status"] = "draft"
         values["active"] = False
-    faq = SupportBotFAQ(**values, updated_by_admin_id=admin.id)
+    if values["status"] == "active":
+        conflict_message = _active_faq_conflict_message(
+            values["question"],
+            values["variations"],
+        )
+        if conflict_message:
+            flash(conflict_message, "error")
+            return redirect(url_for("support_admin.knowledge"))
+    faq = SupportBotFAQ(
+        **values,
+        created_by_admin_id=admin.id,
+        updated_by_admin_id=admin.id,
+    )
     db.session.add(faq)
     try:
+        db.session.flush()
+        sync_faq_variations(faq, actor_admin_id=admin.id)
+        if faq.status == "active":
+            faq.approved_by_admin_id = admin.id
+            faq.approved_at = datetime.utcnow()
+        add_knowledge_audit(
+            "faq_created",
+            actor_admin_id=admin.id,
+            faq_id=faq.id,
+            reason=str(request.form.get("review_reason") or "").strip(),
+            details={"status": faq.status, "action_type": faq.action_type},
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -2970,10 +3098,47 @@ def update_support_bot_faq(faq_id: int):
     if admin.support_knowledge_only:
         values["status"] = "draft"
         values["active"] = False
+    if values["status"] == "active":
+        conflict_message = _active_faq_conflict_message(
+            values["question"],
+            values["variations"],
+            exclude_faq_id=faq.id,
+        )
+        if conflict_message:
+            flash(conflict_message, "error")
+            return redirect(url_for("support_admin.knowledge"))
+    previous_status = faq.status
+    changed_fields = [
+        key for key, value in values.items() if getattr(faq, key) != value
+    ]
     for key, value in values.items():
         setattr(faq, key, value)
     faq.updated_by_admin_id = admin.id
     try:
+        sync_faq_variations(faq, actor_admin_id=admin.id)
+        if faq.status == "active" and (
+            previous_status != "active" or changed_fields
+        ):
+            faq.approved_by_admin_id = admin.id
+            faq.approved_at = datetime.utcnow()
+        event_type = (
+            "faq_approved"
+            if faq.status == "active" and previous_status != "active"
+            else "faq_archived"
+            if faq.status == "archived" and previous_status != "archived"
+            else "faq_updated"
+        )
+        add_knowledge_audit(
+            event_type,
+            actor_admin_id=admin.id,
+            faq_id=faq.id,
+            reason=str(request.form.get("review_reason") or "").strip(),
+            details={
+                "previous_status": previous_status,
+                "status": faq.status,
+                "changed_fields": changed_fields,
+            },
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3004,6 +3169,7 @@ def update_support_bot_unknown_question(unknown_id: int):
     if len(admin_notes) > 5000:
         flash("Admin notes must be 5,000 characters or fewer.", "error")
         return redirect(url_for("support_admin.knowledge"))
+    previous_status = unknown.status
     update_unknown_question_status(
         unknown,
         admin_id=admin.id,
@@ -3011,6 +3177,16 @@ def update_support_bot_unknown_question(unknown_id: int):
     )
     unknown.admin_notes = admin_notes
     try:
+        if previous_status != requested_status:
+            add_knowledge_audit(
+                "unknown_question_reviewed",
+                actor_admin_id=admin.id,
+                unknown_question_id=unknown.id,
+                details={
+                    "previous_status": previous_status,
+                    "status": requested_status,
+                },
+            )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3058,6 +3234,7 @@ def convert_support_bot_unknown_question(unknown_id: int):
 
     faq = SupportBotFAQ(
         title=title or unknown.question,
+        description="",
         topic=topic,
         question=unknown.question[:240],
         variations=variations,
@@ -3067,12 +3244,26 @@ def convert_support_bot_unknown_question(unknown_id: int):
         language="multi",
         status="draft",
         active=False,
+        created_by_admin_id=admin.id,
         updated_by_admin_id=admin.id,
     )
     db.session.add(faq)
     db.session.flush()
+    sync_faq_variations(
+        faq,
+        actor_admin_id=admin.id,
+        source_unknown_question_id=unknown.id,
+    )
     unknown.linked_faq_id = faq.id
     update_unknown_question_status(unknown, admin_id=admin.id, reviewed=True)
+    add_knowledge_audit(
+        "unknown_converted",
+        actor_admin_id=admin.id,
+        faq_id=faq.id,
+        unknown_question_id=unknown.id,
+        reason=str(request.form.get("review_reason") or "").strip(),
+        details={"status": "draft", "action_type": action_type},
+    )
     try:
         db.session.commit()
     except SQLAlchemyError:
@@ -3117,6 +3308,12 @@ def merge_support_bot_unknown_question(unknown_id: int):
     source.admin_notes = str(request.form.get("admin_notes") or "").strip()[:5000]
     update_unknown_question_status(source, admin_id=admin.id, reviewed=True)
     try:
+        add_knowledge_audit(
+            "unknown_questions_merged",
+            actor_admin_id=admin.id,
+            unknown_question_id=source.id,
+            details={"target_unknown_question_id": target.id},
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3161,6 +3358,12 @@ def label_support_bot_response(message_id: int):
     feedback.label = label
     feedback.notes = notes
     try:
+        add_knowledge_audit(
+            "response_feedback",
+            actor_admin_id=admin.id,
+            faq_id=interaction.resolved_faq_id,
+            details={"message_id": message_id, "label": label},
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3207,6 +3410,7 @@ def train_support_bot_from_interaction(interaction_id: int):
         return redirect(url_for("support_admin.knowledge"))
     faq = SupportBotFAQ(
         title=title or question,
+        description="",
         topic=topic,
         question=question,
         variations="",
@@ -3218,10 +3422,23 @@ def train_support_bot_from_interaction(interaction_id: int):
         else "multi",
         status="draft",
         active=False,
+        created_by_admin_id=admin.id,
         updated_by_admin_id=admin.id,
     )
     db.session.add(faq)
     try:
+        db.session.flush()
+        sync_faq_variations(faq, actor_admin_id=admin.id)
+        add_knowledge_audit(
+            "interaction_trained",
+            actor_admin_id=admin.id,
+            faq_id=faq.id,
+            details={
+                "status": "draft",
+                "source_interaction_id": interaction.id,
+                "action_type": action_type,
+            },
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3270,6 +3487,15 @@ def create_support_bot_relationship():
         )
     )
     try:
+        add_knowledge_audit(
+            "relationship_created",
+            actor_admin_id=admin.id,
+            faq_id=source.id,
+            details={
+                "target_faq_id": target.id,
+                "relationship_type": relationship_type,
+            },
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3284,10 +3510,22 @@ def create_support_bot_relationship():
 @support_admin_bp.post("/knowledge/relationships/<int:relationship_id>/delete")
 @login_required
 def delete_support_bot_relationship(relationship_id: int):
-    _require_support_knowledge_admin()
+    admin = _require_support_knowledge_admin()
     relationship = SupportBotKnowledgeRelationship.query.get_or_404(relationship_id)
+    source_id = relationship.source_faq_id
+    target_id = relationship.target_faq_id
+    relationship_type = relationship.relationship_type
     db.session.delete(relationship)
     try:
+        add_knowledge_audit(
+            "relationship_deleted",
+            actor_admin_id=admin.id,
+            faq_id=source_id,
+            details={
+                "target_faq_id": target_id,
+                "relationship_type": relationship_type,
+            },
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3324,6 +3562,15 @@ def update_support_bot_settings():
     configuration.generation_enabled = request.form.get("generation_enabled") == "1"
     configuration.updated_by_admin_id = admin.id
     try:
+        add_knowledge_audit(
+            "settings_updated",
+            actor_admin_id=admin.id,
+            details={
+                "confidence_threshold": threshold,
+                "max_results": max_results,
+                "generation_enabled": configuration.generation_enabled,
+            },
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3903,7 +4150,13 @@ def admin_send_message(public_id: str):
         and conversation.assigned_admin_id != admin.id
     ):
         return jsonify({"error": "Claim this conversation before replying."}), 409
-    body, client_message_id, attachment, attachment_error = _message_request_data()
+    (
+        body,
+        client_message_id,
+        attachment,
+        attachment_error,
+        _selected_faq_id,
+    ) = _message_request_data()
     if attachment_error:
         return jsonify({"error": attachment_error}), 400
     if not body or len(body) > 2000:

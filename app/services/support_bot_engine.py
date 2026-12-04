@@ -15,11 +15,14 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from flask import current_app, has_app_context
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.models import (
     SupportBotConfiguration,
     SupportBotFAQ,
     SupportBotFAQEmbedding,
+    SupportBotFAQVariation,
     SupportBotKnowledgeRelationship,
 )
 
@@ -143,6 +146,7 @@ class KnowledgeRetrieval:
     matches: tuple[KnowledgeMatch, ...]
     conflicts: tuple[tuple[int, int], ...]
     threshold: float
+    ambiguous_matches: tuple[KnowledgeMatch, ...] = ()
 
 
 class _OpenAICompatibleClient:
@@ -455,6 +459,20 @@ def _knowledge_snapshot() -> tuple[tuple[dict, ...], tuple[dict, ...]]:
                 SupportBotFAQEmbedding.faq_id.in_([faq.id for faq in faqs] or [-1])
             ).all()
         }
+        variations_by_faq: dict[int, list[str]] = {}
+        if inspect(db.engine).has_table(SupportBotFAQVariation.__tablename__):
+            try:
+                with db.engine.connect() as connection:
+                    variation_rows = connection.execute(
+                        text(
+                            "SELECT faq_id, question FROM support_bot_faq_variation "
+                            "WHERE status = 'active' ORDER BY id"
+                        )
+                    )
+                    for faq_id, question in variation_rows:
+                        variations_by_faq.setdefault(faq_id, []).append(question)
+            except SQLAlchemyError:
+                logger.exception("support_bot_canonical_variations_unavailable")
         entries = tuple(
             {
                 "id": faq.id,
@@ -462,9 +480,14 @@ def _knowledge_snapshot() -> tuple[tuple[dict, ...], tuple[dict, ...]]:
                 "topic": faq.topic,
                 "question": faq.question,
                 "variations": tuple(
-                    line.strip()
-                    for line in (faq.variations or "").splitlines()
-                    if line.strip()
+                    dict.fromkeys(
+                        [
+                            line.strip()
+                            for line in re.split(r"[\r\n;]+", faq.variations or "")
+                            if line.strip()
+                        ]
+                        + variations_by_faq.get(faq.id, [])
+                    )
                 ),
                 "keywords": tuple(
                     part.strip()
@@ -656,12 +679,18 @@ def _is_compound_question(question: str) -> bool:
     ) or "," in question
 
 
+def _is_multi_intent_question(question: str) -> bool:
+    words = set(_TOKEN_RE.sub(" ", (question or "").casefold()).split())
+    return bool(words & {"and", "also", "plus", "then"}) or "," in question
+
+
 def retrieve_knowledge(
     question: str,
     topic: str | None = None,
     *,
     threshold: float | None = None,
     max_results: int | None = None,
+    selected_faq_id: int | None = None,
 ) -> KnowledgeRetrieval:
     config = safe_configuration()
     threshold = config["confidence_threshold"] if threshold is None else threshold
@@ -669,6 +698,31 @@ def retrieve_knowledge(
     entries, relationships = _knowledge_snapshot()
     if not entries:
         return KnowledgeRetrieval((), (), float(threshold))
+    if selected_faq_id is not None:
+        selected_entry = next(
+            (entry for entry in entries if entry["id"] == selected_faq_id),
+            None,
+        )
+        if selected_entry is None:
+            return KnowledgeRetrieval((), (), float(threshold))
+        return KnowledgeRetrieval(
+            (
+                KnowledgeMatch(
+                    faq_id=selected_entry["id"],
+                    title=selected_entry["title"],
+                    topic=selected_entry["topic"],
+                    question=selected_entry["question"],
+                    answer=selected_entry["answer"],
+                    language=selected_entry["language"],
+                    priority=selected_entry["priority"],
+                    score=1.0,
+                    match_method="explicit_selection",
+                    action_type=selected_entry["action_type"],
+                ),
+            ),
+            (),
+            float(threshold),
+        )
 
     query_vector = None
     try:
@@ -711,6 +765,7 @@ def retrieve_knowledge(
         for faq_id, values in direct_scores.items()
         if values[0] >= float(threshold)
     }
+    direct_matching = dict(matching)
     conflict_pairs: set[tuple[int, int]] = set()
     for relation in relationships:
         source_id = relation["source_id"]
@@ -746,35 +801,68 @@ def retrieve_knowledge(
         ),
         reverse=True,
     )[: max(1, min(int(max_results), 10))]
-    selected_matches = tuple(
-        KnowledgeMatch(
+    def build_match(faq_id: int, score: float, method: str) -> KnowledgeMatch:
+        entry = entry_by_id[faq_id]
+        relationship_type = next(
+            (
+                relation["type"]
+                for relation in relationships
+                if relation["target_id"] == faq_id
+                and relation["source_id"] in matching
+                and relation["type"] in {"related", "depends_on", "follow_up"}
+            ),
+            "",
+        )
+        return KnowledgeMatch(
             faq_id=faq_id,
-            title=entry_by_id[faq_id]["title"],
-            topic=entry_by_id[faq_id]["topic"],
-            question=entry_by_id[faq_id]["question"],
-            answer=entry_by_id[faq_id]["answer"],
-            language=entry_by_id[faq_id]["language"],
-            priority=entry_by_id[faq_id]["priority"],
+            title=entry["title"],
+            topic=entry["topic"],
+            question=entry["question"],
+            answer=entry["answer"],
+            language=entry["language"],
+            priority=entry["priority"],
             score=score,
             match_method=method,
-            action_type=entry_by_id[faq_id]["action_type"],
-            relationship_type=next(
-                (
-                    relation["type"]
-                    for relation in relationships
-                    if relation["target_id"] == faq_id
-                    and relation["source_id"] in matching
-                    and relation["type"] in {"related", "depends_on", "follow_up"}
-                ),
-                "",
-            ),
+            action_type=entry["action_type"],
+            relationship_type=relationship_type,
         )
+
+    selected_matches = tuple(
+        build_match(faq_id, score, method)
         for faq_id, (score, method) in selected
     )
+    ambiguous_matches: tuple[KnowledgeMatch, ...] = ()
+    direct_candidates = sorted(
+        (
+            (faq_id, values)
+            for faq_id, values in direct_scores.items()
+            if faq_id in direct_matching
+        ),
+        key=lambda item: (
+            item[1][0],
+            entry_by_id[item[0]]["priority"],
+            item[0],
+        ),
+        reverse=True,
+    )
+    if len(direct_candidates) > 1 and not _is_multi_intent_question(question):
+        first_id, (first_score, first_method) = direct_candidates[0]
+        second_id, (second_score, second_method) = direct_candidates[1]
+        explicit_link = any(
+            tuple(sorted((relation["source_id"], relation["target_id"])))
+            == tuple(sorted((first_id, second_id)))
+            for relation in relationships
+        )
+        if not explicit_link and first_score - second_score <= 0.06:
+            ambiguous_matches = (
+                build_match(first_id, first_score, first_method),
+                build_match(second_id, second_score, second_method),
+            )
     return KnowledgeRetrieval(
         selected_matches,
         tuple(sorted(conflict_pairs)),
         float(threshold),
+        ambiguous_matches,
     )
 
 
@@ -786,6 +874,11 @@ def compose_knowledge_answer(
         return (
             "I found conflicting approved information, so I don’t want to guess. "
             "I’ll connect you with customer care to confirm the correct details."
+        )
+    if retrieval.ambiguous_matches:
+        return (
+            "I found a couple of possible topics and want to make sure I help with "
+            "the right one. Which of these do you mean?"
         )
     if not retrieval.matches:
         return None
@@ -851,11 +944,17 @@ def retrieval_diagnostics(
         "language": detect_language(question),
         "confidence": retrieval.matches[0].score if retrieval.matches else 0.0,
         "matches": [match.as_dict() for match in retrieval.matches],
+        "clarification_candidates": [
+            match.as_dict() for match in retrieval.ambiguous_matches
+        ],
+        "needs_clarification": bool(retrieval.ambiguous_matches),
         "conflicts": [list(pair) for pair in retrieval.conflicts],
         "answer": answer,
         "fallback_reason": (
             "conflicting_approved_knowledge"
             if retrieval.conflicts
+            else "ambiguous_knowledge"
+            if retrieval.ambiguous_matches
             else "no_confident_approved_knowledge"
             if not retrieval.matches
             else ""

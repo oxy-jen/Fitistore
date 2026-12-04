@@ -109,6 +109,21 @@
       addTextBlock(output, "Fallback reason", result.fallback_reason);
       addTextBlock(output, "Preview answer", result.answer);
 
+      if (result.needs_clarification) {
+        addTextBlock(
+          output,
+          "Resolution",
+          "Ask the customer to choose a topic before taking an action.",
+        );
+        const candidates = document.createElement("ul");
+        for (const match of result.clarification_candidates || []) {
+          const item = document.createElement("li");
+          item.textContent = `${match.title} — ${match.question} (${Math.round(match.score * 100)}%)`;
+          candidates.append(item);
+        }
+        output.append(candidates);
+      }
+
       const matches = document.createElement("ul");
       for (const match of result.matches || []) {
         const item = document.createElement("li");
@@ -120,7 +135,7 @@
         item.textContent = "No matching approved entries.";
         matches.append(item);
       }
-      output.append(matches);
+      if (!result.needs_clarification) output.append(matches);
       if ((result.conflicts || []).length) {
         addTextBlock(output, "Conflicts", result.conflicts.map((pair) => pair.join(" <-> ")).join(", "));
       }

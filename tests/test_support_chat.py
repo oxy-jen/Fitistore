@@ -2771,6 +2771,128 @@ def test_support_bot_faq_manager_adds_and_matches_approved_answers(support_app):
     assert "Please follow the approved return policy." not in default_answer.json["bot_message"]["body"]
 
 
+def test_active_intents_reject_duplicate_canonical_questions(support_app):
+    from app.models import SupportBotFAQ
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    first = admin.post(
+        "/admin/support/knowledge/faq",
+        data={
+            "title": "Delivery tracking",
+            "topic": "delivery",
+            "question": "How do I track my delivery?",
+            "answer": "Use the order page to follow delivery progress.",
+            "status": "active",
+        },
+    )
+    assert first.status_code == 302
+
+    duplicate = admin.post(
+        "/admin/support/knowledge/faq",
+        data={
+            "title": "Delivery progress",
+            "topic": "delivery",
+            "question": "Where can I see delivery progress?",
+            "variations": "HOW DO I TRACK MY DELIVERY!!!",
+            "answer": "Check the order page.",
+            "status": "active",
+        },
+        follow_redirects=True,
+    )
+    assert duplicate.status_code == 200
+    assert b"overlaps existing approved knowledge" in duplicate.data
+    with support_app.app_context():
+        assert SupportBotFAQ.query.count() == 1
+        assert SupportBotFAQ.query.one().status == "active"
+
+
+def test_ambiguous_intents_require_customer_selection_and_record_resolution(
+    support_app,
+):
+    from app.models import SupportBotFAQ, SupportBotInteraction
+    from app.services.support_bot_engine import (
+        invalidate_knowledge_cache,
+        retrieval_diagnostics,
+        retrieve_knowledge,
+    )
+
+    with support_app.app_context():
+        faqs = [
+            SupportBotFAQ(
+                title="Returns",
+                topic="general",
+                question="How do I return a product?",
+                keywords="policy",
+                answer="Returns follow the store return policy.",
+                language="en",
+                status="active",
+                active=True,
+            ),
+            SupportBotFAQ(
+                title="Delivery",
+                topic="general",
+                question="How do I track a delivery?",
+                keywords="policy",
+                answer="Delivery progress appears in your order page.",
+                language="en",
+                status="active",
+                active=True,
+            ),
+        ]
+        db.session.add_all(faqs)
+        db.session.commit()
+        faq_ids = [faq.id for faq in faqs]
+        invalidate_knowledge_cache()
+        retrieval = retrieve_knowledge("My policy question", "general")
+        assert {
+            match.faq_id for match in retrieval.ambiguous_matches
+        } == set(faq_ids)
+        diagnostics = retrieval_diagnostics("My policy question", "general")
+        assert diagnostics["needs_clarification"] is True
+        assert {
+            match["id"] for match in diagnostics["clarification_candidates"]
+        } == set(faq_ids)
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body="My policy question",
+    )
+    assert started.status_code == 201
+    assert {
+        reply["selected_faq_id"] for reply in started.json["quick_replies"]
+    } == set(faq_ids)
+
+    selected_id = faq_ids[0]
+    choice = next(
+        reply
+        for reply in started.json["quick_replies"]
+        if reply["selected_faq_id"] == selected_id
+    )
+    response = customer.post(
+        f"/support/conversations/{started.json['conversation']['id']}/messages",
+        json={
+            "body": choice["message"],
+            "client_message_id": str(uuid4()),
+            "selected_faq_id": selected_id,
+        },
+    )
+    assert response.status_code == 201
+    assert response.json["bot_message"]["body"].endswith(
+        "Returns follow the store return policy."
+    )
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.order_by(
+            SupportBotInteraction.id.desc()
+        ).first()
+        assert interaction is not None
+        assert interaction.resolved_faq_id == selected_id
+        assert interaction.retrieved_faq_ids == [selected_id]
+
+
 def test_support_bot_faq_csv_import_template_and_inactive_drafts(support_app, monkeypatch):
     from app.models import SupportBotFAQ
     import app.support.routes as support_routes
@@ -3490,6 +3612,9 @@ def test_support_bot_intelligence_migration_is_backup_gated_and_additive(support
             connection.exec_driver_sql(
                 "CREATE TABLE support_bot_faq ("
                 "id INTEGER PRIMARY KEY, question VARCHAR(240) NOT NULL, "
+                "variations TEXT NOT NULL DEFAULT 'Legacy alternative question', "
+                "answer TEXT NOT NULL DEFAULT 'Legacy approved answer', "
+                "action_type VARCHAR(32) NOT NULL DEFAULT 'show_products', "
                 "active BOOLEAN NOT NULL DEFAULT 1)"
             )
             connection.exec_driver_sql(
@@ -3529,17 +3654,53 @@ def test_support_bot_intelligence_migration_is_backup_gated_and_additive(support
         assert inspector.has_table("support_bot_configuration")
         faq_columns = {column["name"] for column in inspector.get_columns("support_bot_faq")}
         assert {
-            "title", "action_type", "language", "priority", "status", "review_date"
+            "title", "action_type", "language", "priority", "status", "review_date",
+            "description", "created_by_admin_id", "approved_by_admin_id", "approved_at",
         } <= faq_columns
+        assert inspector.has_table("support_bot_faq_variation")
+        assert inspector.has_table("support_bot_knowledge_audit")
+        assert "resolved_faq_id" in {
+            column["name"]
+            for column in inspector.get_columns("support_bot_interaction")
+        }
         migrated_faq = db.session.execute(
             text(
-                "SELECT question, title, status, action_type "
+                "SELECT question, title, status, action_type, answer "
                 "FROM support_bot_faq WHERE id = 1"
             )
         ).one()
         assert tuple(migrated_faq) == (
-            "Legacy FAQ", "Legacy FAQ", "active", "answer_only"
+            "Legacy FAQ",
+            "Legacy FAQ",
+            "active",
+            "show_products",
+            "Legacy approved answer",
         )
+        variations = db.session.execute(
+            text(
+                "SELECT question, normalized_question, status, is_primary "
+                "FROM support_bot_faq_variation WHERE faq_id = 1"
+            )
+        ).all()
+        assert [tuple(row) for row in variations] == [
+            ("Legacy FAQ", "legacy faq", "active", 1),
+            ("Legacy alternative question", "legacy alternative question", "active", 0),
+        ]
+
+    rerun = runner.invoke(
+        args=[
+            "migrate-support-bot-intelligence-schema",
+            "--confirmation",
+            "APPLY SUPPORT BOT INTELLIGENCE MIGRATION",
+            "--backup-confirmation",
+            "I HAVE A VERIFIED RESTORABLE BACKUP",
+        ],
+    )
+    assert rerun.exit_code == 0, rerun.output
+    with support_app.app_context():
+        assert db.session.execute(
+            text("SELECT COUNT(*) FROM support_bot_faq_variation WHERE faq_id = 1")
+        ).scalar_one() == 2
 
 
 def test_support_chat_degrades_gracefully_before_intelligence_migration(support_app):

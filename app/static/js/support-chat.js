@@ -1071,7 +1071,7 @@
         } else if (reply.action === 'resolve') {
           resolveConversation();
         } else if (reply.message) {
-          sendCustomerMessage(reply.message);
+          sendCustomerMessage(reply.message, null, reply.selected_faq_id || null);
         }
       });
       quickReplies.append(button);
@@ -1281,14 +1281,19 @@
     return conversationRestorePromise;
   }
 
-  async function sendCustomerMessage(body, file = null) {
+  async function sendCustomerMessage(body, file = null, selectedFaqId = null) {
     if (sendingMessage || !conversation || (!body && !file) || conversation.status === 'closed') return false;
     const originalFile = file;
     const fileKey = originalFile
       ? `${originalFile.name}:${originalFile.size}:${originalFile.lastModified}`
       : '';
-    if (!pendingMessage || pendingMessage.body !== body || pendingMessage.fileKey !== fileKey) {
-      pendingMessage = { body, fileKey, id: newMessageId() };
+    if (
+      !pendingMessage
+      || pendingMessage.body !== body
+      || pendingMessage.fileKey !== fileKey
+      || pendingMessage.selectedFaqId !== selectedFaqId
+    ) {
+      pendingMessage = { body, fileKey, selectedFaqId, id: newMessageId() };
     }
     const messageId = pendingMessage.id;
     sendingMessage = true;
@@ -1322,10 +1327,15 @@
           const formData = new FormData();
           formData.append('body', body);
           formData.append('client_message_id', messageId);
+          if (selectedFaqId) formData.append('selected_faq_id', String(selectedFaqId));
           formData.append('attachment', file);
           return formData;
         })()
-        : JSON.stringify({ body, client_message_id: messageId });
+        : JSON.stringify({
+          body,
+          client_message_id: messageId,
+          ...(selectedFaqId ? { selected_faq_id: selectedFaqId } : {}),
+        });
       const data = await request(`/support/conversations/${encodeURIComponent(conversation.id)}/messages`, {
         method: 'POST',
         body: requestBody,
