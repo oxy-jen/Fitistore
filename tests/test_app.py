@@ -2786,13 +2786,24 @@ def test_product_card_disables_action_when_every_variant_is_sold_out(client, app
 
 def test_product_detail(client):
     with client.application.app_context():
-        from app.models import ProductDisplayNote
+        from app.models import ProductDisplayNote, ShopSettings
         product = Product.query.filter_by(slug="plain-socks").first()
         product.description = "A full-length description that belongs in the Description tab only."
+        settings = ShopSettings.query.first() or ShopSettings()
+        settings.shop_name = "FityStores Test Profile"
+        settings.tagline = "Useful everyday finds"
+        settings.public_location = "Othaya, Nyeri"
+        settings.contact_email = "shop@example.test"
+        settings.delivery_area = "Delivery in Nyeri town and nearby areas."
+        settings.delivery_fee_cents = 5500
+        settings.collection_instructions = "Collect from the Othaya pickup point."
+        settings.currency = "KSh"
+        db.session.add(settings)
         db.session.add(ProductDisplayNote(product_id=product.id, note="Choose your preferred sock size below."))
         db.session.add_all([
             Review(display_name="Amina", title="Comfortable", rating=5, text="Soft and comfortable.", product_id=product.id, status="approved"),
             Review(display_name="Pending shopper", title="Pending", rating=1, text="This review is awaiting approval.", product_id=product.id, status="pending"),
+            Review(display_name="Store shopper", title="Helpful store", rating=4, text="Helpful service.", product_id=None, status="approved"),
         ])
         db.session.commit()
     rv = client.get("/product/plain-socks")
@@ -2826,6 +2837,18 @@ def test_product_detail(client):
     assert b'id="product-reviews" class="product-info-section product-review-section product-info-panel" role="tabpanel"' in rv.data
     assert b'class="product-rating-summary"' in rv.data
     assert b'id="product-fulfilment-title">Delivery, collection and returns</h2>' in rv.data
+    assert b'<aside class="product-purchase-sidebar" aria-label="Delivery and seller information">' in rv.data
+    assert b"FityStores Test Profile" in rv.data
+    assert b"Useful everyday finds" in rv.data
+    assert b"Othaya, Nyeri" in rv.data
+    assert b"shop@example.test" in rv.data
+    assert b"Delivery in Nyeri town and nearby areas." in rv.data
+    assert b"Listed delivery fee: KSh 55" in rv.data
+    assert b"Collect from the Othaya pickup point." in rv.data
+    assert b"Store rating" in rv.data
+    assert b"4.0 / 5" in rv.data
+    assert b"1 store review" in rv.data
+    assert b'href="/reviews#write-review" aria-label="Rate FityStores Test Profile"' in rv.data
     assert b'class="product-quick-summary" aria-label="Quick product purchase"' in rv.data
     assert b'data-product-quick-buy' in rv.data
     assert b'data-product-sticky-buy' in rv.data

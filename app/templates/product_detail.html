@@ -190,36 +190,57 @@
         <div><svg class="icon" aria-hidden="true"><use href="#icon-shield"></use></svg><strong>Manual payment<br>checks</strong></div><div><svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg><strong>Collection &amp;<br>delivery options</strong></div><div><svg class="icon" aria-hidden="true"><use href="#icon-headset"></use></svg><strong>Customer<br>support</strong></div>
       </div>
     </div>
-  </section>
 
-  <section class="product-fulfilment-panel" id="product-delivery" aria-labelledby="product-fulfilment-title">
-    <div class="product-fulfilment-heading">
-      <div><p>ORDER AND FULFILMENT DETAILS</p><h2 id="product-fulfilment-title">Delivery, collection and returns</h2></div>
-      <a href="{{ url_for('public.delivery_policy') }}">Delivery details <svg class="icon product-link-arrow" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
-    </div>
-    <div class="product-fulfilment-grid">
-      <article class="product-fulfilment-card">
-        <span class="product-fulfilment-icon" aria-hidden="true"><svg class="icon"><use href="#icon-truck"></use></svg></span>
-        <div><h3>Delivery</h3>
-          <p>{% if product_details and product_details.delivery_note %}{{ product_details.delivery_note }}{% elif settings.delivery_area %}{{ settings.delivery_area }}{% else %}Contact FityStores to confirm delivery availability for your location.{% endif %}</p>
-          <p class="product-fulfilment-detail">{% if settings.delivery_fee_cents is not none %}Listed delivery fee: {{ money(settings.delivery_fee_cents, settings.currency) }}. Confirm that it applies to your order.{% else %}Any delivery fee will be confirmed before payment.{% endif %}</p>
+    <aside class="product-purchase-sidebar" aria-label="Delivery and seller information">
+      <section class="product-fulfilment-panel" id="product-delivery" aria-labelledby="product-fulfilment-title">
+        <div class="product-fulfilment-heading">
+          <div><p>DELIVERY &amp; RETURNS</p><h2 id="product-fulfilment-title">Delivery, collection and returns</h2></div>
+          <a href="{{ url_for('public.delivery_policy') }}">Details <svg class="icon product-link-arrow" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
         </div>
-      </article>
-      <article class="product-fulfilment-card">
-        <span class="product-fulfilment-icon" aria-hidden="true"><svg class="icon"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
-        <div><h3>Collect in person</h3>
-          <p>{% if settings.collection_instructions %}{{ settings.collection_instructions }}{% else %}Ask FityStores to confirm whether collection is available before travelling.{% endif %}</p>
+        <div class="product-fulfilment-grid">
+          <article class="product-fulfilment-card">
+            <span class="product-fulfilment-icon" aria-hidden="true"><svg class="icon"><use href="#icon-truck"></use></svg></span>
+            <div><h3>Delivery</h3>
+              <p>{% if product_details and product_details.delivery_note %}{{ product_details.delivery_note }}{% elif settings.delivery_area %}{{ settings.delivery_area }}{% else %}Contact {{ settings.shop_name }} to confirm delivery availability for your location.{% endif %}</p>
+              <p class="product-fulfilment-detail">{% if settings.delivery_fee_cents is not none %}Listed delivery fee: {{ money(settings.delivery_fee_cents, settings.currency) }}. Confirm that it applies to your order.{% else %}Any delivery fee will be confirmed before payment.{% endif %}</p>
+            </div>
+          </article>
+          <article class="product-fulfilment-card">
+            <span class="product-fulfilment-icon" aria-hidden="true"><svg class="icon"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+            <div><h3>Collect in person</h3>
+              <p>{% if settings.collection_instructions %}{{ settings.collection_instructions }}{% else %}Ask {{ settings.shop_name }} to confirm whether collection is available before travelling.{% endif %}</p>
+            </div>
+          </article>
+          <article class="product-fulfilment-card">
+            <span class="product-fulfilment-icon" aria-hidden="true"><svg class="icon"><use href="#icon-refresh"></use></svg></span>
+            <div><h3>Returns and warranty</h3>
+              <p>{% if product_details and product_details.returns_note %}{{ product_details.returns_note }}{% else %}Review the returns policy for the terms that apply to this item.{% endif %}</p>
+              {% if product_details and product_details.warranty_period %}<p class="product-fulfilment-detail">Warranty: {{ product_details.warranty_period }}{% if product_details.warranty_type %} · {{ product_details.warranty_type }}{% endif %}</p>{% endif %}
+              <a href="{{ url_for('public.returns_policy') }}">Returns policy</a>
+            </div>
+          </article>
         </div>
-      </article>
-      <article class="product-fulfilment-card">
-        <span class="product-fulfilment-icon" aria-hidden="true"><svg class="icon"><use href="#icon-refresh"></use></svg></span>
-        <div><h3>Returns and warranty</h3>
-          <p>{% if product_details and product_details.returns_note %}{{ product_details.returns_note }}{% else %}Review the returns policy for the terms that apply to this item.{% endif %}</p>
-          {% if product_details and product_details.warranty_period %}<p class="product-fulfilment-detail">Warranty: {{ product_details.warranty_period }}{% if product_details.warranty_type %} · {{ product_details.warranty_type }}{% endif %}</p>{% endif %}
-          <a href="{{ url_for('public.returns_policy') }}">Returns policy</a>
+      </section>
+
+      <section class="product-seller-card" aria-labelledby="product-seller-title">
+        <p>SELLER INFORMATION</p>
+        <h2 id="product-seller-title">{{ settings.shop_name }}</h2>
+        {% if settings.tagline and settings.tagline|lower != settings.shop_name|lower %}<span>{{ settings.tagline }}</span>{% endif %}
+        <dl class="product-seller-profile">
+          {% if settings.public_location %}<div><dt>Location</dt><dd>{{ settings.public_location }}</dd></div>{% endif %}
+          {% if settings.contact_email %}<div><dt>Email</dt><dd><a href="mailto:{{ settings.contact_email }}">{{ settings.contact_email }}</a></dd></div>{% endif %}
+        </dl>
+        <div class="product-seller-rating">
+          <div>
+            <span>Store rating</span>
+            {% if store_review_count %}<strong>{{ '%.1f'|format(store_review_average) }} / 5</strong><small>{{ store_review_count }} store review{{ '' if store_review_count == 1 else 's' }}</small>
+            {% else %}<strong>Not rated yet</strong><small>No approved store reviews yet</small>{% endif %}
+          </div>
+          <a class="product-seller-rate" href="{{ url_for('public.reviews', _anchor='write-review') }}" aria-label="Rate {{ settings.shop_name }}" title="Rate the store">Rate</a>
         </div>
-      </article>
-    </div>
+        <a class="product-seller-message" href="{{ product_whatsapp_link(product, settings, request.url, 'buy') }}" target="_blank" rel="noopener">Message the store <svg class="icon product-link-arrow" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+      </section>
+    </aside>
   </section>
 
   <div class="product-below-grid">
@@ -275,11 +296,6 @@
           {% endif %}
           <a href="#product-title">View product options</a>
         </div>
-      </section>
-      <section class="product-seller-card" aria-labelledby="product-seller-title">
-        <p>SELLER INFORMATION</p><h2 id="product-seller-title">FityStores</h2>
-        <span>Everyday essentials, sold by FityStores.</span>
-        <a href="{{ product_whatsapp_link(product, settings, request.url, 'buy') }}" target="_blank" rel="noopener">Message the store <svg class="icon product-link-arrow" aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
       </section>
       <details class="product-enquiry-disclosure">
         <summary><span class="enquiry-icon" aria-hidden="true"><svg class="icon"><use href="#icon-info"></use></svg></span><span><strong>Ask a question about this product</strong><small>Need help with price, options, or availability?</small></span><span class="enquiry-chevron" aria-hidden="true"></span></summary>

@@ -1237,6 +1237,14 @@ def product_detail(slug):
     approved_review_query = Review.query.filter_by(product_id=product.id, status="approved")
     review_count = approved_review_query.count()
     review_average = db.session.query(func.avg(Review.rating)).filter_by(product_id=product.id, status="approved").scalar() or 0
+    store_review_average, store_review_count = db.session.query(
+        func.avg(Review.rating), func.count(Review.id)
+    ).filter(
+        Review.status == "approved",
+        Review.product_id.is_(None),
+    ).first()
+    store_review_average = float(store_review_average or 0)
+    store_review_count = int(store_review_count or 0)
     review_distribution = {
         rating: count for rating, count in db.session.query(Review.rating, func.count(Review.id))
         .filter_by(product_id=product.id, status="approved")
@@ -1329,6 +1337,8 @@ def product_detail(slug):
         approved_reviews=approved_reviews,
         review_count=review_count,
         review_average=float(review_average),
+        store_review_count=store_review_count,
+        store_review_average=store_review_average,
         review_distribution=review_distribution,
         variant_offer_count=len(variant_prices),
         product_likes_enabled=product_likes_enabled,
