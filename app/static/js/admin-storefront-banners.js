@@ -20,8 +20,12 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
   const darken = form.querySelector('[data-banner-darken]');
   const backgroundColor = form.querySelector('[data-banner-background-color]');
   const imageUpload = form.querySelector('[data-banner-image-upload]');
+  const actionGroup = preview?.querySelector('[data-preview-actions]');
+  const buttonX = form.querySelector('[data-banner-button-x]');
+  const buttonY = form.querySelector('[data-banner-button-y]');
   let previewUrl = '';
   let dragOffset = null;
+  let buttonDragOffset = null;
 
   const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
   const readNumber = (input, fallback, minimum, maximum) => {
@@ -51,21 +55,13 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
 
     const primaryLabel = field('button_label')?.value.trim() || '';
     const secondaryLabel = field('secondary_button_label')?.value.trim() || '';
-    const primaryButton = preview?.querySelector('[data-preview-button]');
+    const primaryButton = actionGroup?.querySelector('[data-preview-button]');
     setText(preview?.querySelector('[data-preview-button-label]'), primaryLabel);
     if (primaryButton) primaryButton.hidden = !primaryLabel;
-    setText(preview?.querySelector('[data-preview-secondary-button]'), secondaryLabel);
-    const actions = preview?.querySelector('[data-preview-actions]');
-    if (actions) actions.hidden = !primaryLabel && !secondaryLabel;
-    const imageActions = preview?.querySelector('[data-preview-image-actions]');
-    const imagePrimaryButton = preview?.querySelector('[data-preview-image-button]');
-    const imageSecondaryButton = preview?.querySelector('[data-preview-image-secondary-button]');
-    setText(
-      preview?.querySelector('[data-preview-image-button-label]'),
-      primaryLabel,
-    );
-    if (imagePrimaryButton) imagePrimaryButton.hidden = !primaryLabel;
-    setText(imageSecondaryButton, secondaryLabel);
+    const secondaryButton = actionGroup?.querySelector('[data-preview-secondary-button]');
+    setText(secondaryButton, secondaryLabel);
+    if (secondaryButton) secondaryButton.hidden = !secondaryLabel;
+    if (actionGroup) actionGroup.hidden = !primaryLabel && !secondaryLabel;
 
     const theme = field('theme')?.value === 'light' ? 'light' : 'dark';
     slide?.classList.remove('home-banner-slide--light', 'home-banner-slide--dark');
@@ -84,9 +80,6 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
       'home-banner-slide--image-only',
       !hasCopy
     );
-    if (imageActions) {
-      imageActions.hidden = hasCopy || (!primaryLabel && !secondaryLabel);
-    }
   };
 
   const updatePreview = () => {
@@ -97,14 +90,23 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     const horizontalOffset = readNumber(offsetX, 0, -50, 50);
     const verticalOffset = readNumber(offsetY, 0, -50, 50);
     const darkenPercent = readNumber(darken, 0, 0, 80);
+    const heading = field('heading')?.value.trim() || '';
+    const accent = field('heading_accent')?.value.trim() || '';
+    const hasCopy = Boolean(
+      field('eyebrow')?.value.trim()
+      || heading
+      || accent
+      || field('description')?.value.trim()
+    );
 
     preview.style.setProperty('--banner-width', `${widthPercent}%`);
     const imageFitHeight = image?.naturalWidth && image.naturalHeight
       ? Math.ceil(preview.clientWidth * image.naturalHeight / image.naturalWidth)
       : heightPixels;
+    const mobileImageOnly = stage?.dataset.previewSize === 'mobile' && !hasCopy;
     preview.style.setProperty(
       '--banner-height',
-      `${Math.min(720, Math.max(heightPixels, imageFitHeight))}px`,
+      `${Math.min(720, mobileImageOnly ? imageFitHeight : Math.max(heightPixels, imageFitHeight))}px`,
     );
     const color = /^#[0-9a-f]{6}$/i.test(backgroundColor?.value || '') ? backgroundColor.value : '#ffffff';
     preview.style.setProperty('--banner-background-color', color);
@@ -113,6 +115,8 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     slide.style.setProperty('--banner-image-offset-x', `${horizontalOffset}%`);
     slide.style.setProperty('--banner-image-offset-y', `${verticalOffset}%`);
     slide.style.setProperty('--banner-darken', String(darkenPercent / 100));
+    slide.style.setProperty('--banner-button-x', `${readNumber(buttonX, 6, 0, 100)}%`);
+    slide.style.setProperty('--banner-button-y', `${readNumber(buttonY, 60, 0, 100)}%`);
 
     if (height) height.value = String(heightPixels);
     if (width) width.value = String(widthPercent);
@@ -128,14 +132,38 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     form.querySelector('[data-banner-darken-value]')?.replaceChildren(`${darkenPercent}%`);
     form.querySelector('[data-banner-text-x-value]')?.replaceChildren(`${readNumber(textX, 28, 0, 100)}%`);
     form.querySelector('[data-banner-text-y-value]')?.replaceChildren(`${readNumber(textY, 50, 0, 100)}%`);
+    form.querySelector('[data-banner-button-x-value]')?.replaceChildren(`${readNumber(buttonX, 6, 0, 100)}%`);
+    form.querySelector('[data-banner-button-y-value]')?.replaceChildren(`${readNumber(buttonY, 60, 0, 100)}%`);
 
     const horizontalPosition = readNumber(textX, 28, 0, 100);
     const verticalPosition = readNumber(textY, 50, 0, 100);
     slide.style.setProperty('--banner-text-x', `${horizontalPosition}%`);
     slide.style.setProperty('--banner-text-y', `${verticalPosition}%`);
     updateCopy();
-    requestAnimationFrame(clampTextPosition);
+    requestAnimationFrame(() => {
+      clampTextPosition();
+      clampButtonPosition();
+    });
   };
+
+  function clampButtonPosition() {
+    if (!stage || !actionGroup || !slide || !buttonX || !buttonY || actionGroup.hidden) return;
+    const slideRect = slide.getBoundingClientRect();
+    const actionsRect = actionGroup.getBoundingClientRect();
+    if (!slideRect.width || !slideRect.height || !actionsRect.width || !actionsRect.height) return;
+    const maxX = Math.floor((Math.max(0, slideRect.width - actionsRect.width) / slideRect.width) * 100);
+    const maxY = Math.floor((Math.max(0, slideRect.height - actionsRect.height) / slideRect.height) * 100);
+    buttonX.max = String(maxX);
+    buttonY.max = String(maxY);
+    const x = readNumber(buttonX, 6, 0, maxX);
+    const y = readNumber(buttonY, 60, 0, maxY);
+    buttonX.value = String(x);
+    buttonY.value = String(y);
+    slide.style.setProperty('--banner-button-x', `${x}%`);
+    slide.style.setProperty('--banner-button-y', `${y}%`);
+    form.querySelector('[data-banner-button-x-value]')?.replaceChildren(`${x}%`);
+    form.querySelector('[data-banner-button-y-value]')?.replaceChildren(`${y}%`);
+  }
 
   function clampTextPosition() {
     if (!stage || !copy || !slide || !textX || !textY) return;
@@ -160,7 +188,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     form.querySelector('[data-banner-text-y-value]')?.replaceChildren(`${y}%`);
   }
 
-  [height, width, zoom, offsetX, offsetY, textX, textY, darken, backgroundColor].forEach(input => {
+  [height, width, zoom, offsetX, offsetY, textX, textY, buttonX, buttonY, darken, backgroundColor].forEach(input => {
     input?.addEventListener('input', updatePreview);
   });
   image?.addEventListener('load', updatePreview);
@@ -181,6 +209,40 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
       requestAnimationFrame(updatePreview);
     });
   });
+
+  actionGroup?.addEventListener('pointerdown', event => {
+    if (!stage) return;
+    const actionsRect = actionGroup.getBoundingClientRect();
+    buttonDragOffset = {
+      pointerId: event.pointerId,
+      x: event.clientX - actionsRect.left,
+      y: event.clientY - actionsRect.top,
+    };
+    actionGroup.setPointerCapture(event.pointerId);
+    actionGroup.classList.add('is-dragging');
+    event.preventDefault();
+  });
+  actionGroup?.addEventListener('pointermove', event => {
+    if (!buttonDragOffset || buttonDragOffset.pointerId !== event.pointerId || !stage || !buttonX || !buttonY) return;
+    const slideRect = slide.getBoundingClientRect();
+    const actionsRect = actionGroup.getBoundingClientRect();
+    if (!slideRect.width || !slideRect.height) return;
+    const maxLeft = Math.max(0, slideRect.width - actionsRect.width);
+    const maxTop = Math.max(0, slideRect.height - actionsRect.height);
+    const left = clamp(event.clientX - slideRect.left - buttonDragOffset.x, 0, maxLeft);
+    const top = clamp(event.clientY - slideRect.top - buttonDragOffset.y, 0, maxTop);
+    buttonX.value = String(Math.round((left / slideRect.width) * 100));
+    buttonY.value = String(Math.round((top / slideRect.height) * 100));
+    updatePreview();
+  });
+  const stopButtonDragging = event => {
+    if (!buttonDragOffset || buttonDragOffset.pointerId !== event.pointerId) return;
+    buttonDragOffset = null;
+    actionGroup?.classList.remove('is-dragging');
+    if (actionGroup?.hasPointerCapture(event.pointerId)) actionGroup.releasePointerCapture(event.pointerId);
+  };
+  actionGroup?.addEventListener('pointerup', stopButtonDragging);
+  actionGroup?.addEventListener('pointercancel', stopButtonDragging);
 
   copy?.addEventListener('pointerdown', event => {
     if (event.target.closest('.actions') || !stage) return;

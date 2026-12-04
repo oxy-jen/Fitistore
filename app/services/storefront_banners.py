@@ -275,6 +275,8 @@ def _add_banner_text_columns(connection):
     for column_name, declaration in (
         ("text_position_x", "INTEGER NOT NULL DEFAULT 28"),
         ("text_position_y", "INTEGER NOT NULL DEFAULT 50"),
+        ("button_position_x", "INTEGER NOT NULL DEFAULT 6"),
+        ("button_position_y", "INTEGER NOT NULL DEFAULT 60"),
         ("overlay_opacity", "INTEGER NOT NULL DEFAULT 0"),
         ("text_background", "VARCHAR(16) NOT NULL DEFAULT 'transparent'"),
         ("background_color", "VARCHAR(7) NOT NULL DEFAULT '#ffffff'"),

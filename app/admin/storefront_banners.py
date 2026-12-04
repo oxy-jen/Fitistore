@@ -105,6 +105,8 @@ def _form_values(*, default_name=""):
         ("banner_width_percent", 60, 100, 100, "Banner width"),
         ("text_position_x", 0, 100, 28, "Text horizontal position"),
         ("text_position_y", 0, 100, 50, "Text vertical position"),
+        ("button_position_x", 0, 100, 6, "Button horizontal position"),
+        ("button_position_y", 0, 100, 60, "Button vertical position"),
         ("overlay_opacity", 0, 80, 0, "Image darkening"),
     ):
         raw_value = (request.form.get(field) or str(default)).strip()

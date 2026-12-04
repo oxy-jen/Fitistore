@@ -173,6 +173,8 @@ class StorefrontBanner(TimestampMixin, db.Model):
     banner_width_percent = db.Column(db.Integer, nullable=False, default=100, server_default="100")
     text_position_x = db.Column(db.Integer, nullable=False, default=28, server_default="28")
     text_position_y = db.Column(db.Integer, nullable=False, default=50, server_default="50")
+    button_position_x = db.Column(db.Integer, nullable=False, default=6, server_default="6")
+    button_position_y = db.Column(db.Integer, nullable=False, default=60, server_default="60")
     overlay_opacity = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     text_background = db.Column(db.String(16), nullable=False, default="transparent", server_default="transparent")
     background_color = db.Column(db.String(7), nullable=False, default="#ffffff", server_default="#ffffff")
@@ -214,6 +216,14 @@ class StorefrontBanner(TimestampMixin, db.Model):
         CheckConstraint(
             "text_position_y BETWEEN 0 AND 100",
             name="ck_storefront_banner_text_position_y",
+        ),
+        CheckConstraint(
+            "button_position_x BETWEEN 0 AND 100",
+            name="ck_storefront_banner_button_position_x",
+        ),
+        CheckConstraint(
+            "button_position_y BETWEEN 0 AND 100",
+            name="ck_storefront_banner_button_position_y",
         ),
         CheckConstraint(
             "overlay_opacity BETWEEN 0 AND 80",

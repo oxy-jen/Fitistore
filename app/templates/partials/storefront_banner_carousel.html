@@ -18,7 +18,7 @@
            data-home-banner-slide
            data-banner-height="{{ banner.banner_height_px }}"
            data-banner-width="{{ banner.banner_width_percent }}"
-           style="--banner-background-color: {{ banner.background_color }}; --banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%; --banner-text-x: {{ banner.text_position_x }}%; --banner-text-y: {{ banner.text_position_y }}%; --banner-darken: {{ banner.overlay_opacity / 100 }};"
+           style="--banner-background-color: {{ banner.background_color }}; --banner-image-zoom: {{ banner.image_zoom_percent / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x }}%; --banner-image-offset-y: {{ banner.image_offset_y }}%; --banner-text-x: {{ banner.text_position_x }}%; --banner-text-y: {{ banner.text_position_y }}%; --banner-button-x: {{ banner.button_position_x }}%; --banner-button-y: {{ banner.button_position_y }}%; --banner-darken: {{ banner.overlay_opacity / 100 }};"
            aria-label="{{ loop.index }} of {{ storefront_banners|length }}: {{ banner_label }}"
            aria-hidden="{{ 'false' if loop.first else 'true' }}"
            {% if not loop.first %}hidden inert{% endif %}>
@@ -40,19 +40,10 @@
       {% endif %}
       {% endif %}
       {% if banner.description %}<p>{{ banner.description }}</p>{% endif %}
-      {% if banner.button_label or banner.secondary_button_label %}
-      <div class="actions">
-        {% if banner.button_label %}
-        <a class="btn primary" href="{{ banner.button_url }}"><span>{{ banner.button_label }}</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
-        {% endif %}
-        {% if banner.secondary_button_label %}
-        <a class="btn home-track-button" href="{{ banner.secondary_button_url }}"><span>{{ banner.secondary_button_label }}</span></a>
-        {% endif %}
-      </div>
-      {% endif %}
     </div>
-    {% elif banner.button_label or banner.secondary_button_label %}
-    <div class="home-banner-image-actions">
+    {% endif %}
+    {% if banner.button_label or banner.secondary_button_label %}
+    <div class="storefront-banner-actions">
       <div class="actions">
         {% if banner.button_label %}
         <a class="btn primary" href="{{ banner.button_url }}"><span>{{ banner.button_label }}</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>

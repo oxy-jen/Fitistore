@@ -27,7 +27,7 @@
     <div class="storefront-banner-preview-heading">
       <div>
         <p class="eyebrow">Live storefront preview</p>
-        <h2>Drag the banner text to position it</h2>
+        <h2>Drag the text or button group to position it</h2>
         <p>Preview the image, text, background and height together. The image stays fully visible; darkening is off unless you choose it.</p>
       </div>
       <div class="storefront-banner-preview-modes" role="group" aria-label="Preview size">
@@ -41,7 +41,7 @@
            style="--banner-height: {{ banner.banner_height_px if banner else 340 }}px; --banner-width: {{ values.get('banner_width_percent', banner.banner_width_percent if banner else 100) }}%; --banner-background-color: {{ preview_background_color }};">
         <article class="home-banner-slide home-banner-slide--{{ preview_theme }}{% if not (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) %} home-banner-slide--image-only{% endif %}{% if full_width %} storefront-banner-live-preview__slide--full{% endif %}"
                  data-banner-preview-slide
-                 style="--banner-background-color: {{ preview_background_color }}; --banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%; --banner-text-x: {{ banner.text_position_x if banner else 28 }}%; --banner-text-y: {{ banner.text_position_y if banner else 50 }}%; --banner-darken: {{ (banner.overlay_opacity if banner else 0) / 100 }};">
+                 style="--banner-background-color: {{ preview_background_color }}; --banner-image-zoom: {{ (banner.image_zoom_percent if banner else 100) / 100 }}; --banner-image-offset-x: {{ banner.image_offset_x if banner else 0 }}%; --banner-image-offset-y: {{ banner.image_offset_y if banner else 0 }}%; --banner-text-x: {{ banner.text_position_x if banner else 28 }}%; --banner-text-y: {{ banner.text_position_y if banner else 50 }}%; --banner-button-x: {{ banner.button_position_x if banner else 6 }}%; --banner-button-y: {{ banner.button_position_y if banner else 60 }}%; --banner-darken: {{ (banner.overlay_opacity if banner else 0) / 100 }};">
           <img class="home-banner-photo" data-banner-preview-image alt="{{ banner.image_alt or banner.name if banner else 'Banner preview' }}"
                {% if image_url %}src="{{ image_url }}"{% else %}hidden{% endif %}>
           <div class="storefront-banner-preview-copy home-banner-copy{% if preview_text_background == 'white' %} home-banner-copy--white{% endif %}"
@@ -52,16 +52,11 @@
             <p class="eyebrow" data-preview-eyebrow{% if not preview_eyebrow %} hidden{% endif %}>{{ preview_eyebrow }}</p>
             <h2 data-preview-heading{% if not (preview_heading or preview_heading_accent) %} hidden{% endif %}><span data-preview-heading-main{% if not preview_heading %} hidden{% endif %}>{{ preview_heading }}</span><br data-preview-heading-break{% if not (preview_heading and preview_heading_accent) %} hidden{% endif %}><span data-preview-heading-accent{% if not preview_heading_accent %} hidden{% endif %}>{{ preview_heading_accent }}</span></h2>
             <p data-preview-description{% if not preview_description %} hidden{% endif %}>{{ preview_description }}</p>
-            <div class="actions" data-preview-actions{% if not (preview_button_label or preview_secondary_button_label) %} hidden{% endif %}>
+          </div>
+          <div class="storefront-banner-actions" data-preview-actions{% if not (preview_button_label or preview_secondary_button_label) %} hidden{% endif %}>
+            <div class="actions">
               <span class="btn primary" data-preview-button{% if not preview_button_label %} hidden{% endif %}><span data-preview-button-label>{{ preview_button_label }}</span> <span aria-hidden="true">→</span></span>
               <span class="btn home-track-button" data-preview-secondary-button{% if not preview_secondary_button_label %} hidden{% endif %}>{{ preview_secondary_button_label }}</span>
-            </div>
-          </div>
-          <div class="home-banner-image-actions" data-preview-image-actions
-               {% if (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) or not (preview_button_label or preview_secondary_button_label) %}hidden{% endif %}>
-            <div class="actions">
-              <span class="btn primary" data-preview-image-button{% if not preview_button_label %} hidden{% endif %}><span data-preview-image-button-label>{{ preview_button_label }}</span> <span aria-hidden="true">→</span></span>
-              <span class="btn home-track-button" data-preview-image-secondary-button{% if not preview_secondary_button_label %} hidden{% endif %}>{{ preview_secondary_button_label }}</span>
             </div>
           </div>
         </article>
@@ -120,7 +115,7 @@
         <span>02</span>
         <div>
           <h2>Image and layout</h2>
-          <p>Preview desktop and mobile layouts above. Drag the copy to place it.</p>
+          <p>Preview desktop and mobile layouts above. Drag the copy and button group to place them.</p>
         </div>
       </header>
       <label>{{ 'Replace image' if banner else 'Image' }}
@@ -216,6 +211,19 @@
           </label>
         </fieldset>
       </div>
+      <label>Button group horizontal position
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="button_position_x" min="0" max="100" step="1" value="{{ values.get('button_position_x', banner.button_position_x if banner else 6) }}" data-banner-button-x>
+          <output data-banner-button-x-value>{{ values.get('button_position_x', banner.button_position_x if banner else 6) }}%</output>
+        </span>
+      </label>
+      <label>Button group vertical position
+        <span class="storefront-banner-adjustment">
+          <input type="range" name="button_position_y" min="0" max="100" step="1" value="{{ values.get('button_position_y', banner.button_position_y if banner else 60) }}" data-banner-button-y>
+          <output data-banner-button-y-value>{{ values.get('button_position_y', banner.button_position_y if banner else 60) }}%</output>
+        </span>
+      </label>
+      <p class="storefront-banner-drag-help">Drag the button group in the preview or fine-tune its horizontal and vertical position here. The primary and secondary buttons move together.</p>
     </section>
   </div>
   <div class="storefront-banner-form-actions">

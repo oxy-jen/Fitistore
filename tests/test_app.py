@@ -333,14 +333,14 @@ def test_storefront_banner_schema_adds_editor_columns_to_existing_tables():
             adjustments = connection.exec_driver_sql(
                 "SELECT image_zoom_percent, image_offset_x, image_offset_y, "
                 "banner_height_px, text_position_x, text_position_y, "
-                "overlay_opacity, text_background "
+                "button_position_x, button_position_y, overlay_opacity, text_background "
                 "FROM storefront_banner WHERE id = 1"
             ).one()
             full_width = connection.exec_driver_sql(
                 "SELECT full_width FROM storefront_banner_settings "
                 "WHERE page_identifier = 'home'"
             ).scalar_one()
-        assert adjustments == (100, 0, 0, 340, 28, 50, 0, "transparent")
+        assert adjustments == (100, 0, 0, 340, 28, 50, 6, 60, 0, "transparent")
         assert full_width == 1
     finally:
         engine.dispose()
@@ -362,12 +362,14 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert b'name="image_offset_x" min="-50" max="50"' in new_banner_form.data
     assert b'name="banner_height_px" min="240" max="720"' in new_banner_form.data
     assert b'data-preview-stage' in new_banner_form.data
-    assert b'data-preview-image-actions' in new_banner_form.data
+    assert b'data-preview-actions' in new_banner_form.data
     assert b'storefront-banner-carousel storefront-banner-live-preview' in new_banner_form.data
     assert b'data-banner-text-x' in new_banner_form.data
+    assert b'data-banner-button-x' in new_banner_form.data
+    assert b'data-banner-button-y' in new_banner_form.data
     assert b'data-banner-darken' in new_banner_form.data
     assert b'name="text_background"' in new_banner_form.data
-    assert b'Drag the banner text to position it' in new_banner_form.data
+    assert b'Drag the text or button group to position it' in new_banner_form.data
     assert b'Campaign content' in new_banner_form.data
     assert b'Image and layout' in new_banner_form.data
     assert b'Buttons and destinations' in new_banner_form.data
@@ -412,6 +414,8 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         "banner_height_px": "530",
         "text_position_x": "40",
         "text_position_y": "45",
+        "button_position_x": "12",
+        "button_position_y": "70",
         "overlay_opacity": "20",
     }
 
@@ -451,6 +455,18 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert invalid_height.status_code == 400
     assert b"Banner height must be between 240 and 720." in invalid_height.data
 
+    invalid_button_position = client.post(
+        "/admin/storefront-banners/new",
+        data={
+            **form_data,
+            "button_position_y": "101",
+            "image": (io.BytesIO(image_bytes), "banner.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert invalid_button_position.status_code == 400
+    assert b"Button vertical position must be between 0 and 100." in invalid_button_position.data
+
     created = client.post(
         "/admin/storefront-banners/new",
         data={
@@ -475,6 +491,8 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         assert banner.banner_height_px == 530
         assert banner.text_position_x == 40
         assert banner.text_position_y == 45
+        assert banner.button_position_x == 12
+        assert banner.button_position_y == 70
         assert banner.overlay_opacity == 20
         assert banner.text_background == "transparent"
         banner_id = banner.id
@@ -498,13 +516,16 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert b"home-banner-slide--image-only" in banner_slide
     assert b"home-banner-slide--dark" not in banner_slide
     assert b"home-banner-copy" not in banner_slide
-    assert b"home-banner-image-actions" in banner_slide
+    assert b"storefront-banner-actions" in banner_slide
     assert b"Shop now" in banner_slide
     assert b"--banner-image-zoom: 0.95" in banner_slide
     assert b"--banner-text-x: 40%" in banner_slide
     assert b"--banner-text-y: 45%" in banner_slide
+    assert b"--banner-button-x: 12%" in banner_slide
+    assert b"--banner-button-y: 70%" in banner_slide
     assert b"--banner-darken: 0.2" in banner_slide
     assert b'class="storefront-banner-slide-link" href="/shop"' in banner_slide
+    assert b'class="storefront-banner-actions"' in banner_slide
     assert b'data-banner-height="530"' in banner_slide
     assert b'data-banner-full-width' in about.data
     assert b"--banner-height: 530px" in about.data

@@ -413,8 +413,27 @@
   cursor: grabbing;
 }
 
-.storefront-banner-preview-stage .home-banner-image-actions[hidden] {
+.storefront-banner-preview-stage .storefront-banner-actions {
+  z-index: 5;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.storefront-banner-preview-stage .storefront-banner-actions.is-dragging {
+  cursor: grabbing;
+}
+
+.storefront-banner-preview-stage .storefront-banner-actions[hidden] {
   display: none;
+}
+
+.storefront-banner-drag-help {
+  margin: 0;
+  color: #636b75;
+  font-size: .82rem;
+  line-height: 1.45;
 }
 
 .storefront-banner-form-actions {
