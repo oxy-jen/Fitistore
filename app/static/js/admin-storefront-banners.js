@@ -98,8 +98,14 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     const verticalOffset = readNumber(offsetY, 0, -50, 50);
     const darkenPercent = readNumber(darken, 0, 0, 80);
 
-    preview.style.setProperty('--banner-height', `${heightPixels}px`);
     preview.style.setProperty('--banner-width', `${widthPercent}%`);
+    const imageFitHeight = image?.naturalWidth && image.naturalHeight
+      ? Math.ceil(preview.clientWidth * image.naturalHeight / image.naturalWidth)
+      : heightPixels;
+    preview.style.setProperty(
+      '--banner-height',
+      `${Math.min(720, Math.max(heightPixels, imageFitHeight))}px`,
+    );
     const color = /^#[0-9a-f]{6}$/i.test(backgroundColor?.value || '') ? backgroundColor.value : '#ffffff';
     preview.style.setProperty('--banner-background-color', color);
     slide.style.setProperty('--banner-background-color', color);
@@ -157,6 +163,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
   [height, width, zoom, offsetX, offsetY, textX, textY, darken, backgroundColor].forEach(input => {
     input?.addEventListener('input', updatePreview);
   });
+  image?.addEventListener('load', updatePreview);
   ['eyebrow', 'heading', 'heading_accent', 'description', 'button_label', 'secondary_button_label', 'theme', 'text_background']
     .map(field)
     .forEach(input => {
@@ -171,7 +178,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
       form.querySelectorAll('[data-banner-preview-mode]').forEach(modeButton => {
         modeButton.setAttribute('aria-pressed', String(modeButton === button));
       });
-      requestAnimationFrame(clampTextPosition);
+      requestAnimationFrame(updatePreview);
     });
   });
 
@@ -214,7 +221,7 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     image.src = previewUrl;
     image.hidden = false;
   });
-  window.addEventListener('resize', clampTextPosition);
+  window.addEventListener('resize', updatePreview);
   window.addEventListener('pagehide', () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, { once: true });

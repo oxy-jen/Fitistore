@@ -257,7 +257,17 @@ document.addEventListener('DOMContentLoaded',()=>{
         banner.style.setProperty('--banner-width',`${selectedWidth}${banner.hasAttribute('data-banner-full-width')?'vw':'%'}`);
       }
       banner.classList.toggle('has-image-only-active',Boolean(activeSlide?.classList.contains('home-banner-slide--image-only')));
+      if(!banner.classList.contains('storefront-banner-carousel'))return;
+      const image=activeSlide?.querySelector('.home-banner-photo');
+      if(!image?.naturalWidth||!image.naturalHeight||!banner.clientWidth)return;
+      const imageFitHeight=Math.ceil(banner.clientWidth*image.naturalHeight/image.naturalWidth);
+      const configuredHeight=Number.isInteger(selectedHeight)?selectedHeight:340;
+      banner.style.setProperty('--banner-height',`${Math.min(720,Math.max(configuredHeight,imageFitHeight))}px`);
     };
+    if(banner.classList.contains('storefront-banner-carousel')){
+      banner.querySelectorAll('.home-banner-photo').forEach(image=>image.addEventListener('load',updateBannerLayout));
+      window.addEventListener('resize',updateBannerLayout,{passive:true});
+    }
     updateBannerLayout();
     if(slides.length<2||!previous||!next||dots.length!==slides.length||!toggle||!toggleLabel)return;
     const interval=Math.max(5000,Number(banner.dataset.interval)||7500);

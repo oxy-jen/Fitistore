@@ -132,7 +132,7 @@
           <input type="range" name="banner_height_px" min="240" max="720" step="10" value="{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}" data-banner-height>
           <output data-banner-height-value>{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}px</output>
         </span>
-        <small>Set the banner display height. The full image stays visible at every height.</small>
+        <small>Set a minimum display height. The live banner may grow to fit the full image across its width without cropping.</small>
       </label>
       <label>Banner width
         <span class="storefront-banner-adjustment">
