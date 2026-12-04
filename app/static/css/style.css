@@ -1009,7 +1009,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 @media(prefers-reduced-motion:reduce){.mamba-feature,.mamba-feature>img{transition:none}}
 
 /* Compact four-slide homepage banner using the supplied Fity campaign images. */
-.home-shop-start{padding:.25rem clamp(1rem,5vw,3.75rem) 0;grid-template-columns:minmax(0,1fr)}
+.home-shop-start{padding:.25rem clamp(1rem,4vw,3rem) 0;grid-template-columns:minmax(0,1fr)}
 .home-shop-start .market-main{display:grid;grid-template-rows:auto auto;grid-template-columns:minmax(0,1fr);width:100%;max-width:1320px;margin:0 auto;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
 .home-banner{position:relative;display:block;height:var(--banner-height,clamp(270px,23vw,340px));min-height:0;overflow:hidden;padding:0;isolation:isolate;border:1px solid rgba(255,255,255,.18);border-radius:16px;background:#101114;color:#fff;box-shadow:0 12px 30px rgba(18,18,20,.14);transition:height .25s ease}
 .home-banner-slide{position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;padding:clamp(1.25rem,3.6vw,2.7rem) clamp(1.2rem,6.4vw,5rem) clamp(3.2rem,4vw,4rem)}
@@ -1095,7 +1095,6 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-banner-slide--image-only .home-banner-image-actions .home-track-button{border-color:rgba(255,255,255,.84);background:rgba(12,13,16,.72);color:#fff}
 
 /* Managed banners keep the complete image visible and use only admin-selected overlays. */
-.home-shop-start .storefront-banner-carousel[data-banner-full-width]{width:min(var(--banner-width,100%),100%);max-width:100%;position:static;left:auto;margin-inline:auto;transform:none;border-radius:14px}
 .storefront-banner-carousel{display:block;width:var(--banner-width,100%);max-width:none;height:var(--banner-height,340px);min-height:0;margin-inline:auto;padding:0;overflow:hidden;border:1px solid rgba(31,35,40,.08);border-radius:14px;background:var(--banner-background-color,#fff);color:#17191d;box-shadow:0 6px 22px rgba(20,25,32,.08)}
 .storefront-banner-carousel[data-banner-full-width]{width:var(--banner-width,100vw);max-width:none;position:relative;left:50%;margin-inline:0;transform:translateX(-50%);border-radius:0}
 .storefront-banner-carousel .home-banner-slide{display:block;padding:0;background:var(--banner-background-color,#fff)}
@@ -1125,7 +1124,6 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 @media(max-width:720px){
   .storefront-banner-carousel{height:var(--banner-height,340px);border-radius:13px}
   .storefront-banner-carousel[data-banner-full-width]{border-radius:0}
-  .home-shop-start .storefront-banner-carousel[data-banner-full-width]{border-radius:13px}
   .storefront-banner-carousel .home-banner-slide{padding:0}
   .storefront-banner-carousel .home-banner-copy{width:min(90%,420px);max-width:90%;max-height:100%;overflow:auto}
   .storefront-banner-carousel .home-banner h1,.storefront-banner-carousel .home-banner h2{font-size:clamp(1.35rem,6.8vw,2.4rem)}
