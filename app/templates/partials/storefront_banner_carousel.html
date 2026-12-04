@@ -1,5 +1,5 @@
 {% set first_banner = storefront_banners[0].banner %}
-{% set banner_full_width = storefront_banner_full_width or storefront_banner_page == 'home' %}
+{% set banner_full_width = storefront_banner_full_width and storefront_banner_page != 'home' %}
 {% set first_banner_has_overlay_copy = first_banner.eyebrow or first_banner.heading or first_banner.heading_accent or first_banner.description %}
 <div class="market-banner home-banner storefront-banner-carousel"
      {% if banner_full_width %}data-banner-full-width{% endif %}

@@ -595,6 +595,35 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
         assert banner.is_enabled is False
 
 
+def test_home_storefront_banner_uses_media_showcase_width(client, app):
+    from app.models import StorefrontBanner, StorefrontBannerSettings
+
+    with app.app_context():
+        db.session.add(StorefrontBannerSettings(
+            page_identifier="home",
+            is_managed=True,
+            full_width=True,
+        ))
+        db.session.add(StorefrontBanner(
+            page_identifier="home",
+            name="Home campaign",
+            heading="A clear headline",
+            image_path="/static/images/home-banner/home3banner.webp",
+            image_alt="FityStores campaign",
+            banner_width_percent=100,
+            is_published=True,
+            is_enabled=True,
+        ))
+        db.session.commit()
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b"storefront-banner-carousel" in response.data
+    assert b"data-banner-full-width" not in response.data
+    assert b"--banner-width: 100%;" in response.data
+    assert b"css/style.css?v=home-banner-media-width-v1" in response.data
+
+
 def test_contact_page_shows_all_contact_channels_and_uses_othaya_location(client, app):
     with app.app_context():
         settings = ShopSettings.query.one()
