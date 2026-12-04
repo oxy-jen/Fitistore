@@ -1,164 +1,230 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="account-dashboard customer-account-page account-profile-page" data-account-dashboard data-account-id="{{ account.id }}">
-  <header class="customer-account-page-heading account-profile-page-heading">
-    <div><p class="eyebrow">YOUR FITYSTORES ACCOUNT</p><h1>Customer profile</h1><p>Manage your details, orders, and shopping activity.</p></div>
-    <a class="btn primary" href="{{ url_for('public.shop') }}">Browse the shop</a>
-  </header>
   <div class="customer-account-shell">
     {% include "customer/_account_sidebar.html" %}
     <main class="customer-account-main account-profile-main">
-      <div class="account-profile-context">
+      <header class="account-profile-context">
         <nav class="account-profile-breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('customer.dashboard') }}">My account</a><span aria-hidden="true">›</span><span aria-current="page">{{ account.display_name or account.email.split('@', 1)[0] }}</span></nav>
-        <div><p class="account-kicker">Account workspace</p><h2>Profile overview</h2><p>Personal details, orders, and the latest account updates.</p></div>
+        <div class="account-profile-context-title">
+          <div><p class="account-kicker">Account workspace</p><h1>Customer profile</h1></div>
+          <a class="btn primary" href="{{ url_for('public.shop') }}">Browse the shop</a>
+        </div>
+      </header>
+      <div class="account-profile-workspace">
+        <section class="account-panel account-profile-card" id="account-details" aria-labelledby="account-profile-name">
+          <div class="account-profile-identity">
+            <span class="account-avatar" aria-hidden="true">{{ (account.display_name or account.email).strip()[0]|upper }}</span>
+            <h2 id="account-profile-name">{{ account.display_name or account.email.split('@', 1)[0] }}</h2>
+            <p>{{ account.email }}</p>
+            {% if account.email_verified_at %}<span class="account-status">Email verified</span>{% else %}<span class="account-status account-status-pending">Email verification needed</span>{% endif %}
+          </div>
+          <div class="account-profile-info">
+            <p class="account-kicker">Personal info</p>
+            <dl class="account-details">
+              <div><dt>Full name</dt><dd>{{ account.display_name or 'Not set' }}</dd></div>
+              {% if account.created_at %}<div><dt>Member since</dt><dd>{{ account.created_at.strftime('%d %b %Y') }}</dd></div>{% endif %}
+              <div><dt>Sign-in method</dt><dd>{% if account.google_sub and account.password_hash %}Password and Google{% elif account.google_sub %}Google sign-in{% elif account.password_hash %}Email and password{% else %}Email verification code{% endif %}</dd></div>
+            </dl>
+          </div>
+          <details class="account-profile-edit">
+            <summary>Edit profile</summary>
+            {% if not account.email_verified_at %}
+            <form method="post" action="{{ url_for('customer.resend_verification') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Resend verification link</button></form>
+            <p class="account-muted">Verify your email before changing account details.</p>
+            {% else %}
+            <form method="post" action="{{ url_for('customer.update_profile') }}" class="account-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Display name<input name="display_name" maxlength="120" value="{{ account.display_name }}" required></label><button class="btn primary" type="submit">Save profile</button></form>
+            {% endif %}
+          </details>
+        </section>
+        <script>
+        document.addEventListener('DOMContentLoaded', () => {
+        (() => {
+          const dashboard = document.querySelector('[data-account-dashboard]');
+          const tablist = dashboard?.querySelector('[data-account-tablist]');
+          if (!dashboard || !tablist) return;
+          const tabs = [...tablist.querySelectorAll('[data-account-tab]')];
+          const panels = [...dashboard.querySelectorAll('[data-account-panel]')];
+          const activate = (tab, updateHistory, moveFocus) => {
+            if (!tab) return;
+            const panelId = tab.dataset.accountTab;
+            tabs.forEach(item => {
+              const selected = item === tab;
+              item.classList.toggle('is-active', selected);
+              item.setAttribute('aria-selected', String(selected));
+              item.tabIndex = selected ? 0 : -1;
+            });
+            panels.forEach(panel => { panel.hidden = panel.id !== panelId; });
+            if (updateHistory && window.location.hash !== `#${panelId}`) {
+              window.history.pushState(null, '', `#${panelId}`);
+            }
+            if (moveFocus) tab.focus();
+          };
+          const activateFromHash = () => {
+            const target = document.getElementById(window.location.hash.slice(1));
+            const panel = target?.closest('[data-account-panel]');
+            if (!panel) return;
+            const tab = tabs.find(item => item.dataset.accountTab === panel.id);
+            if (tab) {
+              activate(tab, false, false);
+              window.requestAnimationFrame(() => panel.scrollIntoView({block: 'nearest'}));
+            }
+          };
+          tabs.forEach((tab, index) => {
+            tab.addEventListener('click', () => activate(tab, true, false));
+            tab.addEventListener('keydown', event => {
+              let nextIndex = index;
+              if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % tabs.length;
+              else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + tabs.length) % tabs.length;
+              else if (event.key === 'Home') nextIndex = 0;
+              else if (event.key === 'End') nextIndex = tabs.length - 1;
+              else return;
+              event.preventDefault();
+              activate(tabs[nextIndex], true, true);
+            });
+          });
+          activateFromHash();
+          window.addEventListener('hashchange', activateFromHash);
+          window.addEventListener('popstate', activateFromHash);
+        })();
+        });
+        </script>
+        <script>
+        document.addEventListener('DOMContentLoaded', () => {
+        (() => {
+          const section = document.querySelector('[data-recent-products]');
+          if (!section) return;
+          const list = section.querySelector('[data-recent-products-list]');
+          let ids = [];
+          try {
+            const saved = JSON.parse(localStorage.getItem('fity-recently-viewed-products') || '[]');
+            if (Array.isArray(saved)) ids = saved.map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, 8);
+          } catch (_) {}
+          if (!ids.length) return;
+          const query = new URLSearchParams();
+          ids.forEach(id => query.append('id', String(id)));
+          const skeletonTemplate = document.getElementById('fity-product-skeleton-template');
+          const skeletonCard = skeletonTemplate?.content.firstElementChild;
+          const loadingStatus = document.createElement('span');
+          loadingStatus.className = 'fity-skeleton-sr-only';
+          loadingStatus.setAttribute('role', 'status');
+          loadingStatus.textContent = 'Loading recently viewed products';
+          const skeletonCards = skeletonCard
+            ? Array.from({length: Math.min(ids.length, 4)}, () => skeletonCard.cloneNode(true))
+            : [];
+          list.replaceChildren(loadingStatus, ...skeletonCards);
+          list.setAttribute('aria-busy', 'true');
+          fetch(section.dataset.endpoint + '?' + query.toString(), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+            .then(response => response.ok ? response.json() : Promise.reject())
+            .then(data => {
+              list.replaceChildren();
+              list.removeAttribute('aria-busy');
+              if (!data.products || !data.products.length) {
+                const empty = document.createElement('p'); empty.className = 'account-muted'; empty.textContent = 'No recently viewed products are currently available.'; list.append(empty); return;
+              }
+              data.products.forEach(product => {
+                const link = document.createElement('a'); link.className = 'account-recent-product'; link.href = product.url;
+                if (product.image_url) { const image = document.createElement('img'); image.src = product.image_url; image.alt = product.image_alt || ''; image.loading = 'lazy'; link.append(image); }
+                const name = document.createElement('span'); name.textContent = product.name; link.append(name); list.append(link);
+              });
+            })
+            .catch(() => {
+              list.textContent = 'Recently viewed products could not be loaded right now.';
+              list.removeAttribute('aria-busy');
+            });
+        })();
+        });
+        </script>
+        <script>
+        document.addEventListener('DOMContentLoaded', () => {
+        (() => {
+          const dashboard = document.querySelector('[data-account-dashboard]');
+          const settings = dashboard?.querySelector('[data-account-user-settings]');
+          if (!dashboard || !settings) return;
+          const layout = settings.querySelector('[data-account-layout]');
+          const reduceMotion = settings.querySelector('[data-account-reduce-motion]');
+          const status = settings.querySelector('[data-account-settings-status]');
+          const key = `fity-account-settings:${dashboard.dataset.accountId}`;
+          let saved = {};
+          try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (_) {}
+          const apply = () => {
+            dashboard.dataset.layout = layout.value === 'compact' ? 'compact' : 'classic';
+            dashboard.classList.toggle('account-reduce-motion', reduceMotion.checked);
+          };
+          layout.value = saved.layout === 'compact' ? 'compact' : 'classic';
+          reduceMotion.checked = saved.reduceMotion === true;
+          apply();
+          const save = () => {
+            apply();
+            try {
+              localStorage.setItem(key, JSON.stringify({layout: layout.value, reduceMotion: reduceMotion.checked}));
+              status.textContent = 'Your settings are saved on this device.';
+            } catch (_) {
+              status.textContent = 'This browser could not save your settings.';
+            }
+          };
+          layout.addEventListener('change', save);
+          reduceMotion.addEventListener('change', save);
+        })();
+        });
+        </script>
+        <section class="account-profile-content" aria-label="Customer account sections">
+          <nav class="account-profile-tabs" role="tablist" aria-label="Customer account sections" data-account-tablist>
+            <button type="button" id="account-tab-activity" role="tab" class="is-active" aria-selected="true" aria-controls="account-activity" data-account-tab="account-activity" tabindex="0">Timeline<span class="account-profile-tab-count">{{ activity|length }}</span></button>
+            <button type="button" id="account-tab-orders" role="tab" aria-selected="false" aria-controls="account-orders" data-account-tab="account-orders" tabindex="-1">Orders<span class="account-profile-tab-count">{{ order_links|length }}</span></button>
+            <button type="button" id="account-tab-recent" role="tab" aria-selected="false" aria-controls="account-recent-products" data-account-tab="account-recent-products" tabindex="-1">Recently viewed</button>
+            <button type="button" id="account-tab-security" role="tab" aria-selected="false" aria-controls="account-security" data-account-tab="account-security" tabindex="-1">Security</button>
+            <button type="button" id="account-tab-settings" role="tab" aria-selected="false" aria-controls="account-settings" data-account-tab="account-settings" tabindex="-1">Preferences</button>
+            <button type="button" id="account-tab-discovery" role="tab" aria-selected="false" aria-controls="customer-discovery" data-account-tab="customer-discovery" tabindex="-1">Shop for you</button>
+          </nav>
+          <div class="account-profile-tab-panels">
+            <section class="account-panel account-activity account-profile-tab-panel" id="account-activity" aria-labelledby="account-tab-activity" aria-describedby="account-activity-description" role="tabpanel" tabindex="0" data-account-panel>
+              <div class="account-activity-heading"><div><p class="account-kicker">Your account</p><h2 id="account-activity-title">Recent activity</h2><p class="account-muted" id="account-activity-description">A record of account, order, review, and email preference updates.</p></div></div>
+              {% if activity %}<ol class="account-activity-list">
+                {% for item in activity %}<li class="account-activity-item"><span class="account-activity-marker" aria-hidden="true"></span><div class="account-activity-copy"><div class="account-activity-title-row"><h3>{% if item.href %}<a href="{{ item.href }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3><time datetime="{{ item.occurred_at.isoformat() }}">{{ item.occurred_at.strftime('%d %b %Y, %H:%M') }}</time></div><p>{{ item.detail }}</p></div></li>{% endfor %}
+              </ol>{% else %}<div class="account-empty"><p>Your account activity will appear here as you use the shop.</p></div>{% endif %}
+            </section>
+            <section class="account-panel account-orders account-profile-tab-panel" id="account-orders" aria-labelledby="account-tab-orders" role="tabpanel" tabindex="0" data-account-panel hidden>
+              <p class="account-kicker">Orders</p><h2>Orders linked to you</h2>
+              {% for link in order_links %}<article class="account-order"><div><strong>{{ link.order.reference }}</strong><span>{{ link.order.created_at.strftime('%Y-%m-%d') }}</span></div><p>{{ link.order.status }} - Payment: {{ link.order.payment_status }}</p><a href="{{ url_for('public.track_order', reference=link.order.reference, tracking_token=link.order.tracking_token) }}">View order tracking</a></article>
+              {% else %}<div class="account-empty"><p>No orders are linked to this account yet.</p><a href="{{ url_for('public.shop') }}">Browse the shop</a><p class="account-muted">Orders placed while signed in to this verified account will appear here. For help finding an older order, contact the shop.</p></div>{% endfor %}
+              <details class="account-link-order"><summary>Link an existing order</summary><p class="account-muted">Use the order reference and private tracking token from your tracking link. Only an unlinked order can be claimed.</p><form method="post" action="{{ url_for('customer.link_guest_order') }}" class="account-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Order reference<input name="reference" maxlength="24" autocomplete="off" required></label><label>Private tracking token<input name="tracking_token" type="password" maxlength="96" autocomplete="off" required></label><button class="btn" type="submit">Link order to my account</button></form></details>
+            </section>
+            <section class="account-panel account-recent-products account-profile-tab-panel" id="account-recent-products" data-recent-products data-endpoint="{{ url_for('customer.recent_products') }}" aria-labelledby="recent-products-title" aria-describedby="recent-products-description" role="tabpanel" tabindex="0" data-account-panel hidden>
+              <p class="account-kicker">Picked up where you left off</p><h2 id="recent-products-title">Recently viewed</h2>
+              <p class="account-muted" id="recent-products-description">Products you view on this device will appear here.</p>
+              <div class="account-recent-product-grid" data-recent-products-list></div>
+            </section>
+            <section class="account-panel account-profile-tab-panel" id="account-security" aria-labelledby="account-tab-security" role="tabpanel" tabindex="0" data-account-panel hidden>
+              <p class="account-kicker">Security</p><h2>Sign-in options</h2>
+              <p>{% if account.two_factor_enabled %}Email code verification is on whenever you sign in with your password.{% else %}Use your password, a one-time email code, or linked Google sign-in.{% endif %}</p>
+              {% if account.email_verified_at and mail_configured %}<form method="post" action="{{ url_for('customer.set_two_factor') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="enabled" value="{{ 'no' if account.two_factor_enabled else 'yes' }}"><button class="btn" type="submit">{{ 'Turn off email code at password sign-in' if account.two_factor_enabled else 'Require an email code at password sign-in' }}</button></form>{% elif not mail_configured %}<p class="account-note">Email sign-in codes are temporarily unavailable. Please try again later.</p>{% endif %}
+              {% if account.email_verified_at and not account.google_sub and google_client_id %}
+              <div class="account-google-link"><h3>Link Google sign-in</h3><p>Use the verified Google account for this same email address.</p><script src="https://accounts.google.com/gsi/client" async defer></script><div id="g_id_onload" data-client_id="{{ google_client_id }}" data-callback="onGoogleLinkResponse" data-auto_prompt="false"></div><div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline" data-text="continue_with" data-shape="rectangular"></div><script>function onGoogleLinkResponse(result){const token=document.querySelector('input[name=csrf_token]')?.value;if(!token)return;const body=new URLSearchParams({credential:result.credential});fetch("{{ url_for('customer.link_google') }}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/x-www-form-urlencoded","X-CSRFToken":token},body}).then(response=>{if(response.ok){window.location.reload()}else{window.location.href="{{ url_for('customer.dashboard') }}"}})}</script></div>
+              {% elif account.google_sub %}<p class="account-note">Google sign-in is linked to this customer account.</p>{% endif %}
+            </section>
+            <section class="account-panel account-settings-panel account-profile-tab-panel" id="account-settings" aria-labelledby="account-tab-settings" role="tabpanel" tabindex="0" data-account-panel hidden>
+              <p class="account-kicker">Personal settings</p><h2>Make your account yours</h2>
+              <p class="account-muted">Choose how this account dashboard looks on this device. Your settings are kept in this browser and are not shared with other accounts.</p>
+              <div class="account-user-settings" data-account-user-settings>
+                <label>Dashboard layout<select data-account-layout><option value="classic">Classic</option><option value="compact">Compact</option></select></label>
+                <label class="account-motion-setting"><input type="checkbox" data-account-reduce-motion> Reduce dashboard motion</label>
+                <p class="account-settings-saved" data-account-settings-status role="status" aria-live="polite">Settings are saved on this device.</p>
+              </div>
+              <h3 class="account-benefits-title">Account benefits</h3>
+              <ul class="account-benefits"><li>See new arrivals and discounted items below without subscribing to promotional email.</li><li>Keep eligible orders linked to your account and open their tracking details here.</li><li>Update your display name and choose the sign-in options that work for you.</li></ul>
+              {% if account.marketing_status == 'subscribed' %}<p class="account-muted">Promotional email: subscribed{% if account.marketing_consent_at %} since {{ account.marketing_consent_at.strftime('%Y-%m-%d') }}{% endif %}.</p><form method="post" action="{{ url_for('customer.unsubscribe_account') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Unsubscribe from promotional email</button></form>{% else %}<p class="account-muted">Promotional email is optional. Your access to arrivals and offers on this site is not affected by your email preference.</p>{% endif %}
+            </section>
+            <section class="account-discovery account-profile-tab-panel" id="customer-discovery" aria-labelledby="account-tab-discovery" role="tabpanel" tabindex="0" data-account-panel hidden>
+              <div class="account-discovery-heading"><p class="eyebrow">Picked for your next visit</p><h2>Fresh arrivals and current offers</h2><p>Browse the latest products and marked-down items. Product availability and prices can change, so confirm details before paying.</p></div>
+              {% if fresh_arrivals %}<section class="product-section" id="customer-fresh-arrivals"><div class="section-title"><div><p class="eyebrow">Just added</p><h3>Fresh arrivals</h3></div><a href="{{ url_for('public.shop', sort='newest') }}">Browse all new items</a></div><div class="product-row">{% for product in fresh_arrivals %}<div class="product-tile">{% with image_crop_profile='customer_dashboard' %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</div></section>{% endif %}
+              {% if discounted_products %}<section class="product-section"><div class="section-title"><div><p class="eyebrow">Price drops</p><h3>Discounted goods</h3></div><a href="{{ url_for('public.shop', sort='price-low') }}">Browse the shop</a></div><div class="product-row">{% for product in discounted_products %}<div class="product-tile">{% with image_crop_profile='customer_dashboard' %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</section>{% endif %}
+              {% if not fresh_arrivals and not discounted_products %}<div class="account-empty"><p>New products and offers will appear here when available.</p><a href="{{ url_for('public.shop') }}">Browse all products</a></div>{% endif %}
+            </section>
+          </div>
+        </section>
       </div>
-      <nav class="account-profile-tabs" aria-label="Customer account sections">
-        <a href="#account-details" data-account-section-link><span>Profile</span></a>
-        <a href="#account-orders" data-account-section-link><span>Orders</span><span class="account-profile-tab-count">{{ order_links|length }}</span></a>
-        <a href="#account-activity" class="is-active" aria-current="location" data-account-section-link><span>Timeline</span><span class="account-profile-tab-count">{{ activity|length }}</span></a>
-        <a href="#recent-products-title" data-account-section-link><span>Recently viewed</span></a>
-        <a href="#account-settings" data-account-section-link><span>Preferences</span></a>
-      </nav>
-  <section class="account-panel account-recent-products" data-recent-products data-endpoint="{{ url_for('customer.recent_products') }}" aria-labelledby="recent-products-title">
-    <p class="account-kicker">Picked up where you left off</p><h2 id="recent-products-title">Recently viewed</h2>
-    <div class="account-recent-product-grid" data-recent-products-list><p class="account-muted">Products you view on this device will appear here.</p></div>
-  </section>
-  <div class="account-dashboard-grid">
-    <section class="account-panel" id="account-details">
-      <div class="profile-panel-heading"><span class="profile-icon" aria-hidden="true"><svg class="icon"><use href="#icon-user"></use></svg></span><div><p class="account-kicker">Profile</p><h2>Your details</h2></div></div>
-      <dl class="account-details"><div><dt>Full name</dt><dd>{{ account.display_name or 'Add a display name below' }}</dd></div><div><dt>Email</dt><dd>{{ account.email }}</dd></div><div><dt>Email status</dt><dd>{% if account.email_verified_at %}<span class="account-status">Verified</span>{% else %}<span class="account-status account-status-pending">Needs verification</span>{% endif %}</dd></div>{% if account.created_at %}<div><dt>Member since</dt><dd>{{ account.created_at.strftime('%d %b %Y') }}</dd></div>{% endif %}<div><dt>Sign-in method</dt><dd>{% if account.google_sub and account.password_hash %}Password and Google{% elif account.google_sub %}Google sign-in{% elif account.password_hash %}Email and password{% else %}Email verification code{% endif %}</dd></div></dl>
-      {% if not account.email_verified_at %}<form method="post" action="{{ url_for('customer.resend_verification') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn">Resend verification link</button></form><p class="account-muted">Verify your email before changing account details.</p>
-      {% else %}<form method="post" action="{{ url_for('customer.update_profile') }}" class="account-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Display name<input name="display_name" maxlength="120" value="{{ account.display_name }}" required></label><button class="btn primary" type="submit">Save profile</button></form>{% endif %}
-    </section>
-    <section class="account-panel" id="account-security">
-      <p class="account-kicker">Security</p><h2>Sign-in options</h2>
-      <p>{% if account.two_factor_enabled %}Email code verification is on whenever you sign in with your password.{% else %}Use your password, a one-time email code, or linked Google sign-in.{% endif %}</p>
-      {% if account.email_verified_at and mail_configured %}<form method="post" action="{{ url_for('customer.set_two_factor') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="enabled" value="{{ 'no' if account.two_factor_enabled else 'yes' }}"><button class="btn" type="submit">{{ 'Turn off email code at password sign-in' if account.two_factor_enabled else 'Require an email code at password sign-in' }}</button></form>{% elif not mail_configured %}<p class="account-note">Email sign-in codes are temporarily unavailable. Please try again later.</p>{% endif %}
-      {% if account.email_verified_at and not account.google_sub and google_client_id %}
-      <div class="account-google-link"><h3>Link Google sign-in</h3><p>Use the verified Google account for this same email address.</p><script src="https://accounts.google.com/gsi/client" async defer></script><div id="g_id_onload" data-client_id="{{ google_client_id }}" data-callback="onGoogleLinkResponse" data-auto_prompt="false"></div><div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline" data-text="continue_with" data-shape="rectangular"></div><script>function onGoogleLinkResponse(result){const token=document.querySelector('input[name=csrf_token]')?.value;if(!token)return;const body=new URLSearchParams({credential:result.credential});fetch("{{ url_for('customer.link_google') }}",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/x-www-form-urlencoded","X-CSRFToken":token},body}).then(response=>{if(response.ok){window.location.reload()}else{window.location.href="{{ url_for('customer.dashboard') }}"}})}</script></div>
-      {% elif account.google_sub %}<p class="account-note">Google sign-in is linked to this customer account.</p>{% endif %}
-    </section>
-    <section class="account-panel account-orders" id="account-orders">
-      <p class="account-kicker">Orders</p><h2>Orders linked to you</h2>
-      {% for link in order_links %}<article class="account-order"><div><strong>{{ link.order.reference }}</strong><span>{{ link.order.created_at.strftime('%Y-%m-%d') }}</span></div><p>{{ link.order.status }} - Payment: {{ link.order.payment_status }}</p><a href="{{ url_for('public.track_order', reference=link.order.reference, tracking_token=link.order.tracking_token) }}">View order tracking</a></article>
-      {% else %}<div class="account-empty"><p>No orders are linked to this account yet.</p><a href="{{ url_for('public.shop') }}">Browse the shop</a><p class="account-muted">Orders placed while signed in to this verified account will appear here. For help finding an older order, contact the shop.</p></div>{% endfor %}
-      <details class="account-link-order"><summary>Link an existing order</summary><p class="account-muted">Use the order reference and private tracking token from your tracking link. Only an unlinked order can be claimed.</p><form method="post" action="{{ url_for('customer.link_guest_order') }}" class="account-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Order reference<input name="reference" maxlength="24" autocomplete="off" required></label><label>Private tracking token<input name="tracking_token" type="password" maxlength="96" autocomplete="off" required></label><button class="btn" type="submit">Link order to my account</button></form></details>
-    </section>
-    <section class="account-panel account-settings-panel" id="account-settings">
-      <p class="account-kicker">Personal settings</p><h2>Make your account yours</h2>
-      <p class="account-muted">Choose how this account dashboard looks on this device. Your settings are kept in this browser and are not shared with other accounts.</p>
-      <div class="account-user-settings" data-account-user-settings>
-        <label>Dashboard layout<select data-account-layout><option value="classic">Classic</option><option value="compact">Compact</option></select></label>
-        <label class="account-motion-setting"><input type="checkbox" data-account-reduce-motion> Reduce dashboard motion</label>
-        <p class="account-settings-saved" data-account-settings-status role="status" aria-live="polite">Settings are saved on this device.</p>
-      </div>
-      <h3 class="account-benefits-title">Account benefits</h3>
-      <ul class="account-benefits"><li>See new arrivals and discounted items below without subscribing to promotional email.</li><li>Keep eligible orders linked to your account and open their tracking details here.</li><li>Update your display name and choose the sign-in options that work for you.</li></ul>
-      {% if account.marketing_status == 'subscribed' %}<p class="account-muted">Promotional email: subscribed{% if account.marketing_consent_at %} since {{ account.marketing_consent_at.strftime('%Y-%m-%d') }}{% endif %}.</p><form method="post" action="{{ url_for('customer.unsubscribe_account') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Unsubscribe from promotional email</button></form>{% else %}<p class="account-muted">Promotional email is optional. Your access to arrivals and offers on this site is not affected by your email preference.</p>{% endif %}
-    </section>
-  </div>
-
-  <section class="account-panel account-activity" id="account-activity" aria-labelledby="account-activity-title">
-    <div class="account-activity-heading"><div><p class="account-kicker">Your account</p><h2 id="account-activity-title">Recent activity</h2><p class="account-muted">A record of account, order, review, and email preference updates.</p></div></div>
-    {% if activity %}<ol class="account-activity-list">
-      {% for item in activity %}<li class="account-activity-item"><span class="account-activity-marker" aria-hidden="true"></span><div class="account-activity-copy"><div class="account-activity-title-row"><h3>{% if item.href %}<a href="{{ item.href }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3><time datetime="{{ item.occurred_at.isoformat() }}">{{ item.occurred_at.strftime('%d %b %Y, %H:%M') }}</time></div><p>{{ item.detail }}</p></div></li>{% endfor %}
-    </ol>{% else %}<div class="account-empty"><p>Your account activity will appear here as you use the shop.</p></div>{% endif %}
-  </section>
-
-  <section class="account-discovery" id="customer-discovery">
-    <div class="account-discovery-heading"><p class="eyebrow">Picked for your next visit</p><h2>Fresh arrivals and current offers</h2><p>Browse the latest products and marked-down items. Product availability and prices can change, so confirm details before paying.</p></div>
-    {% if fresh_arrivals %}<section class="product-section" id="customer-fresh-arrivals"><div class="section-title"><div><p class="eyebrow">Just added</p><h3>Fresh arrivals</h3></div><a href="{{ url_for('public.shop', sort='newest') }}">Browse all new items</a></div><div class="product-row">{% for product in fresh_arrivals %}<div class="product-tile">{% with image_crop_profile='customer_dashboard' %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</div></section>{% endif %}
-    {% if discounted_products %}<section class="product-section"><div class="section-title"><div><p class="eyebrow">Price drops</p><h3>Discounted goods</h3></div><a href="{{ url_for('public.shop', sort='price-low') }}">Browse the shop</a></div><div class="product-row">{% for product in discounted_products %}<div class="product-tile">{% with image_crop_profile='customer_dashboard' %}{% include "partials/product_card.html" %}{% endwith %}</div>{% endfor %}</div></section>{% endif %}
-    {% if not fresh_arrivals and not discounted_products %}<div class="account-empty"><p>New products and offers will appear here when available.</p><a href="{{ url_for('public.shop') }}">Browse all products</a></div>{% endif %}
-  </section>
     </main>
   </div>
 </section>
-<script>
-(() => {
-  const section = document.querySelector('[data-recent-products]');
-  if (!section) return;
-  const list = section.querySelector('[data-recent-products-list]');
-  let ids = [];
-  try {
-    const saved = JSON.parse(localStorage.getItem('fity-recently-viewed-products') || '[]');
-    if (Array.isArray(saved)) ids = saved.map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, 8);
-  } catch (_) {}
-  if (!ids.length) return;
-  const query = new URLSearchParams();
-  ids.forEach(id => query.append('id', String(id)));
-  const skeletonTemplate = document.getElementById('fity-product-skeleton-template');
-  const skeletonCard = skeletonTemplate?.content.firstElementChild;
-  const loadingStatus = document.createElement('span');
-  loadingStatus.className = 'fity-skeleton-sr-only';
-  loadingStatus.setAttribute('role', 'status');
-  loadingStatus.textContent = 'Loading recently viewed products';
-  const skeletonCards = skeletonCard
-    ? Array.from({length: Math.min(ids.length, 4)}, () => skeletonCard.cloneNode(true))
-    : [];
-  list.replaceChildren(loadingStatus, ...skeletonCards);
-  list.setAttribute('aria-busy', 'true');
-  fetch(section.dataset.endpoint + '?' + query.toString(), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
-    .then(response => response.ok ? response.json() : Promise.reject())
-    .then(data => {
-      list.replaceChildren();
-      list.removeAttribute('aria-busy');
-      if (!data.products || !data.products.length) {
-        const empty = document.createElement('p'); empty.className = 'account-muted'; empty.textContent = 'No recently viewed products are currently available.'; list.append(empty); return;
-      }
-      data.products.forEach(product => {
-        const link = document.createElement('a'); link.className = 'account-recent-product'; link.href = product.url;
-        if (product.image_url) { const image = document.createElement('img'); image.src = product.image_url; image.alt = product.image_alt || ''; image.loading = 'lazy'; link.append(image); }
-        const name = document.createElement('span'); name.textContent = product.name; link.append(name); list.append(link);
-      });
-    })
-    .catch(() => {
-      list.textContent = 'Recently viewed products could not be loaded right now.';
-      list.removeAttribute('aria-busy');
-    });
-})();
-</script>
-<script>
-(() => {
-  const dashboard = document.querySelector('[data-account-dashboard]');
-  const settings = dashboard?.querySelector('[data-account-user-settings]');
-  if (!dashboard || !settings) return;
-  const sectionLinks = [...dashboard.querySelectorAll('[data-account-section-link]')];
-  const updateCurrentSection = () => {
-    const currentHash = window.location.hash || '#account-activity';
-    sectionLinks.forEach(link => {
-      const isCurrent = link.getAttribute('href') === currentHash;
-      link.classList.toggle('is-active', isCurrent);
-      if (isCurrent) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
-    });
-  };
-  updateCurrentSection();
-  window.addEventListener('hashchange', updateCurrentSection);
-  const layout = settings.querySelector('[data-account-layout]');
-  const reduceMotion = settings.querySelector('[data-account-reduce-motion]');
-  const status = settings.querySelector('[data-account-settings-status]');
-  const key = `fity-account-settings:${dashboard.dataset.accountId}`;
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (_) {}
-  const apply = () => {
-    dashboard.dataset.layout = layout.value === 'compact' ? 'compact' : 'classic';
-    dashboard.classList.toggle('account-reduce-motion', reduceMotion.checked);
-  };
-  layout.value = saved.layout === 'compact' ? 'compact' : 'classic';
-  reduceMotion.checked = saved.reduceMotion === true;
-  apply();
-  const save = () => {
-    apply();
-    try {
-      localStorage.setItem(key, JSON.stringify({layout: layout.value, reduceMotion: reduceMotion.checked}));
-      status.textContent = 'Your settings are saved on this device.';
-    } catch (_) {
-      status.textContent = 'This browser could not save your settings.';
-    }
-  };
-  layout.addEventListener('change', save);
-  reduceMotion.addEventListener('change', save);
-})();
-</script>
 {% endblock %}

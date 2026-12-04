@@ -49,7 +49,7 @@
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
   {% if request.endpoint == 'support_admin.knowledge' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-importer-v3">{% endif %}
-  {% if request.endpoint == 'customer.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-account-profile.css') }}?v=customer-profile-workspace-20261204-v1">{% endif %}
+  {% if request.endpoint == 'customer.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-account-profile.css') }}?v=customer-profile-workspace-20261204-v2">{% endif %}
   {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=brand-two-column-login-20261203-v7">{% endif %}
 {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/verification-code-loader.css') }}?v=otp-code-ui-20261127-v1">{% endif %}
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
@@ -93,7 +93,7 @@
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261201-quick-add-visibility-v1"></script>{% endif %}
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<script defer src="{{ url_for('static', filename='js/design-studio-storefront.js') }}?v=20261126"></script>{% endif %}
 </head>
-<body{% if request.endpoint == 'public.upcoming' %} class="upcoming-page-body{% if focused_support_agent %} focused-support-agent{% endif %}"{% elif focused_support_agent %} class="focused-support-agent"{% endif %}>
+<body{% if request.endpoint == 'public.upcoming' %} class="upcoming-page-body{% if focused_support_agent %} focused-support-agent{% endif %}"{% elif request.endpoint == 'customer.dashboard' %} class="customer-account-body{% if focused_support_agent %} focused-support-agent{% endif %}"{% elif focused_support_agent %} class="focused-support-agent"{% endif %}>
 <a class="skip-to-content" href="#main-content">Skip to content</a>
 <div class="fity-navigation-skeleton" data-fity-navigation-skeleton hidden aria-hidden="true">
   <div class="fity-navigation-skeleton__inner">
@@ -287,12 +287,18 @@
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}<div class="flash-wrap">{% for category, message in messages %}{% if category in ['otp-success', 'otp-error'] %}{% include "partials/otp_feedback.html" %}{% else %}<p class="flash {{ category }}">{{ message }}</p>{% endif %}{% endfor %}</div>{% endif %}
   {% endwith %}
-  {% if not focused_support_agent and design_studio_designs.storefront_banner %}<div class="ds-storefront-placements ds-storefront-top" aria-label="Store promotions">{% for design in design_studio_designs.storefront_banner %}<iframe title="{{ design.title or design.name }}" sandbox="allow-scripts" src="{{ url_for('design_public.public_frame', design_id=design.id) }}" data-fity-studio-frame data-products="{{ product_api_data(design)|tojson|forceescape }}" loading="lazy"></iframe>{% endfor %}</div>{% endif %}
-  {% if storefront_banner_managed and storefront_banners and storefront_banner_page not in ['home', 'shop', 'upcoming'] %}{% include "partials/storefront_banner_carousel.html" %}{% endif %}
+  {% if not focused_support_agent and request.endpoint != 'customer.dashboard' and design_studio_designs.storefront_banner %}<div class="ds-storefront-placements ds-storefront-top" aria-label="Store promotions">{% for design in design_studio_designs.storefront_banner %}<iframe title="{{ design.title or design.name }}" sandbox="allow-scripts" src="{{ url_for('design_public.public_frame', design_id=design.id) }}" data-fity-studio-frame data-products="{{ product_api_data(design)|tojson|forceescape }}" loading="lazy"></iframe>{% endfor %}</div>{% endif %}
+  {% if request.endpoint != 'customer.dashboard' and storefront_banner_managed and storefront_banners and storefront_banner_page not in ['home', 'shop', 'upcoming'] %}{% include "partials/storefront_banner_carousel.html" %}{% endif %}
   {% block content %}{% endblock %}
 </main>
-{% if not focused_support_agent and design_studio_designs.storefront_section %}<div class="ds-storefront-placements ds-storefront-bottom" aria-label="More from FityStores">{% for design in design_studio_designs.storefront_section %}<iframe title="{{ design.title or design.name }}" sandbox="allow-scripts" src="{{ url_for('design_public.public_frame', design_id=design.id) }}" data-fity-studio-frame data-products="{{ product_api_data(design)|tojson|forceescape }}" loading="lazy"></iframe>{% endfor %}</div>{% endif %}
+{% if not focused_support_agent and request.endpoint != 'customer.dashboard' and design_studio_designs.storefront_section %}<div class="ds-storefront-placements ds-storefront-bottom" aria-label="More from FityStores">{% for design in design_studio_designs.storefront_section %}<iframe title="{{ design.title or design.name }}" sandbox="allow-scripts" src="{{ url_for('design_public.public_frame', design_id=design.id) }}" data-fity-studio-frame data-products="{{ product_api_data(design)|tojson|forceescape }}" loading="lazy"></iframe>{% endfor %}</div>{% endif %}
 {% if not focused_support_agent %}
+{% if request.endpoint == 'customer.dashboard' %}
+<footer class="customer-account-footer">
+  <small>© {{ current_year }} {{ settings.shop_name }}</small>
+  <nav aria-label="Legal"><a href="{{ url_for('public.privacy_policy') }}">Privacy</a><a href="{{ url_for('public.terms') }}">Terms</a><a href="{{ url_for('public.contact') }}">Contact</a></nav>
+</footer>
+{% else %}
 <footer class="footer enhanced-footer">
   <section class="footer-showcase" aria-label="Explore FityStores essentials">
     <div class="footer-showcase-copy">
@@ -350,6 +356,7 @@
     <small class="footer-copyright">© {{ current_year }} {{ settings.shop_name }}. All rights reserved.</small>
   </section>
 </footer>
+{% endif %}
 {% if request.cookies.get('fity_cookie_notice_acknowledged') != '1' %}
 {% include "partials/cookie_notice.html" %}
 {% endif %}
