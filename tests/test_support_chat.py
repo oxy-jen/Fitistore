@@ -69,6 +69,7 @@ _SUPPORT_FAQ_CSV_FIELDS = (
     "answer",
     "language",
     "priority",
+    "action",
 )
 
 
@@ -90,6 +91,7 @@ def _support_faq_csv_row(question, *, topic="general", answer="CSV supplied answ
         "answer": answer,
         "language": "en",
         "priority": "0",
+        "action": "answer_only",
     }
     row.update(overrides)
     return row
@@ -1703,6 +1705,7 @@ def test_knowledge_trainer_invitation_and_restricted_workspace(support_app):
 
     workspace = trainer_client.get("/admin/support/knowledge")
     assert workspace.status_code == 200
+    assert b"Action when this entry matches" in workspace.data
     assert workspace.headers["Cache-Control"] == "private, no-store"
     assert b"Knowledge-only trainer access" in workspace.data
     assert b"Conversation review" not in workspace.data
@@ -1757,6 +1760,7 @@ def test_knowledge_trainer_invitation_and_restricted_workspace(support_app):
             "priority": "0",
             "status": "active",
             "review_date": "",
+            "action_type": "show_products",
         },
     )
     assert create_faq.status_code == 302
@@ -1764,6 +1768,7 @@ def test_knowledge_trainer_invitation_and_restricted_workspace(support_app):
         faq = SupportBotFAQ.query.filter_by(title="Delivery timing").one()
         assert faq.updated_by_admin_id == trainer_id
         assert faq.status == "draft"
+        assert faq.action_type == "show_products"
 
     disabled = manager.post(
         f"/admin/support/knowledge/trainers/{trainer_id}/active",
@@ -2762,6 +2767,7 @@ def test_support_bot_faq_csv_import_template_and_inactive_drafts(support_app, mo
             keywords="socks;price",
             language="en",
             priority="5",
+            action="show_products",
         ),
         _support_faq_csv_row(
             "Do you deliver?",
@@ -2808,9 +2814,119 @@ def test_support_bot_faq_csv_import_template_and_inactive_drafts(support_app, mo
         assert socks.variations == "How much is one pair?\nWhat is the socks price?"
         assert socks.keywords == "socks;price"
         assert socks.priority == 5
+        assert socks.action_type == "show_products"
         assert socks.status == "draft"
         assert socks.active is False
         assert all(faq.status == "draft" and faq.active is False for faq in faqs)
+
+
+def test_support_bot_faq_csv_import_accepts_legacy_eight_column_files(support_app):
+    from app.models import SupportBotFAQ
+
+    legacy_fields = _SUPPORT_FAQ_CSV_FIELDS[:-1]
+    output = StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=legacy_fields)
+    writer.writeheader()
+    writer.writerow({
+        "title": "Legacy FAQ",
+        "topic": "general",
+        "question": "Can I still upload my old FAQ file?",
+        "variations": "",
+        "keywords": "",
+        "answer": "Yes, old files remain supported.",
+        "language": "en",
+        "priority": "0",
+    })
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    preview = admin.post(
+        "/admin/support/knowledge/import/preview",
+        data={"faq_csv": (BytesIO(output.getvalue().encode("utf-8")), "legacy.csv")},
+        content_type="multipart/form-data",
+    )
+    assert preview.status_code == 200
+    assert b'data-import-count="valid_entries">1</dd>' in preview.data
+    imported = admin.post(
+        "/admin/support/knowledge/import/confirm",
+        data={"import_token": _support_faq_import_token(preview)},
+    )
+    assert imported.status_code == 200
+    with support_app.app_context():
+        faq = SupportBotFAQ.query.one()
+        assert faq.action_type == "answer_only"
+
+
+def test_support_bot_faq_actions_use_existing_safe_chat_actions(support_app):
+    from app.models import Category, Product, SupportBotFAQ
+    from app.services.support_bot_engine import invalidate_knowledge_cache
+
+    questions = {
+        "show_products": "Can you show available products?",
+        "verify_order": "Can I see my return request progress?",
+        "connect_to_agent": "How do I read return instructions?",
+        "call_support": "How do I find the return policy?",
+    }
+    with support_app.app_context():
+        category = Category(name="Socks", slug="socks")
+        db.session.add(category)
+        db.session.flush()
+        db.session.add(
+            Product(
+                name="Ankle Socks",
+                slug="ankle-socks",
+                category_id=category.id,
+                price_cents=4000,
+                stock_quantity=10,
+            )
+        )
+        db.session.add_all(
+            SupportBotFAQ(
+                title=action,
+                topic="products" if action == "show_products" else "returns",
+                question=question,
+                answer="Approved guidance for this question.",
+                action_type=action,
+                status="active",
+                active=True,
+            )
+            for action, question in questions.items()
+        )
+        db.session.commit()
+        invalidate_knowledge_cache()
+
+    def ask(action, topic):
+        client = support_app.test_client()
+        _sign_in_customer(
+            client,
+            support_app,
+            email=f"{action}@example.test",
+        )
+        return _start_chat(client, topic=topic, body=questions[action])
+
+    products = ask("show_products", "products")
+    assert products.status_code == 201
+    assert [card["name"] for card in products.json["bot_message"]["product_cards"]] == [
+        "Ankle Socks"
+    ]
+
+    order_lookup = ask("verify_order", "returns")
+    assert order_lookup.status_code == 201
+    assert "Please enter your order reference." in (
+        order_lookup.json["bot_message"]["body"]
+    )
+    assert "Private Tracking Code" not in order_lookup.json["bot_message"]["body"]
+
+    handoff = ask("connect_to_agent", "returns")
+    assert handoff.status_code == 201
+    assert "connect you with customer care" in (
+        handoff.json["bot_message"]["body"].lower()
+    )
+    assert any(reply.get("action") == "escalate" for reply in handoff.json["quick_replies"])
+
+    call_support = ask("call_support", "returns")
+    assert call_support.status_code == 201
+    assert call_support.json["bot_message"]["support_call_url"].startswith("tel:+")
 
 
 def test_support_bot_faq_csv_preview_skips_existing_and_uploaded_duplicates(support_app):
@@ -2906,6 +3022,11 @@ def test_support_bot_faq_csv_preview_reports_invalid_topic_and_missing_fields(su
             topic="products",
             answer="",
         ),
+        _support_faq_csv_row(
+            "Can you show this product?",
+            topic="products",
+            action="run_code",
+        ),
     ]
     admin = support_app.test_client()
     _sign_in(admin, "1")
@@ -2915,12 +3036,13 @@ def test_support_bot_faq_csv_preview_reports_invalid_topic_and_missing_fields(su
         content_type="multipart/form-data",
     )
     assert response.status_code == 200
-    assert b'data-import-count="total_rows">3</dd>' in response.data
+    assert b'data-import-count="total_rows">4</dd>' in response.data
     assert b'data-import-count="valid_entries">0</dd>' in response.data
-    assert b'data-import-count="invalid_entries">3</dd>' in response.data
+    assert b'data-import-count="invalid_entries">4</dd>' in response.data
     assert b"Topic must be one of:" in response.data
     assert b"Question must contain 1" in response.data
     assert b"Answer must contain 1" in response.data
+    assert b"Action must be one of the supported FAQ actions." in response.data
     assert b'name="import_token"' not in response.data
 
 
@@ -3152,6 +3274,7 @@ def test_support_bot_unknown_questions_can_be_converted_and_merged(support_app):
             "topic": "general",
             "title": "Community sponsorship",
             "answer": "Contact customer care to discuss sponsorship requests.",
+            "action_type": "connect_to_agent",
         },
     )
     assert converted.status_code == 302
@@ -3171,6 +3294,7 @@ def test_support_bot_unknown_questions_can_be_converted_and_merged(support_app):
         assert target.status == "reviewed"
         assert faq.status == "draft"
         assert faq.active is False
+        assert faq.action_type == "connect_to_agent"
 
 
 def test_support_bot_playground_previews_approved_knowledge(support_app):
@@ -3275,7 +3399,7 @@ def test_support_bot_feedback_creates_redacted_training_draft(support_app):
     assert reviewed.status_code == 302
     trained = admin.post(
         f"/admin/support/knowledge/interaction/{interaction_id}/train",
-        data={},
+        data={"action_type": "verify_order"},
     )
     assert trained.status_code == 302
 
@@ -3285,6 +3409,7 @@ def test_support_bot_feedback_creates_redacted_training_draft(support_app):
         assert feedback.label == "potential_training"
         assert faq.status == "draft"
         assert faq.active is False
+        assert faq.action_type == "verify_order"
         assert "private@example.test" not in faq.question
         assert "0712345678" not in faq.question
 
@@ -3369,11 +3494,18 @@ def test_support_bot_intelligence_migration_is_backup_gated_and_additive(support
         inspector = inspect(db.engine)
         assert inspector.has_table("support_bot_configuration")
         faq_columns = {column["name"] for column in inspector.get_columns("support_bot_faq")}
-        assert {"title", "language", "priority", "status", "review_date"} <= faq_columns
+        assert {
+            "title", "action_type", "language", "priority", "status", "review_date"
+        } <= faq_columns
         migrated_faq = db.session.execute(
-            text("SELECT question, title, status FROM support_bot_faq WHERE id = 1")
+            text(
+                "SELECT question, title, status, action_type "
+                "FROM support_bot_faq WHERE id = 1"
+            )
         ).one()
-        assert tuple(migrated_faq) == ("Legacy FAQ", "Legacy FAQ", "active")
+        assert tuple(migrated_faq) == (
+            "Legacy FAQ", "Legacy FAQ", "active", "answer_only"
+        )
 
 
 def test_support_chat_degrades_gracefully_before_intelligence_migration(support_app):

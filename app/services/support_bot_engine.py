@@ -120,6 +120,7 @@ class KnowledgeMatch:
     score: float
     match_method: str
     relationship_type: str = ""
+    action_type: str = "answer_only"
 
     def as_dict(self) -> dict:
         return {
@@ -133,6 +134,7 @@ class KnowledgeMatch:
             "score": round(self.score, 4),
             "match_method": self.match_method,
             "relationship_type": self.relationship_type,
+            "action_type": self.action_type,
         }
 
 
@@ -470,6 +472,7 @@ def _knowledge_snapshot() -> tuple[tuple[dict, ...], tuple[dict, ...]]:
                     if part.strip()
                 ),
                 "answer": faq.answer,
+                "action_type": faq.action_type or "answer_only",
                 "language": faq.language or "multi",
                 "priority": int(faq.priority or 0),
                 "embedding": (
@@ -754,6 +757,7 @@ def retrieve_knowledge(
             priority=entry_by_id[faq_id]["priority"],
             score=score,
             match_method=method,
+            action_type=entry_by_id[faq_id]["action_type"],
             relationship_type=next(
                 (
                     relation["type"]

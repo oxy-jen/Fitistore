@@ -1298,6 +1298,14 @@ class SupportMessage(db.Model):
 
 class SupportBotFAQ(TimestampMixin, db.Model):
     __tablename__ = "support_bot_faq"
+    ACTION_TYPES = {
+        "answer_only": "Answer only",
+        "show_products": "Show live product cards",
+        "verify_order": "Start verified order lookup",
+        "connect_to_agent": "Offer customer-care handoff",
+        "call_support": "Show click-to-call support",
+    }
+
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(240), nullable=False, default="")
     topic = db.Column(db.String(24), nullable=False, default="general", index=True)
@@ -1305,6 +1313,7 @@ class SupportBotFAQ(TimestampMixin, db.Model):
     variations = db.Column(db.Text, nullable=False, default="")
     keywords = db.Column(db.Text, nullable=False, default="")
     answer = db.Column(db.String(2000), nullable=False)
+    action_type = db.Column(db.String(32), nullable=False, default="answer_only")
     language = db.Column(db.String(24), nullable=False, default="multi")
     priority = db.Column(db.Integer, nullable=False, default=0)
     status = db.Column(db.String(16), nullable=False, default="active", index=True)
@@ -1321,6 +1330,11 @@ class SupportBotFAQ(TimestampMixin, db.Model):
         ),
         CheckConstraint("length(trim(question)) BETWEEN 1 AND 240", name="ck_support_bot_faq_question"),
         CheckConstraint("length(trim(answer)) BETWEEN 1 AND 2000", name="ck_support_bot_faq_answer"),
+        CheckConstraint(
+            "action_type IN ('answer_only', 'show_products', 'verify_order', "
+            "'connect_to_agent', 'call_support')",
+            name="ck_support_bot_faq_action_type",
+        ),
         CheckConstraint(
             "status IN ('draft', 'active', 'archived')",
             name="ck_support_bot_faq_status",

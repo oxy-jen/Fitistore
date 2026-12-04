@@ -8,6 +8,14 @@
   const output = document.querySelector("[data-support-knowledge-playground-result]");
   if (!form || !output) return;
 
+  const actionLabels = {
+    answer_only: "Answer only",
+    show_products: "Show live product cards",
+    verify_order: "Start verified order lookup",
+    connect_to_agent: "Offer customer-care handoff",
+    call_support: "Show click-to-call support",
+  };
+
   const addTextBlock = (parent, label, value) => {
     const block = document.createElement("p");
     const heading = document.createElement("strong");
@@ -53,7 +61,7 @@
       const matches = document.createElement("ul");
       for (const match of result.matches || []) {
         const item = document.createElement("li");
-        item.textContent = `${match.title} — ${Math.round(match.score * 100)}% (${match.match_method})`;
+        item.textContent = `${match.title} — ${Math.round(match.score * 100)}% (${match.match_method}) · ${actionLabels[match.action_type] || actionLabels.answer_only}`;
         matches.append(item);
       }
       if (!matches.childElementCount) {

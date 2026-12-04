@@ -121,7 +121,7 @@ _SUPPORT_ATTACHMENT_MAX_BYTES = 3 * 1024 * 1024
 _SUPPORT_IMAGE_MAX_PIXELS = 20_000_000
 _SUPPORT_IMAGE_PREVIEW_SIZE = (960, 960)
 _SUPPORT_FAQ_CSV_MAX_BYTES = 256 * 1024
-_SUPPORT_FAQ_CSV_FIELDS = (
+_SUPPORT_FAQ_CSV_REQUIRED_FIELDS = (
     "title",
     "topic",
     "question",
@@ -131,6 +131,7 @@ _SUPPORT_FAQ_CSV_FIELDS = (
     "language",
     "priority",
 )
+_SUPPORT_FAQ_CSV_FIELDS = _SUPPORT_FAQ_CSV_REQUIRED_FIELDS + ("action",)
 _SUPPORT_FAQ_CSV_PREVIEW_MAX_AGE = 30 * 60
 _SUPPORT_WAIT_INTERVAL = timedelta(minutes=2)
 _SUPPORT_WAIT_MESSAGES = (
@@ -2362,6 +2363,7 @@ def _render_support_knowledge(faq_import_report=None):
         configuration=configuration,
         provider_status=provider_status(),
         support_topics=SUPPORT_TOPICS,
+        support_faq_actions=SupportBotFAQ.ACTION_TYPES,
         faq_import_report=faq_import_report,
     )
     response = Response(rendered)
@@ -2411,6 +2413,12 @@ def _validate_support_faq_csv_fields(fields):
     variations_raw = str(fields.get("variations") or "")
     keywords = str(fields.get("keywords") or "")
     answer = str(fields.get("answer") or "")
+    action_type = (
+        str(fields.get("action") or fields.get("action_type") or "answer_only")
+        .strip()
+        .lower()
+        or "answer_only"
+    )
     language = str(fields.get("language") or "multi").strip().lower() or "multi"
     priority_raw = str(fields.get("priority") or "").strip()
 
@@ -2431,6 +2439,8 @@ def _validate_support_faq_csv_fields(fields):
         errors.append("Title must contain 1–240 characters.")
     if not answer.strip() or len(answer) > 2000:
         errors.append("Answer must contain 1–2,000 characters.")
+    if action_type not in SupportBotFAQ.ACTION_TYPES:
+        errors.append("Action must be one of the supported FAQ actions.")
     if len(variations_raw) > 4000:
         errors.append("Question variations cannot exceed 4,000 characters.")
     if len(keywords) > 1000:
@@ -2457,6 +2467,7 @@ def _validate_support_faq_csv_fields(fields):
         "variations": variations,
         "keywords": keywords,
         "answer": answer,
+        "action_type": action_type,
         "language": language,
         "priority": priority,
     }, []
@@ -2484,9 +2495,9 @@ def _parse_support_faq_csv(data):
     if len(normalized_headers) != len(set(normalized_headers)):
         report["file_error"] = "The CSV contains duplicate column names."
         return None, report
-    expected = set(_SUPPORT_FAQ_CSV_FIELDS)
-    missing = sorted(expected - set(normalized_headers))
-    unexpected = sorted(set(normalized_headers) - expected)
+    supported = set(_SUPPORT_FAQ_CSV_FIELDS)
+    missing = sorted(set(_SUPPORT_FAQ_CSV_REQUIRED_FIELDS) - set(normalized_headers))
+    unexpected = sorted(set(normalized_headers) - supported)
     if missing or unexpected:
         problems = []
         if missing:
@@ -2579,6 +2590,7 @@ def _preview_support_faq_csv_import(records, report):
         row_reports.append({
             "row_number": row_number,
             "question": question[:300] or "(missing question)",
+            "action_type": values["action_type"] if values else "answer_only",
             "status": status,
             "details": details,
         })
@@ -2667,6 +2679,7 @@ def confirm_support_bot_faq_csv_import():
         {
             "row_number": row.get("row_number", 0),
             "question": row.get("question", ""),
+            "action_type": row.get("action_type", "answer_only"),
             "status": row.get("status", "invalid"),
             "details": list(row.get("details") or []),
         }
@@ -2726,6 +2739,7 @@ def confirm_support_bot_faq_csv_import():
                 variations=row["variations"],
                 keywords=row["keywords"],
                 answer=row["answer"],
+                action_type=row["action_type"],
                 language=row["language"],
                 priority=row["priority"],
                 status="draft",
@@ -2778,6 +2792,9 @@ def _support_bot_faq_form_data():
     variations = str(request.form.get("variations") or "").strip()
     keywords = str(request.form.get("keywords") or "").strip()
     language = str(request.form.get("language") or "multi").strip().lower()
+    action_type = (
+        str(request.form.get("action_type") or "answer_only").strip().lower()
+    )
     status = str(request.form.get("status") or "").strip().lower()
     try:
         priority = int(request.form.get("priority") or 0)
@@ -2804,6 +2821,8 @@ def _support_bot_faq_form_data():
         return None, "Choose Draft, Active, or Archived."
     if language not in {"multi", "en", "sw", "sheng", "mixed"}:
         return None, "Choose a supported FAQ language."
+    if action_type not in SupportBotFAQ.ACTION_TYPES:
+        return None, "Choose a supported action for this FAQ."
     if not -100 <= priority <= 100:
         return None, "Priority must be between -100 and 100."
     return {
@@ -2811,6 +2830,7 @@ def _support_bot_faq_form_data():
         "topic": topic,
         "question": question,
         "answer": answer,
+        "action_type": action_type,
         "variations": variations,
         "keywords": keywords,
         "language": language,
@@ -2930,8 +2950,14 @@ def convert_support_bot_unknown_question(unknown_id: int):
     title = str(request.form.get("title") or unknown.question).strip()
     variations = str(request.form.get("variations") or "").strip()
     keywords = str(request.form.get("keywords") or "").strip()
+    action_type = (
+        str(request.form.get("action_type") or "answer_only").strip().lower()
+    )
     if topic not in SUPPORT_TOPICS:
         flash("Choose a valid FAQ topic.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if action_type not in SupportBotFAQ.ACTION_TYPES:
+        flash("Choose a supported action for this FAQ.", "error")
         return redirect(url_for("support_admin.knowledge"))
     if not answer or len(answer) > 2000 or len(title) > 240:
         flash("Enter a title and an approved answer of 1–2,000 characters.", "error")
@@ -2947,6 +2973,7 @@ def convert_support_bot_unknown_question(unknown_id: int):
         variations=variations,
         keywords=keywords,
         answer=answer,
+        action_type=action_type,
         language="multi",
         status="draft",
         active=False,
@@ -3074,8 +3101,19 @@ def train_support_bot_from_interaction(interaction_id: int):
         str(request.form.get("answer") or interaction.bot_message.body)
     )[:2000]
     title = str(request.form.get("title") or question).strip()[:240]
-    if topic not in SUPPORT_TOPICS or not question or not answer:
-        flash("Enter a valid topic, question, and answer to create training content.", "error")
+    action_type = (
+        str(request.form.get("action_type") or "answer_only").strip().lower()
+    )
+    if (
+        topic not in SUPPORT_TOPICS
+        or not question
+        or not answer
+        or action_type not in SupportBotFAQ.ACTION_TYPES
+    ):
+        flash(
+            "Enter a valid topic, question, answer, and action to create training content.",
+            "error",
+        )
         return redirect(url_for("support_admin.knowledge"))
     faq = SupportBotFAQ(
         title=title or question,
@@ -3084,6 +3122,7 @@ def train_support_bot_from_interaction(interaction_id: int):
         variations="",
         keywords="",
         answer=answer,
+        action_type=action_type,
         language=interaction.language
         if interaction.language in {"en", "sw", "sheng", "mixed"}
         else "multi",

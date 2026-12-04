@@ -4,6 +4,10 @@
 ALTER TABLE support_bot_faq
     ADD COLUMN IF NOT EXISTS title VARCHAR(240) NOT NULL DEFAULT '';
 ALTER TABLE support_bot_faq
+    ADD COLUMN IF NOT EXISTS action_type VARCHAR(32) NOT NULL DEFAULT 'answer_only'
+        CHECK (action_type IN ('answer_only', 'show_products', 'verify_order',
+                               'connect_to_agent', 'call_support'));
+ALTER TABLE support_bot_faq
     ADD COLUMN IF NOT EXISTS language VARCHAR(24) NOT NULL DEFAULT 'multi';
 ALTER TABLE support_bot_faq
     ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0;

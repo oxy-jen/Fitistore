@@ -223,9 +223,14 @@ Support managers can open **Support inbox → Knowledge** to manage draft,
 active, and archived FAQs; review redacted unanswered questions; convert them
 to draft FAQs; merge duplicates; label assistant answers; create redacted
 training drafts; link related or conflicting knowledge; test retrieval; and
-review interaction metrics. Only active FAQs are used for answers. Product
-prices, variants, stock, delivery settings, and order/payment status continue
-to use the store's live records and existing verification rules.
+review interaction metrics. Trainers can select an action for each FAQ:
+show live product cards, start the existing verified order lookup, offer
+a customer-care handoff, or show a click-to-call link. Handoffs and calls remain
+customer-initiated; order details still require verification. Only active FAQs
+are used for answers. Product prices, variants, stock, delivery settings, and
+order/payment status continue to use the store's live records and existing
+verification rules. CSV imports accept an optional `action` column; older
+eight-column files default to answer-only.
 
 The intelligence schema is a separate additive migration. Back up the target
 database, verify the target and that the backup can be restored, then run:
@@ -238,7 +243,8 @@ python -m flask --app manage:app migrate-support-bot-intelligence-schema \
 
 The command refuses to proceed without both exact confirmations, checks that
 the established support-chat tables exist, and does not recreate or replace
-them. Embeddings and response generation are optional, disabled by default,
+them. It also adds the FAQ action column without changing existing entries.
+Embeddings and response generation are optional, disabled by default,
 and use the `SUPPORT_BOT_*` environment settings shown in `.env.example`.
 Lexical retrieval and approved answer templates work without an external
 provider. Configure only trusted HTTPS endpoints and set response generation

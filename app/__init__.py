@@ -753,6 +753,11 @@ def register_cli(app: Flask):
         added_columns = {
             "support_bot_faq": {
                 "title": "VARCHAR(240) NOT NULL DEFAULT ''",
+                "action_type": (
+                    "VARCHAR(32) NOT NULL DEFAULT 'answer_only' CHECK "
+                    "(action_type IN ('answer_only', 'show_products', "
+                    "'verify_order', 'connect_to_agent', 'call_support'))"
+                ),
                 "language": "VARCHAR(24) NOT NULL DEFAULT 'multi'",
                 "priority": "INTEGER NOT NULL DEFAULT 0",
                 "status": "VARCHAR(16) NOT NULL DEFAULT 'draft'",

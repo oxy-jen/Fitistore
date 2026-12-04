@@ -156,6 +156,15 @@
           <textarea name="answer" maxlength="2000" rows="5" required></textarea>
         </label>
         <label>
+          <span>Action when this entry matches</span>
+          <select name="action_type">
+            {% for key, label in support_faq_actions.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <p class="support-knowledge-note">Product cards use the live catalogue. Order details still require verification. Handoffs and calls are offered as customer-clicked actions; the bot never calls a customer automatically.</p>
+        <label>
           <span>Language</span>
           <select name="language">
             <option value="multi">Multiple / not specified</option>
@@ -205,6 +214,7 @@
           <div class="support-knowledge-form">
             <p><strong>{{ "Approved answer" if faq.active else "Archived answer" }}</strong></p>
             <p>{{ faq.answer }}</p>
+            <p><strong>Selected action:</strong> {{ support_faq_actions.get(faq.action_type, support_faq_actions["answer_only"]) }}</p>
             <p class="support-knowledge-note">Only administrators can change or publish approved knowledge. Ask an administrator to review an update.</p>
           </div>
           {% else %}
@@ -238,6 +248,15 @@
               <span>Answer</span>
               <textarea name="answer" maxlength="2000" rows="5" required>{{ faq.answer }}</textarea>
             </label>
+            <label>
+              <span>Action when this entry matches</span>
+              <select name="action_type">
+                {% for key, label in support_faq_actions.items() %}
+                <option value="{{ key }}" {% if faq.action_type == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <p class="support-knowledge-note">Product cards use the live catalogue. Order details still require verification. Handoffs and calls are offered as customer-clicked actions; the bot never calls a customer automatically.</p>
             <label>
               <span>Language</span>
               <select name="language">
@@ -287,7 +306,10 @@
     <p class="support-knowledge-import-note">
       Imported answers are kept exactly as supplied. New entries are always saved as inactive drafts;
       review them in the FAQ library before activating them. Separate question variations with semicolons
-      or new lines.
+      or new lines. The optional <code>action</code> column accepts
+      <code>answer_only</code>, <code>show_products</code>, <code>verify_order</code>,
+      <code>connect_to_agent</code>, or <code>call_support</code>; older CSV files default to
+      <code>answer_only</code>.
     </p>
     <form method="post" enctype="multipart/form-data" action="{{ url_for('support_admin.preview_support_bot_faq_csv_import') }}" class="support-knowledge-form support-knowledge-import-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -320,12 +342,13 @@
       {% if faq_import_report.rows %}
       <div class="support-knowledge-import-rows">
         <table class="support-knowledge-import-table">
-          <thead><tr><th>CSV row</th><th>Question</th><th>Result</th><th>Details</th></tr></thead>
+          <thead><tr><th>CSV row</th><th>Question</th><th>Action</th><th>Result</th><th>Details</th></tr></thead>
           <tbody>
             {% for row in faq_import_report.rows %}
             <tr>
               <td>{{ row.row_number }}</td>
               <td>{{ row.question }}</td>
+              <td>{{ support_faq_actions.get(row.action_type, support_faq_actions["answer_only"]) }}</td>
               <td><span class="support-knowledge-import-status is-{{ row.status }}">{{ row.status|title }}</span></td>
               <td>{% if row.details %}<ul>{% for detail in row.details %}<li>{{ detail }}</li>{% endfor %}</ul>{% else %}Ready to import{% endif %}</td>
             </tr>
@@ -397,6 +420,9 @@
                   <label><span>Approved answer</span><textarea name="answer" maxlength="2000" rows="3" required></textarea></label>
                   <label><span>Variations</span><textarea name="variations" maxlength="4000" rows="2"></textarea></label>
                   <label><span>Keywords</span><input name="keywords" maxlength="1000"></label>
+                  <label><span>Action when this entry matches</span>
+                    <select name="action_type">{% for key, label in support_faq_actions.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+                  </label>
                   <button type="submit">Save as draft</button>
                 </form>
               </details>
@@ -530,6 +556,9 @@
               <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}" {% if interaction.topic == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
               <label><span>Question</span><textarea name="question" maxlength="240" rows="2" required>{{ interaction.customer_message.body[:240] }}</textarea></label>
               <label><span>Proposed answer</span><textarea name="answer" maxlength="2000" rows="3" required>{{ interaction.bot_message.body[:2000] }}</textarea></label>
+              <label><span>Action when this entry matches</span>
+                <select name="action_type">{% for key, label in support_faq_actions.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+              </label>
               <button type="submit">Save draft for approval</button>
             </form>
           </details>

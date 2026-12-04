@@ -1036,6 +1036,9 @@ def _mark_live_data_source(source: str) -> None:
 def _matched_faq_response(
     topic: str,
     question: str,
+    *,
+    conversation: SupportConversation | None = None,
+    current_message_id: int | None = None,
 ) -> tuple[str, list[dict]] | None:
     try:
         retrieval = retrieve_knowledge(question, topic)
@@ -1060,6 +1063,61 @@ def _matched_faq_response(
         trace["response_source"] = "approved_knowledge"
     if retrieval.conflicts:
         return answer, [_HUMAN_REPLY]
+
+    action_type = retrieval.matches[0].action_type
+    if action_type == "verify_order":
+        return (
+            "For privacy, I need to verify the order before sharing its status. "
+            + support_order_detail_prompt("reference"),
+            list(_RESOLUTION_REPLIES),
+        )
+    if action_type == "show_products":
+        product_response = _product_answer(
+            "products",
+            question,
+            conversation,
+            current_message_id,
+        )
+        if product_response and not product_response[0].startswith(
+            "Tell me the product name"
+        ):
+            _mark_live_data_source("product_catalogue")
+            _mark_live_data_source("inventory")
+            return product_response
+        products = Product.query.filter_by(active=True).order_by(
+            Product.name.asc()
+        ).limit(5).all()
+        if products:
+            settings = _current_store_settings()
+            _mark_live_data_source("product_catalogue")
+            _mark_live_data_source("inventory")
+            return (
+                "Here are a few current products from the active catalogue:\n"
+                + _bounded_list(
+                    "Matching product cards:",
+                    products,
+                    settings.currency if settings else "KSh",
+                    include_image=True,
+                ),
+                list(_TOPIC_REPLIES) + list(_RELATED_PRODUCT_REPLIES),
+            )
+        if product_response:
+            return answer.rstrip() + "\n\n" + product_response[0], product_response[1]
+    if action_type == "connect_to_agent":
+        if "connect you with customer care" not in answer.lower():
+            answer = (
+                answer.rstrip()
+                + "\n\nWould you like me to connect you with customer care?"
+            )
+        return answer, [_HUMAN_REPLY]
+    if action_type == "call_support":
+        contact_url = url_for("public.contact")
+        if contact_url not in answer:
+            answer = (
+                answer.rstrip()
+                + f"\n\nCall Fity Stores customer care: {contact_url}"
+            )
+        return answer, list(_TOPIC_REPLIES)
     return answer, list(_TOPIC_REPLIES)
 
 
@@ -2168,13 +2226,23 @@ def _answer_support_question(
         )
         if product_answer:
             if product_answer[0].startswith("Tell me the product name"):
-                faq_answer = _matched_faq_response("products", question)
+                faq_answer = _matched_faq_response(
+                    "products",
+                    question,
+                    conversation=conversation,
+                    current_message_id=current_message_id,
+                )
                 if faq_answer:
                     return faq_answer
             _mark_live_data_source("product_catalogue")
             _mark_live_data_source("inventory")
             return product_answer
-        faq_answer = _matched_faq_response("products", question)
+        faq_answer = _matched_faq_response(
+            "products",
+            question,
+            conversation=conversation,
+            current_message_id=current_message_id,
+        )
         if faq_answer:
             return faq_answer
 
@@ -2200,7 +2268,12 @@ def _answer_support_question(
             return contact_answer
 
     if resolved_topic in {"orders", "returns", "general"}:
-        faq_answer = _matched_faq_response(resolved_topic, question)
+        faq_answer = _matched_faq_response(
+            resolved_topic,
+            question,
+            conversation=conversation,
+            current_message_id=current_message_id,
+        )
         if faq_answer:
             return faq_answer
 
