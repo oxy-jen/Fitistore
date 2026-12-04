@@ -1074,6 +1074,25 @@ body.customer-account-body > .customer-account-footer {
     position: static;
     min-height: 0;
     max-height: none;
+    padding: .65rem;
+    border-radius: 14px;
+  }
+
+  .account-profile-page .customer-account-sidebar-header {
+    min-height: 44px;
+    padding: 0 .1rem .25rem;
+  }
+
+  .account-profile-page .customer-account-sidebar-mark {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+    border-radius: 12px;
+  }
+
+  .account-profile-page .customer-account-sidebar-mark svg {
+    width: 22px;
+    height: 22px;
   }
 
   .account-profile-page .customer-account-sidebar-toggle {
@@ -1081,8 +1100,48 @@ body.customer-account-body > .customer-account-footer {
   }
 
   .account-profile-page .customer-account-sidebar nav {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem;
     overflow: visible;
+    padding: .35rem 0;
+  }
+
+  .account-profile-page .customer-account-sidebar nav > a,
+  .account-profile-page .customer-account-sidebar nav > .customer-account-nav-group > summary {
+    min-height: 52px;
+    gap: .5rem;
+    padding: .55rem .6rem;
+    border: 1px solid #e6e8ec;
+    border-radius: 12px;
+    background: #f8f9fb;
+    font-size: .78rem;
+    line-height: 1.2;
+  }
+
+  .account-profile-page .customer-account-sidebar nav > a.is-active {
+    border-color: #cfd3da;
+  }
+
+  .account-profile-page .customer-account-nav-group[open] {
+    grid-column: 1 / -1;
+  }
+
+  .account-profile-page .customer-account-nav-group[open] > summary {
+    background: #eceef1;
+    color: #33353a;
+  }
+
+  .account-profile-page .customer-account-sidebar nav .customer-account-nav-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .account-profile-page .customer-account-sidebar nav .icon,
+  .account-profile-page .customer-account-sidebar > form .icon {
+    display: block;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
   }
 
   .account-profile-page[data-sidebar-collapsed="true"] .customer-account-nav-label {
@@ -1101,15 +1160,46 @@ body.customer-account-body > .customer-account-footer {
     display: inline;
   }
 
+  .account-profile-page .customer-account-nav-group[open] > .customer-account-subnav,
   .account-profile-page[data-sidebar-collapsed="true"] .customer-account-nav-group[open] > .customer-account-subnav {
     position: static;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: auto;
-    margin: .15rem 0 .25rem .95rem;
-    padding: .12rem 0 .12rem .45rem;
+    margin: .35rem 0 0;
+    padding: .35rem 0 0;
     border: 0;
-    border-left: 2px solid #f0f0f1;
+    border-top: 1px solid #ececef;
     border-radius: 0;
     box-shadow: none;
+  }
+
+  .account-profile-page .customer-account-sidebar nav .customer-account-subnav a {
+    min-height: 44px !important;
+    gap: .45rem;
+    padding: .5rem .55rem !important;
+    border: 1px solid #e6e8ec;
+    border-radius: 10px;
+    background: #f8f9fb;
+    font-size: .74rem !important;
+    line-height: 1.2;
+  }
+
+  .account-profile-page .customer-account-sidebar nav .customer-account-subnav .icon {
+    width: 18px;
+    height: 18px;
+    flex-basis: 18px;
+  }
+
+  .account-profile-page .customer-account-sidebar > form {
+    margin-top: .25rem;
+    padding: .45rem 0 0;
+  }
+
+  .account-profile-page .customer-account-sidebar > form button {
+    min-height: 48px;
+    border: 1px solid #e6e8ec;
+    border-radius: 12px;
+    background: #f8f9fb;
   }
 
   .account-profile-page[data-sidebar-collapsed="true"] .customer-account-sidebar nav a[data-label]::after,
