@@ -7808,6 +7808,96 @@ def test_customer_orders_are_account_scoped_and_admin_is_not_customer(client, ap
     assert client.get("/admin/").status_code == 403
 
 
+def test_customer_dashboard_order_groups_show_images_counts_and_details(client, app_context, monkeypatch):
+    account = CustomerAccount(
+        email="order-groups@example.com",
+        display_name="Order Groups",
+        email_verified_at=datetime.utcnow(),
+    )
+    category = Category(name="Order group products", slug="order-group-products")
+    product = Product(
+        name="Travel mug",
+        slug="order-group-travel-mug",
+        category=category,
+        description="Insulated travel mug",
+        price_cents=2500,
+    )
+    completed = Order(
+        reference="FITY-ORDERS-COMPLETED",
+        fulfilment_method="Delivery",
+        status="Completed",
+        payment_status="Paid",
+        total_cents=5000,
+    )
+    preparing = Order(
+        reference="FITY-ORDERS-PREPARING",
+        fulfilment_method="Delivery",
+        status="Preparing order",
+        payment_status="Paid",
+        total_cents=2500,
+    )
+    cancelled = Order(
+        reference="FITY-ORDERS-CANCELLED",
+        fulfilment_method="Delivery",
+        status="Cancelled",
+        payment_status="Cancelled",
+        total_cents=2500,
+    )
+    returned = Order(
+        reference="FITY-ORDERS-RETURNED",
+        fulfilment_method="Delivery",
+        status="Returned",
+        payment_status="Refunded",
+        total_cents=2500,
+    )
+    db.session.add_all([account, category, product, completed, preparing, cancelled, returned])
+    db.session.flush()
+    product.images.append(ProductImage(
+        filename="travel-mug.jpg",
+        storage_backend="cloudinary",
+        cloudinary_public_id="test/travel-mug",
+        alt_text="Travel mug product photo",
+        is_primary=True,
+    ))
+    completed.items.append(OrderItem(
+        product=product,
+        product_name=product.name,
+        variant_label="Blue · 500 ml",
+        quantity=2,
+        price_cents=2500,
+        subtotal_cents=5000,
+    ))
+    for order in (completed, preparing, cancelled, returned):
+        db.session.add(CustomerOrderLink(account_id=account.id, order_id=order.id))
+    db.session.commit()
+    monkeypatch.setattr(
+        "app.services.product_images.cloudinary_image_url",
+        lambda _image: "https://cdn.example.test/travel-mug.jpg",
+    )
+    sign_in_verified_customer(client, account.email)
+
+    response = client.get("/account/")
+
+    assert response.status_code == 200
+    assert b'ONGOING/DELIVERED <span class="account-order-count">2</span>' in response.data
+    assert b'CANCELED/RETURNED <span class="account-order-count">2</span>' in response.data
+    active_panel = response.data.split(b'id="customer-orders-active-panel"', 1)[1].split(
+        b'id="customer-orders-closed-panel"', 1
+    )[0]
+    closed_panel = response.data.split(b'id="customer-orders-closed-panel"', 1)[1].split(
+        b'<details class="account-link-order"', 1
+    )[0]
+    assert b"FITY-ORDERS-COMPLETED" in active_panel
+    assert b"FITY-ORDERS-PREPARING" in active_panel
+    assert b"FITY-ORDERS-CANCELLED" not in active_panel
+    assert b"FITY-ORDERS-CANCELLED" in closed_panel
+    assert b"FITY-ORDERS-RETURNED" in closed_panel
+    assert b'src="https://cdn.example.test/travel-mug.jpg"' in active_panel
+    assert b"Travel mug product photo" in active_panel
+    assert b"<summary>See details</summary>" in active_panel
+    assert b"View tracking and full order details" in active_panel
+
+
 def test_customer_dashboard_activity_uses_owned_order_history_without_internal_notes(client, app, app_context):
     account = CustomerAccount(email="activity-owner@example.com", display_name="Activity Owner", email_verified_at=datetime.utcnow())
     db.session.add(account)

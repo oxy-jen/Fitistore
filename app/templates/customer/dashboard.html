@@ -159,11 +159,117 @@
               </ol>{% else %}<div class="account-empty"><p>Your account activity will appear here as you use the shop.</p></div>{% endif %}
             </section>
             <section class="account-panel account-orders account-profile-tab-panel" id="account-orders" aria-labelledby="account-tab-orders" role="tabpanel" tabindex="0" data-account-panel hidden>
-              <p class="account-kicker">Orders</p><h2>Orders linked to you</h2>
-              {% for link in order_links %}<article class="account-order"><div><strong>{{ link.order.reference }}</strong><span>{{ link.order.created_at.strftime('%Y-%m-%d') }}</span></div><p>{{ link.order.status }} - Payment: {{ link.order.payment_status }}</p><a href="{{ url_for('public.track_order', reference=link.order.reference, tracking_token=link.order.tracking_token) }}">View order tracking</a></article>
-              {% else %}<div class="account-empty"><p>No orders are linked to this account yet.</p><a href="{{ url_for('public.shop') }}">Browse the shop</a><p class="account-muted">Orders placed while signed in to this verified account will appear here. For help finding an older order, contact the shop.</p></div>{% endfor %}
+              <header class="account-orders-heading"><h2>Orders</h2></header>
+              {% set order_groups = [
+                ('active', 'ONGOING/DELIVERED', active_orders, 'No ongoing or delivered orders yet.'),
+                ('closed', 'CANCELED/RETURNED', cancelled_orders, 'No cancelled or returned orders.')
+              ] %}
+              <div class="account-order-groups" data-order-status-tabs>
+                <div class="account-order-status-tabs" role="tablist" aria-label="Filter orders">
+                  {% for group_key, group_label, group_orders, empty_message in order_groups %}
+                  <button class="{{ 'is-active' if loop.first else '' }}" type="button" id="customer-orders-{{ group_key }}-tab" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="customer-orders-{{ group_key }}-panel" data-order-status-tab="{{ group_key }}" tabindex="{{ 0 if loop.first else -1 }}">{{ group_label }} <span class="account-order-count">{{ group_orders|length }}</span></button>
+                  {% endfor %}
+                </div>
+                {% for group_key, group_label, group_orders, empty_message in order_groups %}
+                <section id="customer-orders-{{ group_key }}-panel" class="account-order-group-panel" role="tabpanel" aria-labelledby="customer-orders-{{ group_key }}-tab" tabindex="0" data-order-status-panel="{{ group_key }}" {% if not loop.first %}hidden{% endif %}>
+                  {% if group_orders %}
+                  <div class="account-order-list">
+                    {% for order in group_orders %}
+                    <article class="account-order-card{% if group_key == 'closed' %} account-order-card-closed{% endif %}">
+                      <div class="account-order-card-primary">
+                        <div class="account-order-item-list">
+                          {% for item in order.items %}
+                          {% set order_item_image = none %}
+                          {% if item.variant and item.variant.image and valid_product_image(item.variant.image) %}
+                            {% set order_item_image = item.variant.image %}
+                          {% elif item.product %}
+                            {% set order_item_image = product_display_image(item.product) %}
+                          {% endif %}
+                          <div class="account-order-product">
+                            <div class="account-order-product-image">
+                              <img src="{{ product_image_url(order_item_image) if order_item_image else url_for('static', filename='images/mainLogo-160.png') }}" alt="{{ product_image_alt(order_item_image, item.product_name) if order_item_image else '' }}" loading="lazy">
+                            </div>
+                            <div class="account-order-product-copy">
+                              <strong>{{ item.product_name }}</strong>
+                              {% if loop.first %}<span class="account-order-reference">Order {{ order.reference }}</span>{% endif %}
+                              {% if item.variant_label %}<span>{{ item.variant_label }}</span>{% elif item.size or item.color %}<span>{% if item.size %}Size {{ item.size }}{% endif %}{% if item.size and item.color %} · {% endif %}{% if item.color %}{{ item.color }}{% endif %}</span>{% elif item.variant %}<span>{{ item.variant.label }}</span>{% endif %}
+                              <span class="account-order-item-quantity">Qty {{ item.quantity }}{% if item.subtotal_cents is not none %} · {{ money(item.subtotal_cents, settings.currency) }}{% endif %}</span>
+                            </div>
+                          </div>
+                          {% else %}
+                          <p class="account-order-product-empty">Product details are not available for this order.</p>
+                          {% endfor %}
+                        </div>
+                        <details class="account-order-details">
+                          <summary>See details</summary>
+                          <div class="account-order-details-content">
+                            <dl class="account-order-detail-grid">
+                              <div><dt>Order number</dt><dd>{{ order.reference }}</dd></div>
+                              <div><dt>Placed</dt><dd>{{ order.created_at.strftime('%d %b %Y') }}</dd></div>
+                              <div><dt>Payment</dt><dd>{{ order.payment_status }}</dd></div>
+                              <div><dt>Fulfilment</dt><dd>{{ order.fulfilment_method }}</dd></div>
+                              <div><dt>Order total</dt><dd>{{ money(order.total_cents, settings.currency) if order.total_cents is not none else 'Price to be confirmed' }}</dd></div>
+                            </dl>
+                            <ul class="account-order-item-breakdown">
+                              {% for item in order.items %}
+                              <li><span>{{ item.quantity }} × {{ item.product_name }}{% if item.variant_label %} · {{ item.variant_label }}{% endif %}</span><strong>{{ money(item.subtotal_cents, settings.currency) if item.subtotal_cents is not none else 'Price to be confirmed' }}</strong></li>
+                              {% else %}
+                              <li>Product details are not available for this order.</li>
+                              {% endfor %}
+                            </ul>
+                            <a class="account-order-tracking-link" href="{{ url_for('public.track_order', reference=order.reference, tracking_token=order.tracking_token) }}">View tracking and full order details</a>
+                          </div>
+                        </details>
+                      </div>
+                      <div class="account-order-card-status">
+                        <span class="account-order-status-pill">{{ order.status }}</span>
+                        <span>Placed {{ order.created_at.strftime('%d %b %Y') }}</span>
+                        <span>{{ order.items|sum(attribute='quantity') }} item{{ '' if order.items|sum(attribute='quantity') == 1 else 's' }}</span>
+                      </div>
+                    </article>
+                    {% endfor %}
+                  </div>
+                  {% else %}
+                  <div class="account-empty"><p>{{ empty_message }}</p>{% if group_key == 'active' %}<a href="{{ url_for('public.shop') }}">Browse the shop</a>{% endif %}</div>
+                  {% endif %}
+                </section>
+                {% endfor %}
+              </div>
               <details class="account-link-order"><summary>Link an existing order</summary><p class="account-muted">Use the order reference and private tracking token from your tracking link. Only an unlinked order can be claimed.</p><form method="post" action="{{ url_for('customer.link_guest_order') }}" class="account-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Order reference<input name="reference" maxlength="24" autocomplete="off" required></label><label>Private tracking token<input name="tracking_token" type="password" maxlength="96" autocomplete="off" required></label><button class="btn" type="submit">Link order to my account</button></form></details>
             </section>
+            <script>
+            document.addEventListener('DOMContentLoaded', () => {
+              const orders = document.querySelector('[data-order-status-tabs]');
+              if (!orders) return;
+              const tabs = [...orders.querySelectorAll('[data-order-status-tab]')];
+              const panels = [...orders.querySelectorAll('[data-order-status-panel]')];
+              const activate = (tab, moveFocus = false) => {
+                tabs.forEach((item) => {
+                  const selected = item === tab;
+                  item.classList.toggle('is-active', selected);
+                  item.setAttribute('aria-selected', String(selected));
+                  item.tabIndex = selected ? 0 : -1;
+                });
+                panels.forEach((panel) => {
+                  panel.hidden = panel.dataset.orderStatusPanel !== tab.dataset.orderStatusTab;
+                });
+                if (moveFocus) tab.focus();
+              };
+              tabs.forEach((tab, index) => {
+                tab.addEventListener('click', () => activate(tab));
+                tab.addEventListener('keydown', (event) => {
+                  let nextIndex = index;
+                  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % tabs.length;
+                  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + tabs.length) % tabs.length;
+                  else if (event.key === 'Home') nextIndex = 0;
+                  else if (event.key === 'End') nextIndex = tabs.length - 1;
+                  else return;
+                  event.preventDefault();
+                  activate(tabs[nextIndex], true);
+                });
+              });
+            });
+            </script>
             <section class="account-panel account-recent-products account-profile-tab-panel" id="account-recent-products" data-recent-products data-endpoint="{{ url_for('customer.recent_products') }}" aria-labelledby="recent-products-title" aria-describedby="recent-products-description" role="tabpanel" tabindex="0" data-account-panel hidden>
               <p class="account-kicker">Picked up where you left off</p><h2 id="recent-products-title">Recently viewed</h2>
               <p class="account-muted" id="recent-products-description">Products you view on this device will appear here.</p>

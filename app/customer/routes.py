@@ -18,9 +18,10 @@ from flask_login import current_user, login_user, logout_user
 from werkzeug.security import generate_password_hash
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy import inspect, select
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db, csrf
-from app.models import AuthRateLimit, CustomerAccount, CustomerAddress, CustomerConsentEvent, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailMessage, MarketingSuppressionCase, Order, Product, Review, SupportConversation
+from app.models import AuthRateLimit, CustomerAccount, CustomerAddress, CustomerConsentEvent, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailMessage, MarketingSuppressionCase, Order, OrderItem, Product, ProductVariant, Review, SupportConversation
 from app.services.customer_mail import (
     cleanup_expired_authentication_payloads, dispatch_authentication_email_now,
     dispatch_transactional_email_now, mail_configuration_status, queue_branded_email,
@@ -766,7 +767,40 @@ def logout():
 @customer_bp.route("/")
 @customer_required
 def dashboard():
-    links = CustomerOrderLink.query.filter_by(account_id=current_user.id).order_by(CustomerOrderLink.created_at.desc()).limit(20).all()
+    links = (
+        CustomerOrderLink.query.filter_by(account_id=current_user.id)
+        .options(
+            selectinload(CustomerOrderLink.order)
+            .selectinload(Order.items)
+            .joinedload(OrderItem.product)
+            .selectinload(Product.images),
+            selectinload(CustomerOrderLink.order)
+            .selectinload(Order.items)
+            .joinedload(OrderItem.variant)
+            .joinedload(ProductVariant.image),
+            selectinload(CustomerOrderLink.order).selectinload(Order.history),
+        )
+        .order_by(CustomerOrderLink.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    active_orders = []
+    cancelled_orders = []
+    for link in links:
+        order = link.order
+        if order is None:
+            continue
+        order_status = " ".join((order.status or "").casefold().split())
+        payment_status = " ".join((order.payment_status or "").casefold().split())
+        if (
+            order_status.startswith(("cancel", "return"))
+            or order_status == "refunded"
+            or payment_status.startswith("cancel")
+            or payment_status in {"refunded", "returned"}
+        ):
+            cancelled_orders.append(order)
+        else:
+            active_orders.append(order)
     activity = []
 
     def add_activity(occurred_at, title, detail, kind="account", href=None):
@@ -783,6 +817,8 @@ def dashboard():
     add_activity(current_user.email_verified_at, "Email verified", "Your email address was verified.")
     for link in links:
         order = link.order
+        if order is None:
+            continue
         tracking_url = url_for(
             "public.track_order",
             reference=order.reference,
@@ -849,7 +885,20 @@ def dashboard():
         Product.previous_price_cents > Product.price_cents,
         Product.id.notin_(fresh_ids),
     ).order_by(Product.updated_at.desc(), Product.id.desc()).limit(6).all()
-    return render_template("customer/dashboard.html", title="Your FityStores account", account=current_user, order_links=links, activity=activity, fresh_arrivals=fresh_arrivals, discounted_products=discounted_products, mail_configured=mail_configuration_status()[0], google_client_id=current_app.config.get("GOOGLE_CLIENT_ID", ""), active_section="account")
+    return render_template(
+        "customer/dashboard.html",
+        title="Your FityStores account",
+        account=current_user,
+        order_links=links,
+        active_orders=active_orders,
+        cancelled_orders=cancelled_orders,
+        activity=activity,
+        fresh_arrivals=fresh_arrivals,
+        discounted_products=discounted_products,
+        mail_configured=mail_configuration_status()[0],
+        google_client_id=current_app.config.get("GOOGLE_CLIENT_ID", ""),
+        active_section="account",
+    )
 
 
 def _address_book_context(editing_address=None, form_values=None):
