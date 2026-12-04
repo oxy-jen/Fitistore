@@ -87,6 +87,7 @@ def test_global_loading_skeletons_and_cart_placeholder(client):
 def test_homepage_renders(client):
     rv = client.get("/")
     assert rv.status_code == 200
+    assert b"home-banner-benefits" not in rv.data
     header_start = rv.data.index(b'<header class="site-header neu-navigation storefront-header home-header">')
     search_start = rv.data.index(b'<form class="header-shop-search header-store-search"', header_start)
     header_end = rv.data.index(b"</header>", search_start)

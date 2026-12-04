@@ -1053,12 +1053,6 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .home-banner-toggle .icon{width:15px;height:15px;margin:0;stroke-width:2.5}
 .home-banner-play-icon,.home-banner-toggle[aria-pressed="true"] .home-banner-pause-icon{display:none}
 .home-banner-toggle[aria-pressed="true"] .home-banner-play-icon{display:inline-flex}
-.home-banner-benefits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:0;padding:.6rem clamp(.8rem,3vw,2rem);border-radius:0 0 14px 14px;background:linear-gradient(100deg,#17181b,#261015);color:#fff}
-.home-banner-benefits article{display:flex;align-items:center;justify-content:center;gap:.55rem;min-width:0}
-.home-banner-benefits article>.icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;padding:7px;border-radius:50%;background:rgba(229,35,53,.18);color:#ff5262}
-.home-banner-benefits strong,.home-banner-benefits span{display:block}
-.home-banner-benefits strong{font-size:.75rem;line-height:1.25}
-.home-banner-benefits span{margin-top:.12rem;color:rgba(255,255,255,.7);font-size:.65rem;line-height:1.25}
 @keyframes home-banner-enter{from{opacity:.35}to{opacity:1}}
 @media(max-width:720px){
   .home-shop-start{padding:.15rem .75rem 0}
@@ -1078,11 +1072,6 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
   .home-banner-action-full{display:none}
   .home-banner-action-short{display:inline}
   .home-banner .home-social-share,.home-banner .home-social-share .btn{height:36px;min-height:36px}
-  .home-banner-benefits{gap:.3rem;padding:.5rem .3rem}
-  .home-banner-benefits article{gap:.35rem}
-  .home-banner-benefits article>.icon{flex-basis:30px;width:30px;height:30px;padding:6px}
-  .home-banner-benefits strong{font-size:.64rem}
-  .home-banner-benefits span{display:none}
 }
 @media(max-width:390px){
   .home-banner{height:clamp(210px,72vw,var(--banner-height,300px));min-height:0}
@@ -1091,9 +1080,6 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
   .home-banner .eyebrow{font-size:.68rem}
   .home-banner h1,.home-banner h2{font-size:clamp(1.8rem,8vw,2.3rem)}
   .home-banner-copy>p:not(.eyebrow){font-size:.9rem}
-  .home-banner-benefits article{gap:.25rem}
-  .home-banner-benefits article>.icon{flex-basis:26px;width:26px;height:26px;padding:5px}
-  .home-banner-benefits strong{font-size:.58rem}
 }
 @media(prefers-reduced-motion:reduce){
   .home-banner-photo{transition:none}
