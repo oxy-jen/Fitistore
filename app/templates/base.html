@@ -52,7 +52,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-red-nav-v4">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-trainer-header-v5">
   {% endif %}
   {% if request.endpoint == 'customer.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-account-profile.css') }}?v=customer-account-mobile-nav-20261204-v10">{% endif %}
   {% if request.endpoint in ['public.referrals', 'customer.dashboard'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/referrals.css') }}?v=referral-share-steps-20261204-v1">{% endif %}
@@ -87,7 +87,7 @@
   {% if request.endpoint == 'admin.sponsor_logos' %}<script defer src="{{ url_for('static', filename='js/sponsor-logo-admin.js') }}?v=sponsor-logo-admin-v3"></script>{% endif %}
   {% if request.endpoint in ['admin.storefront_banners', 'admin.storefront_banner_new', 'admin.storefront_banner_edit'] %}<script defer src="{{ url_for('static', filename='js/admin-storefront-banners.js') }}?v=draggable-banner-actions-v1"></script>{% endif %}
   {% if request.endpoint == 'public.contact' %}<script defer src="{{ url_for('static', filename='js/contact-page.js') }}?v=contact-page-chat-v1"></script>{% endif %}
-  {% if request.endpoint == 'support_admin.knowledge' %}<script defer src="{{ url_for('static', filename='js/support-knowledge.js') }}?v=support-knowledge-dashboard-v1"></script>{% endif %}
+  {% if request.endpoint == 'support_admin.knowledge' %}<script defer src="{{ url_for('static', filename='js/support-knowledge.js') }}?v=support-knowledge-trainer-tools-v2"></script>{% endif %}
   {% if request.endpoint == 'support_admin.dashboard' %}
   <script defer src="{{ url_for('static', filename='js/support-image-preview.js') }}?v=support-image-preview-v2"></script>
   <script defer src="{{ url_for('static', filename='js/support-admin.js') }}?v=support-agent-autogrow-compose-v26"></script>

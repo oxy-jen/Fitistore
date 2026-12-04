@@ -38,6 +38,8 @@
     dashboard.addEventListener("click", (event) => {
       const control = event.target.closest("[data-support-knowledge-target]");
       if (!control || !dashboard.contains(control)) return;
+      const toolsMenu = control.closest(".support-knowledge-topbar-tools");
+      if (toolsMenu) toolsMenu.open = false;
       activatePanel(control.dataset.supportKnowledgeTarget, true);
     });
 

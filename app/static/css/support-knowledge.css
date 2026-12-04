@@ -842,6 +842,73 @@
   letter-spacing: .12em;
 }
 
+.support-knowledge-topbar-tools {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.support-knowledge-topbar-tools > summary {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, .65);
+  border-radius: .35rem;
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 650;
+  padding: .3rem .6rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.support-knowledge-topbar-tools > summary::-webkit-details-marker {
+  display: none;
+}
+
+.support-knowledge-topbar-tools > summary:hover,
+.support-knowledge-topbar-tools > summary:focus-visible {
+  background: rgba(255, 255, 255, .15);
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.support-knowledge-topbar-tools-menu {
+  position: absolute;
+  top: calc(100% + .55rem);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 13rem;
+  gap: .15rem;
+  border: 1px solid #e1e4ea;
+  border-radius: .4rem;
+  background: #fff;
+  color: #334155;
+  padding: .35rem;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .14);
+}
+
+.support-knowledge-topbar-tools-menu button {
+  width: 100%;
+  min-height: 2.2rem;
+  border: 0;
+  border-radius: .3rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: .5rem .65rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.support-knowledge-topbar-tools-menu button:hover,
+.support-knowledge-topbar-tools-menu button:focus-visible {
+  background: #fff1f2;
+  color: #c9182d;
+  outline: 2px solid #f2a0a9;
+  outline-offset: -2px;
+}
+
 .support-knowledge-topbar-user {
   display: flex;
   align-items: center;
@@ -851,22 +918,32 @@
   font-weight: 650;
 }
 
-.support-knowledge-topbar-user a {
+.support-knowledge-topbar-user a,
+.support-knowledge-topbar-logout button {
   display: inline-flex;
   min-height: 2rem;
   align-items: center;
   border: 1px solid rgba(255, 255, 255, .65);
   border-radius: .35rem;
+  background: transparent;
   color: #fff;
+  font: inherit;
   padding: .3rem .6rem;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .support-knowledge-topbar-user a:hover,
-.support-knowledge-topbar-user a:focus-visible {
+.support-knowledge-topbar-user a:focus-visible,
+.support-knowledge-topbar-logout button:hover,
+.support-knowledge-topbar-logout button:focus-visible {
   background: rgba(255, 255, 255, .15);
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+
+.support-knowledge-topbar-logout {
+  margin: 0;
 }
 
 .support-knowledge-topbar-avatar {
@@ -1412,12 +1489,18 @@
     display: none;
   }
 
+  .support-knowledge-topbar-tools > summary {
+    font-size: .68rem;
+    padding: .25rem .4rem;
+  }
+
   .support-knowledge-topbar-user {
     gap: .4rem;
     font-size: .7rem;
   }
 
-  .support-knowledge-topbar-user a {
+  .support-knowledge-topbar-user a,
+  .support-knowledge-topbar-logout button {
     font-size: .68rem;
     padding: .25rem .4rem;
   }

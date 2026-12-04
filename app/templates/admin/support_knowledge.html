@@ -11,11 +11,29 @@
       <span class="support-knowledge-brand-mark" aria-hidden="true">F</span>
       <span><strong>FityStores</strong><small>Support workspace</small></span>
     </a>
-    <span class="support-knowledge-topbar-title">SUPPORT BOT KNOWLEDGE</span>
+    <span class="support-knowledge-topbar-title">{{ "KNOWLEDGE TRAINER WORKSPACE" if is_knowledge_trainer else "SUPPORT BOT KNOWLEDGE" }}</span>
+    {% if is_knowledge_trainer %}
+    <details class="support-knowledge-topbar-tools">
+      <summary>Trainer tools</summary>
+      <div class="support-knowledge-topbar-tools-menu">
+        <button type="button" data-support-knowledge-target="support-knowledge-overview" aria-controls="support-knowledge-overview">Overview</button>
+        <button type="button" data-support-knowledge-target="support-knowledge-faq-library" aria-controls="support-knowledge-faq-library">FAQ library</button>
+        <button type="button" data-support-knowledge-target="support-knowledge-unanswered" aria-controls="support-knowledge-unanswered">Unanswered questions</button>
+        <button type="button" data-support-knowledge-target="support-knowledge-performance" aria-controls="support-knowledge-performance">Performance</button>
+        <button type="button" data-support-knowledge-target="support-knowledge-review" aria-controls="support-knowledge-review">Message investigation</button>
+        <button type="button" data-support-knowledge-target="support-knowledge-playground" aria-controls="support-knowledge-playground">Retrieval playground</button>
+      </div>
+    </details>
+    {% endif %}
     <div class="support-knowledge-topbar-user">
       <span class="support-knowledge-topbar-avatar" aria-hidden="true">{{ (current_user.username or "S")[0]|upper }}</span>
       <span>{{ "Knowledge trainer" if is_knowledge_trainer else "Support admin" }}</span>
-      {% if not is_knowledge_trainer %}
+      {% if is_knowledge_trainer %}
+      <form method="post" action="{{ url_for('admin.logout') }}" class="support-knowledge-topbar-logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Sign out</button>
+      </form>
+      {% else %}
       <a href="{{ url_for('support_admin.dashboard') }}">Back to inbox</a>
       {% endif %}
     </div>
@@ -47,8 +65,8 @@
         <button type="button" data-support-knowledge-target="support-knowledge-relationships" aria-controls="support-knowledge-relationships">
           <svg aria-hidden="true"><use href="#icon-refresh"></use></svg><span>Relationships</span>
         </button>
-        <p class="support-knowledge-nav-heading">REVIEW &amp; TOOLS</p>
         {% endif %}
+        <p class="support-knowledge-nav-heading">REVIEW &amp; TOOLS</p>
         <button type="button" data-support-knowledge-target="support-knowledge-review" aria-controls="support-knowledge-review">
           <svg aria-hidden="true"><use href="#icon-checkout"></use></svg><span>Message investigation</span>
         </button>

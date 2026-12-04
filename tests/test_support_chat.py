@@ -4009,6 +4009,25 @@ def test_knowledge_trainer_can_create_redacted_training_draft_and_feedback(suppo
     assert b"0712345678" not in page.data
     assert b"Create redacted training draft" in page.data
     assert b"Review label" in page.data
+    assert b'action="/admin/logout"' in page.data
+    assert b'name="csrf_token"' in page.data
+    header_tools = re.search(
+        rb'<details class="support-knowledge-topbar-tools">(.*?)</details>',
+        page.data,
+        re.DOTALL,
+    )
+    assert header_tools is not None
+    for trainer_panel in (
+        b'support-knowledge-overview',
+        b'support-knowledge-faq-library',
+        b'support-knowledge-unanswered',
+        b'support-knowledge-performance',
+        b'support-knowledge-review',
+        b'support-knowledge-playground',
+    ):
+        assert trainer_panel in page.data
+        assert trainer_panel in header_tools.group(1)
+    assert b"REVIEW &amp; TOOLS" in page.data
 
     trained = trainer_client.post(
         f"/admin/support/knowledge/interaction/{interaction_id}/train",
@@ -4046,6 +4065,11 @@ def test_knowledge_trainer_can_create_redacted_training_draft_and_feedback(suppo
         assert stored_feedback.label == "missing_information"
         assert "private@example.test" not in stored_feedback.notes
         assert "0712345678" not in stored_feedback.notes
+
+    signed_out = trainer_client.post("/admin/logout")
+    assert signed_out.status_code == 302
+    assert signed_out.headers["Location"] == "/support/login"
+    assert trainer_client.get("/admin/support/knowledge").status_code == 302
 
 
 def test_multi_intent_chat_works_before_diagnostics_migration(support_app):
