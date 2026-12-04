@@ -7846,16 +7846,24 @@ def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(cl
     assert response.request.path == "/account/"
     sidebar = response.data.split(b'<nav aria-label="Your account"', 1)[1].split(b"</nav>", 1)[0]
     assert sidebar.count(b'data-account-view=') == 10
-    for view in (b"home", b"inbox", b"reviews", b"referrals", b"wishlist", b"addresses"):
+    for view in (b"home", b"profile", b"inbox", b"reviews", b"referrals", b"wishlist", b"addresses"):
         assert b'data-account-view="' + view + b'"' in sidebar
+    assert b'href="/account/#account-view-profile"' in sidebar
     for section in (
         b'data-account-hash="account-orders"',
         b'data-account-hash="account-recent-products"',
-        b'data-account-hash="account-details"',
         b'data-account-hash="account-settings"',
     ):
         assert section in sidebar
     assert b'data-account-home-view' in response.data
+    assert b'data-account-profile-view' in response.data
+    assert b'id="account-profile-view" class="account-profile-details-view"' in response.data
+    assert b'id="account-details"' in response.data
+    home_view = response.data.split(b"data-account-home-view", 1)[1].split(b"data-account-profile-view", 1)[0]
+    assert b'id="account-details"' not in home_view
+    profile_view = response.data.split(b"data-account-profile-view", 1)[1].split(b"data-account-embedded-view", 1)[0]
+    assert b'<details class="account-profile-edit">' in profile_view
+    assert b'name="display_name"' in profile_view
     assert b'data-account-embedded-view' in response.data
     assert b'data-account-view-content' in response.data
     assert b'data-account-sidebar-toggle' in response.data

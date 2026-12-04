@@ -8,36 +8,10 @@
       <header class="account-profile-context">
         <nav class="account-profile-breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('customer.dashboard') }}">My account</a><span aria-hidden="true">›</span><span aria-current="page">{{ account.display_name or account.email.split('@', 1)[0] }}</span></nav>
         <div class="account-profile-context-title">
-          <div><p class="account-kicker">Account workspace</p><h1>Customer profile</h1></div>
+          <div><p class="account-kicker">Account workspace</p><h1>Account overview</h1></div>
           <a class="btn primary" href="{{ url_for('public.shop') }}">Browse the shop</a>
         </div>
       </header>
-      <div class="account-profile-workspace">
-        <section class="account-panel account-profile-card" id="account-details" aria-labelledby="account-profile-name">
-          <div class="account-profile-identity">
-            <span class="account-avatar" aria-hidden="true">{{ (account.display_name or account.email).strip()[0]|upper }}</span>
-            <h2 id="account-profile-name">{{ account.display_name or account.email.split('@', 1)[0] }}</h2>
-            <p>{{ account.email }}</p>
-            {% if account.email_verified_at %}<span class="account-status">Email verified</span>{% else %}<span class="account-status account-status-pending">Email verification needed</span>{% endif %}
-          </div>
-          <div class="account-profile-info">
-            <p class="account-kicker">Personal info</p>
-            <dl class="account-details">
-              <div><dt>Full name</dt><dd>{{ account.display_name or 'Not set' }}</dd></div>
-              {% if account.created_at %}<div><dt>Member since</dt><dd>{{ account.created_at.strftime('%d %b %Y') }}</dd></div>{% endif %}
-              <div><dt>Sign-in method</dt><dd>{% if account.google_sub and account.password_hash %}Password and Google{% elif account.google_sub %}Google sign-in{% elif account.password_hash %}Email and password{% else %}Email verification code{% endif %}</dd></div>
-            </dl>
-          </div>
-          <details class="account-profile-edit">
-            <summary>Edit profile</summary>
-            {% if not account.email_verified_at %}
-            <form method="post" action="{{ url_for('customer.resend_verification') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Resend verification link</button></form>
-            <p class="account-muted">Verify your email before changing account details.</p>
-            {% else %}
-            <form method="post" action="{{ url_for('customer.update_profile') }}" class="account-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Display name<input name="display_name" maxlength="120" value="{{ account.display_name }}" required></label><button class="btn primary" type="submit">Save profile</button></form>
-            {% endif %}
-          </details>
-        </section>
         <script>
         document.addEventListener('DOMContentLoaded', () => {
         (() => {
@@ -225,7 +199,38 @@
           </div>
         </section>
       </div>
-      </div>
+      <section id="account-profile-view" class="account-profile-details-view" data-account-profile-view aria-labelledby="account-profile-view-title" tabindex="0" hidden>
+        <header class="account-profile-context account-profile-details-heading">
+          <div class="account-profile-context-title">
+            <div><p class="account-kicker">Personal profile</p><h1 id="account-profile-view-title">My profile</h1></div>
+          </div>
+        </header>
+        <section class="account-panel account-profile-card" id="account-details" aria-labelledby="account-profile-name">
+          <div class="account-profile-identity">
+            <span class="account-avatar" aria-hidden="true">{{ (account.display_name or account.email).strip()[0]|upper }}</span>
+            <h2 id="account-profile-name">{{ account.display_name or account.email.split('@', 1)[0] }}</h2>
+            <p>{{ account.email }}</p>
+            {% if account.email_verified_at %}<span class="account-status">Email verified</span>{% else %}<span class="account-status account-status-pending">Email verification needed</span>{% endif %}
+          </div>
+          <div class="account-profile-info">
+            <p class="account-kicker">Personal info</p>
+            <dl class="account-details">
+              <div><dt>Full name</dt><dd>{{ account.display_name or 'Not set' }}</dd></div>
+              {% if account.created_at %}<div><dt>Member since</dt><dd>{{ account.created_at.strftime('%d %b %Y') }}</dd></div>{% endif %}
+              <div><dt>Sign-in method</dt><dd>{% if account.google_sub and account.password_hash %}Password and Google{% elif account.google_sub %}Google sign-in{% elif account.password_hash %}Email and password{% else %}Email verification code{% endif %}</dd></div>
+            </dl>
+          </div>
+          <details class="account-profile-edit">
+            <summary>Edit profile</summary>
+            {% if not account.email_verified_at %}
+            <form method="post" action="{{ url_for('customer.resend_verification') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Resend verification link</button></form>
+            <p class="account-muted">Verify your email before changing account details.</p>
+            {% else %}
+            <form method="post" action="{{ url_for('customer.update_profile') }}" class="account-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Display name<input name="display_name" maxlength="120" value="{{ account.display_name }}" required></label><button class="btn primary" type="submit">Save profile</button></form>
+            {% endif %}
+          </details>
+        </section>
+      </section>
       <section class="account-profile-embedded-view" data-account-embedded-view aria-label="Selected account section" aria-busy="false" tabindex="0" hidden>
         <p class="account-embedded-status" data-account-view-status role="status" aria-live="polite"></p>
         <div data-account-view-content></div>
@@ -238,10 +243,11 @@
         const sidebarToggle = sidebarPanel?.querySelector('[data-account-sidebar-toggle]');
         const main = dashboard?.querySelector('.account-profile-main');
         const home = main?.querySelector('[data-account-home-view]');
+        const profileView = main?.querySelector('[data-account-profile-view]');
         const embedded = main?.querySelector('[data-account-embedded-view]');
         const status = embedded?.querySelector('[data-account-view-status]');
         const content = embedded?.querySelector('[data-account-view-content]');
-        if (!dashboard || !sidebar || !sidebarPanel || !sidebarToggle || !main || !home || !embedded || !status || !content) return;
+        if (!dashboard || !sidebar || !sidebarPanel || !sidebarToggle || !main || !home || !profileView || !embedded || !status || !content) return;
 
         const viewLabels = {
           inbox: 'Inbox',
@@ -318,9 +324,25 @@
           activeController?.abort();
           activeController = null;
           home.hidden = false;
+          profileView.hidden = true;
           embedded.hidden = true;
           embedded.setAttribute('aria-busy', 'false');
           setActiveLink(link);
+        };
+
+        const showProfile = (link = findLink('profile'), updateHistory = false) => {
+          requestVersion += 1;
+          activeController?.abort();
+          activeController = null;
+          home.hidden = true;
+          profileView.hidden = false;
+          embedded.hidden = true;
+          embedded.setAttribute('aria-busy', 'false');
+          profileView.scrollTop = 0;
+          setActiveLink(link);
+          if (updateHistory) {
+            window.history.pushState({accountView: 'profile'}, '', `${window.location.pathname}${window.location.search}#account-view-profile`);
+          }
         };
 
         const installViewStyles = (parsedPage, baseUrl) => {
@@ -395,6 +417,7 @@
           const controller = activeController;
           const currentRequest = ++requestVersion;
           home.hidden = true;
+          profileView.hidden = true;
           embedded.hidden = false;
           embedded.setAttribute('aria-busy', 'true');
           setActiveLink(link);
@@ -473,6 +496,11 @@
             }
             return;
           }
+          if (view === 'profile') {
+            event.preventDefault();
+            showProfile(link, true);
+            return;
+          }
           if (!supportedViews.has(view)) return;
           event.preventDefault();
           void showEmbeddedView(view, link, true);
@@ -513,11 +541,15 @@
         });
 
         const restoreFromLocation = () => {
-          const match = /^#account-view-(inbox|reviews|referrals|wishlist|addresses)$/.exec(window.location.hash);
+          const match = /^#account-view-(profile|inbox|reviews|referrals|wishlist|addresses)$/.exec(window.location.hash);
           if (match) {
+            if (match[1] === 'profile') {
+              showProfile(findLink('profile'));
+              return;
+            }
             const link = findLink(match[1]);
             void showEmbeddedView(match[1], link, false, window.history.state?.accountViewUrl || link.href);
-          } else if (!home.hidden || !embedded.hidden) {
+          } else if (!home.hidden || !profileView.hidden || !embedded.hidden) {
             const hash = window.location.hash.slice(1);
             showHome(findLink('home', hash));
           }

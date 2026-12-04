@@ -12,6 +12,9 @@
     <a class="{{ 'is-active' if active_section == 'account' else '' }}" {% if active_section == 'account' %}aria-current="page"{% endif %} href="{{ url_for('customer.dashboard') }}" data-account-view="home" data-label="My Account" aria-label="My Account" title="My Account">
       <svg class="icon" aria-hidden="true"><use href="#icon-home"></use></svg><span class="customer-account-nav-label">My Account</span>
     </a>
+    <a href="{{ url_for('customer.dashboard') }}#account-view-profile" data-account-view="profile" data-label="My profile" aria-label="My profile" title="My profile">
+      <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span class="customer-account-nav-label">My profile</span>
+    </a>
 
     <details class="customer-account-nav-group" data-account-sidebar-group {% if active_section in ['inbox', 'reviews', 'wishlist'] %}open{% endif %}>
       <summary data-label="Orders and activity" aria-label="Orders and activity" title="Orders and activity">
@@ -49,9 +52,6 @@
         <svg class="icon customer-account-nav-chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
       </summary>
       <div class="customer-account-subnav">
-        <a href="{{ url_for('customer.dashboard') }}#account-details" data-account-view="home" data-account-hash="account-details" data-label="Account Management" aria-label="Account Management" title="Account Management">
-          <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg><span class="customer-account-nav-label">Account Management</span>
-        </a>
         <a class="{{ 'is-active' if active_section == 'addresses' else '' }}" {% if active_section == 'addresses' %}aria-current="page"{% endif %} href="{{ url_for('customer.address_book') }}" data-account-view="addresses" data-label="Address Book" aria-label="Address Book" title="Address Book">
           <svg class="icon" aria-hidden="true"><use href="#icon-location"></use></svg><span class="customer-account-nav-label">Address Book</span>
         </a>
