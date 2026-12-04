@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import csv
 import logging
 import re
+import unicodedata
 import warnings
-from io import BytesIO
+from io import BytesIO, StringIO
 from html import escape as escape_html, unescape as unescape_html
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -11,6 +13,7 @@ from secrets import token_urlsafe
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from email_validator import EmailNotValidError, validate_email
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image, ImageOps, UnidentifiedImageError
 from flask import (
     Blueprint,
@@ -115,6 +118,18 @@ _MESSAGE_ID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
 _SUPPORT_ATTACHMENT_MAX_BYTES = 3 * 1024 * 1024
 _SUPPORT_IMAGE_MAX_PIXELS = 20_000_000
 _SUPPORT_IMAGE_PREVIEW_SIZE = (960, 960)
+_SUPPORT_FAQ_CSV_MAX_BYTES = 256 * 1024
+_SUPPORT_FAQ_CSV_FIELDS = (
+    "title",
+    "topic",
+    "question",
+    "variations",
+    "keywords",
+    "answer",
+    "language",
+    "priority",
+)
+_SUPPORT_FAQ_CSV_PREVIEW_MAX_AGE = 30 * 60
 _SUPPORT_WAIT_INTERVAL = timedelta(minutes=2)
 _SUPPORT_WAIT_MESSAGES = (
     "We're still here! Our support team is taking a little longer to respond. "
@@ -2134,10 +2149,7 @@ def dashboard():
     )
 
 
-@support_admin_bp.get("/knowledge")
-@login_required
-def knowledge():
-    _require_support_manager()
+def _render_support_knowledge(faq_import_report=None):
     since = datetime.utcnow() - timedelta(days=30)
     recent_interactions = SupportBotInteraction.query.filter(
         SupportBotInteraction.created_at >= since
@@ -2200,7 +2212,409 @@ def knowledge():
         configuration=configuration,
         provider_status=provider_status(),
         support_topics=SUPPORT_TOPICS,
+        faq_import_report=faq_import_report,
     )
+
+
+@support_admin_bp.get("/knowledge")
+@login_required
+def knowledge():
+    _require_support_manager()
+    return _render_support_knowledge()
+
+
+def _new_support_faq_csv_report():
+    return {
+        "total_rows": 0,
+        "valid_entries": 0,
+        "duplicate_entries": 0,
+        "invalid_entries": 0,
+        "imported_entries": 0,
+        "rows": [],
+        "file_error": "",
+        "result_message": "",
+        "result_category": "success",
+        "import_token": "",
+    }
+
+
+def _support_faq_csv_preview_serializer():
+    return URLSafeTimedSerializer(
+        current_app.config["SECRET_KEY"],
+        salt="support-bot-faq-csv-import",
+    )
+
+
+def _normalize_support_faq_question(question):
+    normalized = unicodedata.normalize("NFKC", question).casefold()
+    return " ".join(normalized.split())
+
+
+def _validate_support_faq_csv_fields(fields):
+    errors = []
+    title = str(fields.get("title") or "").strip()
+    topic = str(fields.get("topic") or "").strip().lower()
+    question = str(fields.get("question") or "").strip()
+    variations_raw = str(fields.get("variations") or "")
+    keywords = str(fields.get("keywords") or "")
+    answer = str(fields.get("answer") or "")
+    language = str(fields.get("language") or "multi").strip().lower() or "multi"
+    priority_raw = str(fields.get("priority") or "").strip()
+
+    title = title or question
+    variations = "\n".join(
+        variation.strip()
+        for variation in re.split(r"[;\r\n]+", variations_raw)
+        if variation.strip()
+    )
+
+    if topic not in SUPPORT_TOPICS:
+        errors.append(
+            "Topic must be one of: " + ", ".join(sorted(SUPPORT_TOPICS)) + "."
+        )
+    if not question or len(question) > 240:
+        errors.append("Question must contain 1–240 characters.")
+    if not title or len(title) > 240:
+        errors.append("Title must contain 1–240 characters.")
+    if not answer.strip() or len(answer) > 2000:
+        errors.append("Answer must contain 1–2,000 characters.")
+    if len(variations_raw) > 4000:
+        errors.append("Question variations cannot exceed 4,000 characters.")
+    if len(keywords) > 1000:
+        errors.append("Keywords cannot exceed 1,000 characters.")
+    if language not in {"multi", "en", "sw", "sheng", "mixed"}:
+        errors.append("Language must be multi, en, sw, sheng, or mixed.")
+    if len(language) > 24:
+        errors.append("Language cannot exceed 24 characters.")
+
+    try:
+        priority = int(priority_raw or "0")
+    except ValueError:
+        errors.append("Priority must be a whole number between -100 and 100.")
+        priority = 0
+    if not -100 <= priority <= 100:
+        errors.append("Priority must be between -100 and 100.")
+
+    if errors:
+        return None, errors
+    return {
+        "title": title,
+        "topic": topic,
+        "question": question,
+        "variations": variations,
+        "keywords": keywords,
+        "answer": answer,
+        "language": language,
+        "priority": priority,
+    }, []
+
+
+def _parse_support_faq_csv(data):
+    report = _new_support_faq_csv_report()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        report["file_error"] = "The CSV must use UTF-8 encoding, with or without a BOM."
+        return None, report
+
+    reader = csv.reader(StringIO(text, newline=""), strict=True)
+    try:
+        headers = next(reader)
+    except StopIteration:
+        report["file_error"] = "The uploaded CSV is empty."
+        return None, report
+    except csv.Error:
+        report["file_error"] = "The CSV header is malformed."
+        return None, report
+
+    normalized_headers = [header.strip().lower() for header in headers]
+    if len(normalized_headers) != len(set(normalized_headers)):
+        report["file_error"] = "The CSV contains duplicate column names."
+        return None, report
+    expected = set(_SUPPORT_FAQ_CSV_FIELDS)
+    missing = sorted(expected - set(normalized_headers))
+    unexpected = sorted(set(normalized_headers) - expected)
+    if missing or unexpected:
+        problems = []
+        if missing:
+            problems.append("missing columns: " + ", ".join(missing))
+        if unexpected:
+            problems.append("unsupported columns: " + ", ".join(unexpected))
+        report["file_error"] = (
+            "The CSV must contain the supported FAQ columns (" +
+            "; ".join(problems) + ")."
+        )
+        return None, report
+
+    records = []
+    row_number = 1
+    try:
+        for cells in reader:
+            row_number += 1
+            if not cells or not any(cell.strip() for cell in cells):
+                continue
+            report["total_rows"] += 1
+            fields = {
+                header: cells[index] if index < len(cells) else ""
+                for index, header in enumerate(normalized_headers)
+            }
+            structural_error = ""
+            if len(cells) != len(normalized_headers):
+                structural_error = (
+                    f"Expected {len(normalized_headers)} columns, found {len(cells)}."
+                )
+            records.append({
+                "row_number": row_number,
+                "fields": fields,
+                "structural_error": structural_error,
+            })
+    except csv.Error:
+        report["file_error"] = (
+            f"Malformed CSV near line {reader.line_num}. No rows were imported."
+        )
+        return None, report
+
+    if not records:
+        report["file_error"] = "The CSV has headers but no data rows."
+        return None, report
+    return records, report
+
+
+def _preview_support_faq_csv_import(records, report):
+    existing_questions = {
+        _normalize_support_faq_question(question)
+        for (question,) in SupportBotFAQ.query.with_entities(
+            SupportBotFAQ.question
+        ).all()
+    }
+    seen_questions = {}
+    valid_rows = []
+    row_reports = []
+    duplicate_count = 0
+    invalid_count = 0
+
+    for record in records:
+        row_number = record["row_number"]
+        fields = record["fields"]
+        question = str(fields.get("question") or "").strip()
+        values, errors = _validate_support_faq_csv_fields(fields)
+        if record["structural_error"]:
+            errors.insert(0, record["structural_error"])
+
+        if errors:
+            status = "invalid"
+            details = errors
+            invalid_count += 1
+        else:
+            question_key = _normalize_support_faq_question(values["question"])
+            if question_key in existing_questions:
+                status = "duplicate"
+                details = ["An FAQ with this question already exists."]
+                duplicate_count += 1
+            elif question_key in seen_questions:
+                status = "duplicate"
+                details = [
+                    f"Duplicate of the valid question in CSV row {seen_questions[question_key]}."
+                ]
+                duplicate_count += 1
+            else:
+                status = "valid"
+                details = []
+                seen_questions[question_key] = row_number
+                valid_rows.append({**values, "row_number": row_number})
+
+        row_reports.append({
+            "row_number": row_number,
+            "question": question[:300] or "(missing question)",
+            "status": status,
+            "details": details,
+        })
+
+    report["rows"] = row_reports
+    report["valid_entries"] = len(valid_rows)
+    report["duplicate_entries"] = duplicate_count
+    report["invalid_entries"] = invalid_count
+    if valid_rows:
+        report["import_token"] = _support_faq_csv_preview_serializer().dumps({
+            "valid_rows": valid_rows,
+            "rows": row_reports,
+            "total_rows": report["total_rows"],
+            "duplicate_entries": duplicate_count,
+            "invalid_entries": invalid_count,
+        })
+    return report
+
+
+@support_admin_bp.get("/knowledge/import/template.csv")
+@login_required
+def download_support_bot_faq_csv_template():
+    _require_support_manager()
+    output = StringIO(newline="")
+    csv.writer(output, lineterminator="\r\n").writerow(_SUPPORT_FAQ_CSV_FIELDS)
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                'attachment; filename="fitystores-support-faq-template.csv"'
+            )
+        },
+    )
+
+
+@support_admin_bp.post("/knowledge/import/preview")
+@login_required
+def preview_support_bot_faq_csv_import():
+    _require_support_manager()
+    report = _new_support_faq_csv_report()
+    uploaded = request.files.get("faq_csv")
+    if not uploaded or not uploaded.filename:
+        report["file_error"] = "Choose a CSV file to preview."
+        return _render_support_knowledge(report)
+    if not uploaded.filename.lower().endswith(".csv"):
+        report["file_error"] = "Choose a file with the .csv extension."
+        return _render_support_knowledge(report)
+
+    data = uploaded.read(_SUPPORT_FAQ_CSV_MAX_BYTES + 1)
+    if len(data) > _SUPPORT_FAQ_CSV_MAX_BYTES:
+        report["file_error"] = "CSV uploads are limited to 256 KiB."
+        return _render_support_knowledge(report)
+
+    records, report = _parse_support_faq_csv(data)
+    if records is None:
+        return _render_support_knowledge(report)
+    return _render_support_knowledge(_preview_support_faq_csv_import(records, report))
+
+
+@support_admin_bp.post("/knowledge/import/confirm")
+@login_required
+def confirm_support_bot_faq_csv_import():
+    admin = _require_support_manager()
+    report = _new_support_faq_csv_report()
+    token = str(request.form.get("import_token") or "")
+    try:
+        payload = _support_faq_csv_preview_serializer().loads(
+            token,
+            max_age=_SUPPORT_FAQ_CSV_PREVIEW_MAX_AGE,
+        )
+    except BadSignature:
+        report["file_error"] = (
+            "This import preview is invalid or expired. Upload the CSV again."
+        )
+        return _render_support_knowledge(report)
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("valid_rows"), list):
+        report["file_error"] = "The import preview is invalid. Upload the CSV again."
+        return _render_support_knowledge(report)
+
+    report["total_rows"] = int(payload.get("total_rows") or 0)
+    report["duplicate_entries"] = int(payload.get("duplicate_entries") or 0)
+    report["invalid_entries"] = int(payload.get("invalid_entries") or 0)
+    report["rows"] = [
+        {
+            "row_number": row.get("row_number", 0),
+            "question": row.get("question", ""),
+            "status": row.get("status", "invalid"),
+            "details": list(row.get("details") or []),
+        }
+        for row in payload.get("rows", [])
+        if isinstance(row, dict)
+    ]
+
+    validated_rows = []
+    for row in payload["valid_rows"]:
+        if not isinstance(row, dict):
+            report["file_error"] = "The import preview is invalid. Upload the CSV again."
+            return _render_support_knowledge(report)
+        values, errors = _validate_support_faq_csv_fields(row)
+        try:
+            row_number = int(row.get("row_number"))
+        except (TypeError, ValueError):
+            row_number = 0
+        if errors or row_number < 2:
+            report["file_error"] = "The import preview is invalid. Upload the CSV again."
+            return _render_support_knowledge(report)
+        validated_rows.append({**values, "row_number": row_number})
+
+    existing_questions = {
+        _normalize_support_faq_question(question)
+        for (question,) in SupportBotFAQ.query.with_entities(
+            SupportBotFAQ.question
+        ).all()
+    }
+    candidates = []
+    seen_questions = set()
+    row_reports_by_number = {
+        row["row_number"]: row
+        for row in report["rows"]
+        if isinstance(row.get("row_number"), int)
+    }
+    for row in validated_rows:
+        question_key = _normalize_support_faq_question(row["question"])
+        if question_key in existing_questions or question_key in seen_questions:
+            row_report = row_reports_by_number.get(row["row_number"])
+            if row_report:
+                row_report["status"] = "duplicate"
+                row_report["details"] = [
+                    "An FAQ with this question was added after the preview."
+                ]
+            report["duplicate_entries"] += 1
+        else:
+            seen_questions.add(question_key)
+            candidates.append(row)
+
+    report["valid_entries"] = len(candidates)
+    try:
+        for row in candidates:
+            db.session.add(SupportBotFAQ(
+                title=row["title"],
+                topic=row["topic"],
+                question=row["question"],
+                variations=row["variations"],
+                keywords=row["keywords"],
+                answer=row["answer"],
+                language=row["language"],
+                priority=row["priority"],
+                status="draft",
+                active=False,
+                updated_by_admin_id=admin.id,
+            ))
+        if candidates:
+            db.session.flush()
+            db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_faq_csv_import_failed admin_id=%s rows=%s",
+            admin.id,
+            len(candidates),
+        )
+        report["file_error"] = "The import failed and the entire batch was rolled back."
+        report["result_category"] = "error"
+        report["result_message"] = "No FAQs were imported."
+        return _render_support_knowledge(report)
+
+    if candidates:
+        invalidate_knowledge_cache()
+        imported_numbers = {row["row_number"] for row in candidates}
+        for row_report in report["rows"]:
+            if row_report["row_number"] in imported_numbers:
+                row_report["status"] = "imported"
+                row_report["details"] = ["Saved as a draft; review before activation."]
+    report["imported_entries"] = len(candidates)
+    report["valid_entries"] = len(candidates)
+    if candidates:
+        report["result_message"] = (
+            f"Imported {len(candidates)} FAQ"
+            f"{'s' if len(candidates) != 1 else ''} as drafts. "
+            "No imported FAQ was activated."
+        )
+    else:
+        report["result_category"] = "warning"
+        report["result_message"] = (
+            "Nothing new was imported; all valid questions are already in the FAQ library."
+        )
+    return _render_support_knowledge(report)
 
 
 def _support_bot_faq_form_data():

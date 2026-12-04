@@ -466,7 +466,7 @@ def _send_registration_welcome_email(account):
         if consent_active:
             heading = "Welcome to the FityStores promotions community"
             paragraphs = [
-                "You're now part of the FityStores promotions community.",
+                "Congratulations! You're now part of the FityStores promotions community.",
                 "You've successfully opted in to receive updates about our latest arrivals, special offers, discounts and exciting product selections.",
                 "Stay connected and never miss what's new at FityStores.",
             ]

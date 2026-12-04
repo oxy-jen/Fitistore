@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import csv
 import re
-from io import BytesIO
+from io import BytesIO, StringIO
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -57,6 +58,50 @@ def _sign_in(client, user_id):
     with client.session_transaction() as browser_session:
         browser_session["_user_id"] = user_id
         browser_session["_fresh"] = True
+
+
+_SUPPORT_FAQ_CSV_FIELDS = (
+    "title",
+    "topic",
+    "question",
+    "variations",
+    "keywords",
+    "answer",
+    "language",
+    "priority",
+)
+
+
+def _support_faq_csv_text(rows):
+    output = StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=_SUPPORT_FAQ_CSV_FIELDS)
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
+
+
+def _support_faq_csv_row(question, *, topic="general", answer="CSV supplied answer.", **overrides):
+    row = {
+        "title": question[:240],
+        "topic": topic,
+        "question": question,
+        "variations": "",
+        "keywords": "",
+        "answer": answer,
+        "language": "en",
+        "priority": "0",
+    }
+    row.update(overrides)
+    return row
+
+
+def _support_faq_import_token(response):
+    match = re.search(
+        r'name="import_token" value="([^"]+)"',
+        response.get_data(as_text=True),
+    )
+    assert match, "preview should include a signed import confirmation token"
+    return match.group(1)
 
 
 def _sign_in_customer(client, app, email="customer@example.test", display_name="Account Holder"):
@@ -2535,6 +2580,296 @@ def test_support_bot_faq_manager_adds_and_matches_approved_answers(support_app):
     )
     assert default_answer.status_code == 201
     assert "Please follow the approved return policy." not in default_answer.json["bot_message"]["body"]
+
+
+def test_support_bot_faq_csv_import_template_and_inactive_drafts(support_app, monkeypatch):
+    from app.models import SupportBotFAQ
+    import app.support.routes as support_routes
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    template = admin.get("/admin/support/knowledge/import/template.csv")
+    assert template.status_code == 200
+    assert template.mimetype == "text/csv"
+    assert "attachment;" in template.headers["Content-Disposition"]
+    assert template.get_data(as_text=True).strip().split(",") == list(_SUPPORT_FAQ_CSV_FIELDS)
+
+    rows = [
+        _support_faq_csv_row(
+            "How much are the socks?",
+            topic="products",
+            answer="Exact answer from the uploaded file.\nSecond line stays unchanged.",
+            variations="How much is one pair?;What is the socks price?",
+            keywords="socks;price",
+            language="en",
+            priority="5",
+        ),
+        _support_faq_csv_row(
+            "Do you deliver?",
+            topic="delivery",
+            answer="Use the delivery answer supplied by the store manager.",
+            variations="Can you bring my order?;Do you offer delivery?",
+            keywords="delivery;shipping",
+            language="multi",
+        ),
+    ]
+    preview = admin.post(
+        "/admin/support/knowledge/import/preview",
+        data={"faq_csv": (BytesIO(_support_faq_csv_text(rows).encode("utf-8")), "faqs.csv")},
+        content_type="multipart/form-data",
+    )
+    assert preview.status_code == 200
+    assert b'data-import-count="total_rows">2</dd>' in preview.data
+    assert b'data-import-count="valid_entries">2</dd>' in preview.data
+    assert b'data-import-count="duplicate_entries">0</dd>' in preview.data
+    assert b'data-import-count="invalid_entries">0</dd>' in preview.data
+    with support_app.app_context():
+        assert SupportBotFAQ.query.count() == 0
+
+    invalidations = []
+    monkeypatch.setattr(
+        support_routes,
+        "invalidate_knowledge_cache",
+        lambda: invalidations.append(True),
+    )
+    imported = admin.post(
+        "/admin/support/knowledge/import/confirm",
+        data={"import_token": _support_faq_import_token(preview)},
+    )
+    assert imported.status_code == 200
+    assert b'data-import-count="imported_entries">2</dd>' in imported.data
+    assert b"Imported 2 FAQs as drafts." in imported.data
+    assert invalidations == [True]
+    with support_app.app_context():
+        faqs = SupportBotFAQ.query.order_by(SupportBotFAQ.question).all()
+        assert len(faqs) == 2
+        by_question = {faq.question: faq for faq in faqs}
+        socks = by_question["How much are the socks?"]
+        assert socks.answer == rows[0]["answer"]
+        assert socks.variations == "How much is one pair?\nWhat is the socks price?"
+        assert socks.keywords == "socks;price"
+        assert socks.priority == 5
+        assert socks.status == "draft"
+        assert socks.active is False
+        assert all(faq.status == "draft" and faq.active is False for faq in faqs)
+
+
+def test_support_bot_faq_csv_preview_skips_existing_and_uploaded_duplicates(support_app):
+    import hashlib
+
+    from app.models import SupportBotFAQ, SupportBotUnknownQuestion
+
+    with support_app.app_context():
+        existing = SupportBotFAQ(
+            title="Verified location",
+            topic="general",
+            question="Where are you located?",
+            answer="Existing verified answer.",
+            status="active",
+            active=True,
+        )
+        unknown = SupportBotUnknownQuestion(
+            question_hash=hashlib.sha256(b"where is my order").hexdigest(),
+            question="Where is my order?",
+            occurrences=3,
+        )
+        db.session.add_all([existing, unknown])
+        db.session.commit()
+        existing_id = existing.id
+        unknown_id = unknown.id
+
+    rows = [
+        _support_faq_csv_row(
+            "WHERE ARE YOU LOCATED?",
+            topic="general",
+            answer="This must not replace the existing answer.",
+        ),
+        _support_faq_csv_row(
+            "Can I collect my order?",
+            topic="orders",
+            answer="The answer supplied for the new question.",
+        ),
+        _support_faq_csv_row(
+            " can i COLLECT my order? ",
+            topic="orders",
+            answer="Duplicate wording must be skipped.",
+        ),
+    ]
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    preview = admin.post(
+        "/admin/support/knowledge/import/preview",
+        data={"faq_csv": (BytesIO(_support_faq_csv_text(rows).encode("utf-8")), "dupes.csv")},
+        content_type="multipart/form-data",
+    )
+    assert preview.status_code == 200
+    assert b'data-import-count="total_rows">3</dd>' in preview.data
+    assert b'data-import-count="valid_entries">1</dd>' in preview.data
+    assert b'data-import-count="duplicate_entries">2</dd>' in preview.data
+    assert b"An FAQ with this question already exists." in preview.data
+    assert b"Duplicate of the valid question in CSV row 3." in preview.data
+
+    token = _support_faq_import_token(preview)
+    imported = admin.post(
+        "/admin/support/knowledge/import/confirm",
+        data={"import_token": token},
+    )
+    assert imported.status_code == 200
+    assert b'data-import-count="imported_entries">1</dd>' in imported.data
+
+    replayed = admin.post(
+        "/admin/support/knowledge/import/confirm",
+        data={"import_token": token},
+    )
+    assert replayed.status_code == 200
+    assert b'data-import-count="imported_entries">0</dd>' in replayed.data
+    with support_app.app_context():
+        assert SupportBotFAQ.query.count() == 2
+        existing = db.session.get(SupportBotFAQ, existing_id)
+        assert existing.answer == "Existing verified answer."
+        assert existing.status == "active"
+        assert existing.active is True
+        unknown = db.session.get(SupportBotUnknownQuestion, unknown_id)
+        assert unknown.question == "Where is my order?"
+        assert unknown.occurrences == 3
+
+
+def test_support_bot_faq_csv_preview_reports_invalid_topic_and_missing_fields(support_app):
+    rows = [
+        _support_faq_csv_row(
+            "Where is the store?",
+            topic="not-a-support-topic",
+            answer="Provided answer.",
+        ),
+        _support_faq_csv_row("", topic="products", answer="Provided answer."),
+        _support_faq_csv_row(
+            "Is this available?",
+            topic="products",
+            answer="",
+        ),
+    ]
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    response = admin.post(
+        "/admin/support/knowledge/import/preview",
+        data={"faq_csv": (BytesIO(_support_faq_csv_text(rows).encode("utf-8")), "invalid.csv")},
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 200
+    assert b'data-import-count="total_rows">3</dd>' in response.data
+    assert b'data-import-count="valid_entries">0</dd>' in response.data
+    assert b'data-import-count="invalid_entries">3</dd>' in response.data
+    assert b"Topic must be one of:" in response.data
+    assert b"Question must contain 1" in response.data
+    assert b"Answer must contain 1" in response.data
+    assert b'name="import_token"' not in response.data
+
+
+def test_support_bot_faq_csv_upload_handles_encoding_malformed_and_oversized_files(support_app):
+    from app.support.routes import _SUPPORT_FAQ_CSV_FIELDS, _SUPPORT_FAQ_CSV_MAX_BYTES
+
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    malformed_csv = (
+        ",".join(_SUPPORT_FAQ_CSV_FIELDS)
+        + '\n"unclosed,products,Question,,keywords,Answer,en,0'
+    ).encode("utf-8")
+    cases = [
+        (b"\xff\xfe\xfa", "encoding.csv", b"CSV must use UTF-8"),
+        (malformed_csv, "malformed.csv", b"Malformed CSV"),
+        (b"x" * (_SUPPORT_FAQ_CSV_MAX_BYTES + 1), "large.csv", b"limited to 256 KiB"),
+    ]
+    for data, filename, expected_message in cases:
+        response = admin.post(
+            "/admin/support/knowledge/import/preview",
+            data={"faq_csv": (BytesIO(data), filename)},
+            content_type="multipart/form-data",
+        )
+        assert response.status_code == 200
+        assert expected_message in response.data
+
+
+def test_support_bot_faq_csv_import_requires_manager_authentication_and_csrf(support_app):
+    from app.models import AdminUser
+
+    anonymous = support_app.test_client()
+    assert anonymous.get("/admin/support/knowledge/import/template.csv").status_code == 302
+    assert anonymous.post("/admin/support/knowledge/import/preview").status_code == 302
+
+    with support_app.app_context():
+        agent = AdminUser(
+            username="faq-csv-agent",
+            password_hash=generate_password_hash("test-password"),
+            role="support_agent",
+        )
+        db.session.add(agent)
+        db.session.commit()
+        agent_id = agent.id
+    support_agent = support_app.test_client()
+    _sign_in(support_agent, str(agent_id))
+    assert support_agent.get("/admin/support/knowledge/import/template.csv").status_code == 403
+
+    support_app.config["WTF_CSRF_ENABLED"] = True
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    page = admin.get("/admin/support/knowledge")
+    assert page.status_code == 200
+    assert b'name="csrf_token"' in page.data
+    rejected = admin.post(
+        "/admin/support/knowledge/import/preview",
+        data={"faq_csv": (BytesIO(_support_faq_csv_text([]).encode("utf-8")), "no-token.csv")},
+        content_type="multipart/form-data",
+    )
+    assert rejected.status_code == 400
+
+
+def test_support_bot_faq_csv_import_rolls_back_the_whole_batch_on_database_failure(
+    support_app, monkeypatch
+):
+    from sqlalchemy import event
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from app.models import SupportBotFAQ
+    import app.support.routes as support_routes
+
+    rows = [
+        _support_faq_csv_row("First entry", topic="general"),
+        _support_faq_csv_row("Trigger database failure", topic="general"),
+    ]
+    admin = support_app.test_client()
+    _sign_in(admin, "1")
+    preview = admin.post(
+        "/admin/support/knowledge/import/preview",
+        data={"faq_csv": (BytesIO(_support_faq_csv_text(rows).encode("utf-8")), "rollback.csv")},
+        content_type="multipart/form-data",
+    )
+    token = _support_faq_import_token(preview)
+    invalidations = []
+    monkeypatch.setattr(
+        support_routes,
+        "invalidate_knowledge_cache",
+        lambda: invalidations.append(True),
+    )
+
+    def fail_after_insert(_mapper, _connection, target):
+        if target.question == "Trigger database failure":
+            raise SQLAlchemyError("forced test failure")
+
+    event.listen(SupportBotFAQ, "after_insert", fail_after_insert)
+    try:
+        response = admin.post(
+            "/admin/support/knowledge/import/confirm",
+            data={"import_token": token},
+        )
+    finally:
+        event.remove(SupportBotFAQ, "after_insert", fail_after_insert)
+
+    assert response.status_code == 200
+    assert b"entire batch was rolled back" in response.data
+    assert b"Successfully imported" in response.data
+    assert invalidations == []
+    with support_app.app_context():
+        assert SupportBotFAQ.query.count() == 0
 
 
 def test_support_bot_retrieves_multilingual_faq_and_records_interaction(support_app):

@@ -166,6 +166,76 @@
     </section>
   </div>
 
+  <section class="support-knowledge-card support-knowledge-importer" aria-labelledby="support-faq-import-title">
+    <div class="support-knowledge-section-heading support-knowledge-import-heading">
+      <div>
+        <h2 id="support-faq-import-title">Bulk import FAQs</h2>
+        <p>Upload a CSV, review every row, then confirm which new entries to add.</p>
+      </div>
+      <a class="support-knowledge-template-link" href="{{ url_for('support_admin.download_support_bot_faq_csv_template') }}">Download CSV template</a>
+    </div>
+    <p class="support-knowledge-import-note">
+      Imported answers are kept exactly as supplied. New entries are always saved as inactive drafts;
+      review them in the FAQ library before activating them. Separate question variations with semicolons
+      or new lines.
+    </p>
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('support_admin.preview_support_bot_faq_csv_import') }}" class="support-knowledge-form support-knowledge-import-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>
+        <span>FAQ CSV file (maximum 256 KiB)</span>
+        <input type="file" name="faq_csv" accept=".csv,text/csv" required>
+      </label>
+      <button class="support-knowledge-primary" type="submit">Preview CSV</button>
+    </form>
+
+    {% if faq_import_report %}
+    <div class="support-knowledge-import-report" aria-live="polite">
+      <div class="support-knowledge-import-report-heading">
+        <h3>{{ "Import results" if faq_import_report.result_message else "CSV preview" }}</h3>
+        <p>{{ "Imported entries remain inactive drafts until reviewed." if faq_import_report.result_message else "Nothing is saved until you confirm the preview." }}</p>
+      </div>
+      <dl class="support-knowledge-import-metrics">
+        <div><dt>Total rows detected</dt><dd data-import-count="total_rows">{{ faq_import_report.total_rows }}</dd></div>
+        <div><dt>Valid entries</dt><dd data-import-count="valid_entries">{{ faq_import_report.valid_entries }}</dd></div>
+        <div><dt>Duplicates</dt><dd data-import-count="duplicate_entries">{{ faq_import_report.duplicate_entries }}</dd></div>
+        <div><dt>Invalid entries</dt><dd data-import-count="invalid_entries">{{ faq_import_report.invalid_entries }}</dd></div>
+        <div><dt>Successfully imported</dt><dd data-import-count="imported_entries">{{ faq_import_report.imported_entries }}</dd></div>
+      </dl>
+      {% if faq_import_report.file_error %}
+      <p class="support-knowledge-import-message is-error" role="alert">{{ faq_import_report.file_error }}</p>
+      {% endif %}
+      {% if faq_import_report.result_message %}
+      <p class="support-knowledge-import-message is-{{ faq_import_report.result_category }}" role="status">{{ faq_import_report.result_message }}</p>
+      {% endif %}
+      {% if faq_import_report.rows %}
+      <div class="support-knowledge-import-rows">
+        <table class="support-knowledge-import-table">
+          <thead><tr><th>CSV row</th><th>Question</th><th>Result</th><th>Details</th></tr></thead>
+          <tbody>
+            {% for row in faq_import_report.rows %}
+            <tr>
+              <td>{{ row.row_number }}</td>
+              <td>{{ row.question }}</td>
+              <td><span class="support-knowledge-import-status is-{{ row.status }}">{{ row.status|title }}</span></td>
+              <td>{% if row.details %}<ul>{% for detail in row.details %}<li>{{ detail }}</li>{% endfor %}</ul>{% else %}Ready to import{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% if faq_import_report.import_token %}
+      <form method="post" action="{{ url_for('support_admin.confirm_support_bot_faq_csv_import') }}" class="support-knowledge-import-confirm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="import_token" value="{{ faq_import_report.import_token }}">
+        <p>Confirm to import {{ faq_import_report.valid_entries }} valid, unique entries as inactive drafts. Duplicate and invalid rows will be skipped.</p>
+        <button class="support-knowledge-primary" type="submit">Confirm import</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
   <section class="support-knowledge-card support-knowledge-unknown" aria-labelledby="support-unknown-title">
     <div class="support-knowledge-section-heading">
       <div>
