@@ -402,8 +402,8 @@
 
 .account-profile-context {
   display: grid;
-  gap: .3rem;
-  margin-bottom: .75rem;
+  gap: .1rem;
+  margin-bottom: .45rem;
   padding: 0 .1rem;
 }
 

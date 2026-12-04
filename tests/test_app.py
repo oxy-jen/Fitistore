@@ -7849,6 +7849,10 @@ def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(cl
     for view in (b"home", b"profile", b"inbox", b"reviews", b"referrals", b"wishlist", b"addresses"):
         assert b'data-account-view="' + view + b'"' in sidebar
     assert b'href="/account/#account-view-profile"' in sidebar
+    assert b"<h1>Customer profile</h1>" in response.data
+    assert b'href="/shop">Browse the shop</a>' in response.data
+    assert b'class="account-profile-breadcrumb"' not in response.data
+    assert b'<p class="account-kicker">Account workspace</p>' not in response.data
     for section in (
         b'data-account-hash="account-orders"',
         b'data-account-hash="account-recent-products"',

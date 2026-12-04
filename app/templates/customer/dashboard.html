@@ -6,9 +6,8 @@
     <main class="customer-account-main account-profile-main">
       <div data-account-home-view role="region" aria-label="Account workspace" tabindex="0">
       <header class="account-profile-context">
-        <nav class="account-profile-breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('customer.dashboard') }}">My account</a><span aria-hidden="true">›</span><span aria-current="page">{{ account.display_name or account.email.split('@', 1)[0] }}</span></nav>
         <div class="account-profile-context-title">
-          <div><p class="account-kicker">Account workspace</p><h1>Account overview</h1></div>
+          <h1>Customer profile</h1>
           <a class="btn primary" href="{{ url_for('public.shop') }}">Browse the shop</a>
         </div>
       </header>
@@ -541,9 +540,10 @@
         });
 
         const restoreFromLocation = () => {
+          const legacyProfileHash = window.location.hash === '#account-details';
           const match = /^#account-view-(profile|inbox|reviews|referrals|wishlist|addresses)$/.exec(window.location.hash);
-          if (match) {
-            if (match[1] === 'profile') {
+          if (legacyProfileHash || match) {
+            if (legacyProfileHash || match[1] === 'profile') {
               showProfile(findLink('profile'));
               return;
             }
