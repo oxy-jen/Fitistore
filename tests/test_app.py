@@ -7825,6 +7825,10 @@ def test_customer_dashboard_activity_uses_owned_order_history_without_internal_n
 
     response = client.get("/account/")
     assert response.status_code == 200
+    assert b"customer-account-profile.css" in response.data
+    assert b"class=\"account-profile-tabs\"" in response.data
+    assert b'href="#account-orders"' in response.data
+    assert b'href="#account-activity"' in response.data
     assert b"Order placed" in response.data
     assert b"Order status updated" in response.data
     assert b"FITY-ACTIVITY-1" in response.data
