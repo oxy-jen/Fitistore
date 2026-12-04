@@ -34,7 +34,9 @@ from app.services.support_bot_engine import (
     compose_knowledge_answer,
     detect_intent,
     detect_language,
+    normalized_text,
     retrieve_knowledge,
+    segment_customer_message,
 )
 
 logger = logging.getLogger(__name__)
@@ -1151,12 +1153,7 @@ def current_support_bot_trace() -> dict:
 
 
 def _record_unknown(question: str, conversation: SupportConversation | None) -> None:
-    safe_question = _PII_EMAIL_RE.sub("[email]", question)
-    safe_question = _PII_ORDER_RE.sub("[order reference]", safe_question)
-    safe_question = _PII_TRACKING_RE.sub("[tracking code]", safe_question)
-    safe_question = _PII_SECRET_RE.sub("[private code]", safe_question)
-    safe_question = _PII_PHONE_RE.sub("[phone]", safe_question)
-    safe_question = " ".join(safe_question.split())[:1000]
+    safe_question = redact_support_text(question, 1000)
     normalized = _normalize(safe_question)
     if len(normalized) < 3 or normalized == "shared an attachment":
         return
@@ -1188,6 +1185,15 @@ def _record_unknown(question: str, conversation: SupportConversation | None) -> 
     except SQLAlchemyError:
         db.session.rollback()
         logger.exception("support_bot_unknown_question_record_failed")
+
+
+def redact_support_text(value: str, limit: int = 2000) -> str:
+    safe_text = _PII_EMAIL_RE.sub("[email]", value or "")
+    safe_text = _PII_ORDER_RE.sub("[order reference]", safe_text)
+    safe_text = _PII_TRACKING_RE.sub("[tracking code]", safe_text)
+    safe_text = _PII_SECRET_RE.sub("[private code]", safe_text)
+    safe_text = _PII_PHONE_RE.sub("[phone]", safe_text)
+    return " ".join(safe_text.split())[:limit]
 
 
 def _current_store_settings() -> ShopSettings | None:
@@ -2129,6 +2135,8 @@ def _contextual_answer(
             current_message_id,
         )
         if answer:
+            _mark_live_data_source("product_catalogue")
+            _mark_live_data_source("inventory")
             return answer
         if _has_any(normalized, ("that one", "this one", "the first", "first one", "the second", "second one")):
             return (
@@ -2147,6 +2155,7 @@ def _answer_support_question(
     conversation: SupportConversation | None = None,
     current_message_id: int | None = None,
     selected_faq_id: int | None = None,
+    _allow_multi_intent: bool = True,
 ) -> tuple[str, list[dict]]:
     normalized = _normalize(question)
     if not normalized:
@@ -2194,6 +2203,19 @@ def _answer_support_question(
         )
     if _is_broad_help_request(question):
         return _HELP_MENU_ANSWER, list(_HELP_MENU_REPLIES)
+
+    if _allow_multi_intent:
+        segments = segment_customer_message(question)
+        if len(segments) > 1:
+            multi_answer = _answer_multi_intent_message(
+                topic,
+                question,
+                segments,
+                conversation=conversation,
+                current_message_id=current_message_id,
+            )
+            if multi_answer:
+                return multi_answer
 
     resolved_topic = _topic_for_question(topic, normalized)
     if resolved_topic == "general":
@@ -2321,6 +2343,292 @@ def _answer_support_question(
         trace["fallback_reason"] = "unknown_question"
     _record_unknown(question, conversation)
     return _unknown_fallback(context.fallback_count)
+
+
+def _answer_multi_intent_message(
+    topic: str,
+    original_message: str,
+    segments: tuple[str, ...],
+    *,
+    conversation: SupportConversation | None,
+    current_message_id: int | None,
+) -> tuple[str, list[dict]] | None:
+    parent_trace = _ACTIVE_TRACE.get()
+    segment_details = []
+    answer_parts: list[tuple[str, str]] = []
+    quick_replies: list[dict] = []
+    seen_segments: dict[str, int] = {}
+    prior_detail_by_key = {}
+    seen_answers = set()
+    seen_faq_ids = set()
+    flattened_matches = []
+    retrieved_faq_ids = []
+    live_data_sources = []
+    conflict_pairs = []
+    confidence_scores = []
+    previous_message_segments = []
+    unresolved_count = 0
+    processed_count = 0
+    has_approved_match = False
+    has_escalated = False
+
+    for index, segment in enumerate(segments):
+        redacted_segment = redact_support_text(segment)
+        segment_key = normalized_text(redacted_segment)
+        prior_index = seen_segments.get(segment_key)
+        if prior_index is not None:
+            prior_detail = prior_detail_by_key.get(segment_key, {})
+            segment_details.append(
+                {
+                    "text": redacted_segment,
+                    "resolved_intents": prior_detail.get("resolved_intents", []),
+                    "candidate_matches": prior_detail.get("candidate_matches", []),
+                    "unresolved": prior_detail.get("unresolved", False),
+                    "reason": "duplicate_segment",
+                    "answer_returned": prior_detail.get("answer_returned", ""),
+                    "duplicate_of": prior_index,
+                    "live_data_sources": prior_detail.get("live_data_sources", []),
+                    "conflicts": prior_detail.get("conflicts", []),
+                    "needs_clarification": prior_detail.get(
+                        "needs_clarification",
+                        False,
+                    ),
+                }
+            )
+            continue
+        seen_segments[segment_key] = index
+        processed_count += 1
+
+        segment_trace: dict[str, Any] = {
+            "topic": topic,
+            "detected_intent": detect_intent(segment, topic),
+            "language": detect_language(segment),
+            "confidence": 0.0,
+            "retrieved_faq_ids": [],
+            "matches": [],
+            "live_data_sources": [],
+            "response_source": "template",
+            "fallback_reason": "",
+            "resolved_faq_id": None,
+            "conflicts": [],
+            "escalated": False,
+        }
+        normalized_segment = normalized_text(segment)
+        segment_words = set(normalized_segment.split())
+        context_used = bool(
+            previous_message_segments
+            and (
+                (
+                    len(segment_words) <= 6
+                    and bool(
+                        segment_words
+                        & {"it", "they", "them", "these", "those", "this", "that", "one"}
+                    )
+                )
+                or normalized_segment in {
+                    "how much",
+                    "how many",
+                    "what price",
+                    "and price",
+                    "price",
+                }
+            )
+        )
+        context_segments = (
+            previous_message_segments[-1:] if context_used else []
+        )
+        question_for_answer = " ".join(context_segments + [segment])
+        trace_token = _ACTIVE_TRACE.set(segment_trace)
+        try:
+            answer, replies = _answer_support_question(
+                topic,
+                question_for_answer,
+                conversation=conversation,
+                current_message_id=current_message_id,
+                _allow_multi_intent=False,
+            )
+        finally:
+            _ACTIVE_TRACE.reset(trace_token)
+
+        reason = str(segment_trace.get("fallback_reason") or "")
+        is_unknown = reason == "unknown_question"
+        is_ambiguous = reason == "ambiguous_knowledge"
+        is_conflicted = reason == "conflicting_approved_knowledge"
+        unresolved = is_unknown or is_ambiguous or is_conflicted
+        if unresolved:
+            unresolved_count += 1
+
+        segment_matches = segment_trace.get("matches", [])
+        segment_resolved_ids = []
+        if not is_ambiguous and not is_conflicted:
+            segment_resolved_ids = [
+                candidate["id"]
+                for candidate in segment_matches
+                if isinstance(candidate.get("id"), int)
+            ]
+        if segment_resolved_ids:
+            has_approved_match = True
+        for faq_id in segment_trace.get("retrieved_faq_ids", []):
+            if isinstance(faq_id, int) and faq_id not in retrieved_faq_ids:
+                retrieved_faq_ids.append(faq_id)
+        for candidate in segment_matches:
+            if candidate not in flattened_matches:
+                flattened_matches.append(candidate)
+        for source in segment_trace.get("live_data_sources", []):
+            if source not in live_data_sources:
+                live_data_sources.append(source)
+        for pair in segment_trace.get("conflicts", []):
+            if pair not in conflict_pairs:
+                conflict_pairs.append(pair)
+        confidence_scores.append(
+            float(segment_trace.get("confidence") or 0)
+        )
+
+        answer_text = redact_support_text(answer, 4000)
+        detail = {
+            "text": redacted_segment,
+            "resolved_intents": [
+                {
+                    "id": candidate["id"],
+                    "title": candidate.get("title") or candidate.get("question", ""),
+                    "question": candidate.get("question", ""),
+                    "score": candidate.get("score", 0),
+                    "action_type": candidate.get("action_type", "answer_only"),
+                }
+                for candidate in segment_matches
+                if candidate.get("id") in segment_resolved_ids
+            ],
+            "candidate_matches": segment_matches,
+            "unresolved": unresolved,
+            "reason": reason or (
+                "answered_with_live_data"
+                if segment_trace.get("live_data_sources")
+                else "answered_by_existing_support_flow"
+            ),
+            "answer_returned": answer_text,
+            "live_data_sources": list(segment_trace.get("live_data_sources", [])),
+            "conflicts": list(segment_trace.get("conflicts", [])),
+            "needs_clarification": is_ambiguous,
+            "context_used": context_used,
+            "context_segments": [
+                redact_support_text(context_segment)
+                for context_segment in context_segments
+            ],
+        }
+        segment_details.append(detail)
+        prior_detail_by_key[segment_key] = detail
+        previous_message_segments.append(segment)
+        has_escalated = has_escalated or bool(segment_trace.get("escalated"))
+
+        if is_unknown:
+            answer_parts.append(
+                (
+                    "",
+                    "I couldn’t confirm this part yet: "
+                    f"“{redacted_segment}”. I’ve noted it for our support team. "
+                    "Would you like customer care to help?",
+                )
+            )
+            replies = list(replies) + [_HUMAN_REPLY]
+        elif answer_text:
+            answer_key = normalized_text(answer_text)
+            new_faq_ids = {
+                faq_id for faq_id in segment_resolved_ids
+                if faq_id not in seen_faq_ids
+            }
+            if answer_key and answer_key not in seen_answers and (
+                not segment_resolved_ids or new_faq_ids
+            ):
+                title = ""
+                if len(segment_resolved_ids) == 1:
+                    title = next(
+                        (
+                            str(candidate.get("title") or candidate.get("question") or "")
+                            for candidate in segment_matches
+                            if candidate.get("id") == segment_resolved_ids[0]
+                        ),
+                        "",
+                    )
+                if not title and segment_trace.get("live_data_sources"):
+                    topic_labels = {
+                        "delivery": "Delivery",
+                        "payments": "Payment",
+                        "orders": "Order",
+                        "products": "Products",
+                        "returns": "Returns",
+                    }
+                    resolved_topic = segment_trace.get("topic")
+                    title = topic_labels.get(
+                        resolved_topic if isinstance(resolved_topic, str) else "",
+                        "Additional information",
+                    )
+                answer_parts.append((title, answer_text))
+                seen_answers.add(answer_key)
+                seen_faq_ids.update(segment_resolved_ids)
+
+        for reply in replies:
+            signature = (
+                reply.get("action", ""),
+                reply.get("message", ""),
+                reply.get("selected_faq_id"),
+                reply.get("label", ""),
+            )
+            if signature not in {
+                (
+                    item.get("action", ""),
+                    item.get("message", ""),
+                    item.get("selected_faq_id"),
+                    item.get("label", ""),
+                )
+                for item in quick_replies
+            }:
+                quick_replies.append(reply)
+
+    if not answer_parts:
+        return None
+
+    formatted_parts = []
+    for title, answer in answer_parts:
+        formatted_parts.append(f"{title}:\n{answer}" if title else answer)
+    composed_answer = "\n\n".join(formatted_parts)
+    if parent_trace is not None:
+        parent_trace["detected_intent"] = "multi_intent"
+        parent_trace["segments"] = {
+            "original_message": redact_support_text(original_message),
+            "items": segment_details,
+        }
+        parent_trace["matches"] = flattened_matches[:40]
+        parent_trace["retrieved_faq_ids"] = retrieved_faq_ids[:10]
+        parent_trace["confidence"] = max(confidence_scores, default=0.0)
+        parent_trace["conflicts"] = conflict_pairs[:10]
+        parent_trace["resolved_faq_id"] = (
+            retrieved_faq_ids[0] if len(retrieved_faq_ids) == 1 else None
+        )
+        parent_trace["live_data_sources"] = live_data_sources[:10]
+        parent_trace["fallback_reason"] = (
+            "partial_unknown_question"
+            if any(item["reason"] == "unknown_question" for item in segment_details)
+            and unresolved_count < processed_count
+            else "unknown_question"
+            if any(item["reason"] == "unknown_question" for item in segment_details)
+            else "ambiguous_knowledge"
+            if any(item["reason"] == "ambiguous_knowledge" for item in segment_details)
+            else "conflicting_approved_knowledge"
+            if any(
+                item["reason"] == "conflicting_approved_knowledge"
+                for item in segment_details
+            )
+            else ""
+        )
+        parent_trace["response_source"] = (
+            "approved_knowledge"
+            if has_approved_match
+            else "live_data"
+            if live_data_sources
+            else "fallback"
+        )
+        parent_trace["escalated"] = has_escalated
+    return composed_answer, quick_replies[:10]
 
 
 def answer_support_question(

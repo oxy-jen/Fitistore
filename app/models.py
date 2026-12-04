@@ -1584,6 +1584,7 @@ class SupportBotInteraction(db.Model):
     language = db.Column(db.String(16), nullable=False, default="unknown")
     confidence = db.Column(db.Float, nullable=False, default=0)
     retrieved_faq_ids = db.Column(db.JSON, nullable=False, default=list)
+    resolution_details = deferred(db.Column(db.JSON, nullable=True))
     resolved_faq_id = deferred(
         db.Column(
             db.Integer,

@@ -53,9 +53,31 @@ def find_active_variation_conflicts(
     if exclude_faq_id is not None:
         active_faqs = active_faqs.filter(SupportBotFAQ.id != exclude_faq_id)
 
+    active_entries = active_faqs.all()
+    active_faq_ids = [faq.id for faq in active_entries]
+    canonical_variations: dict[int, list[str]] = {}
+    if active_faq_ids:
+        for variation in SupportBotFAQVariation.query.filter(
+            SupportBotFAQVariation.faq_id.in_(active_faq_ids),
+            SupportBotFAQVariation.status == "active",
+        ).all():
+            canonical_variations.setdefault(variation.faq_id, []).append(
+                variation.question
+            )
+
     conflicts = []
-    for faq in active_faqs.all():
-        for variation in faq_question_variations(faq.question, faq.variations):
+    for faq in active_entries:
+        existing_variations = faq_question_variations(
+            faq.question,
+            faq.variations,
+        )
+        existing_variations.extend(
+            faq_question_variations(
+                "",
+                "\n".join(canonical_variations.get(faq.id, [])),
+            )
+        )
+        for variation in existing_variations:
             normalized = variation["normalized_question"]
             if normalized in candidate_questions:
                 conflicts.append(

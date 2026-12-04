@@ -48,10 +48,10 @@
           <svg aria-hidden="true"><use href="#icon-refresh"></use></svg><span>Relationships</span>
         </button>
         <p class="support-knowledge-nav-heading">REVIEW &amp; TOOLS</p>
-        <button type="button" data-support-knowledge-target="support-knowledge-review" aria-controls="support-knowledge-review">
-          <svg aria-hidden="true"><use href="#icon-checkout"></use></svg><span>Conversation review</span>
-        </button>
         {% endif %}
+        <button type="button" data-support-knowledge-target="support-knowledge-review" aria-controls="support-knowledge-review">
+          <svg aria-hidden="true"><use href="#icon-checkout"></use></svg><span>Message investigation</span>
+        </button>
         <button type="button" data-support-knowledge-target="support-knowledge-playground" aria-controls="support-knowledge-playground">
           <svg aria-hidden="true"><use href="#icon-search"></use></svg><span>Retrieval playground</span>
         </button>
@@ -354,7 +354,15 @@
             <summary>Canonical questions ({{ faq.canonical_question_variations|length }})</summary>
             <ul>
               {% for variation in faq.canonical_question_variations %}
-              <li>{{ variation.question }} · {{ variation.status|title }}{% if variation.is_primary %} · primary{% endif %}</li>
+              <li>
+                {{ variation.question }} · {{ variation.status|title }}{% if variation.is_primary %} · primary{% endif %}
+                {% if variation.status == "draft" and not is_knowledge_trainer %}
+                <form method="post" action="{{ url_for('support_admin.approve_support_bot_faq_variation', variation_id=variation.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit">Review and approve variation</button>
+                </form>
+                {% endif %}
+              </li>
               {% endfor %}
             </ul>
           </details>
@@ -714,12 +722,11 @@
   </section>
   {% endif %}
 
-  {% if not is_knowledge_trainer %}
   <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-review" data-support-knowledge-panel aria-labelledby="support-conversation-training-title">
     <div class="support-knowledge-section-heading">
       <div>
-        <h2 id="support-conversation-training-title">Conversation review &amp; training</h2>
-        <p>Review recent assistant replies, label quality, and prepare redacted training drafts.</p>
+        <h2 id="support-conversation-training-title">Message investigation &amp; training</h2>
+        <p>{% if is_knowledge_trainer %}Review redacted message-level diagnostics and propose question variations. This does not grant access to customer conversations.{% else %}Review the original message, extracted needs, intent matches, and assistant reply.{% endif %}</p>
       </div>
     </div>
     {% if interactions %}
@@ -734,9 +741,92 @@
           {% if feedback %}<span class="support-knowledge-status is-reviewed">{{ feedback.label|replace("_", " ")|title }}</span>{% endif %}
         </summary>
         <div class="support-knowledge-interaction-body">
+          {% if is_knowledge_trainer %}
+          <p><strong>Customer message (redacted)</strong><br>{{ interaction_text_by_id[interaction.id].customer }}</p>
+          <p><strong>Assistant reply (redacted)</strong><br>{{ interaction_text_by_id[interaction.id].assistant }}</p>
+          {% else %}
           <p><strong>Customer</strong><br>{{ interaction.customer_message.body }}</p>
           <p><strong>Assistant</strong><br>{{ interaction.bot_message.body }}</p>
+          {% endif %}
           <p class="support-knowledge-meta">Source: {{ interaction.response_source }}{% if interaction.fallback_reason %} · {{ interaction.fallback_reason|replace("_", " ") }}{% endif %} · {{ interaction.latency_ms }} ms</p>
+          {% if interaction_details_available and interaction.resolution_details %}
+          {% set investigation = interaction.resolution_details %}
+          <div class="support-knowledge-investigation">
+            <h3>Message understanding</h3>
+            <p><strong>Original customer message</strong><br>{% if is_knowledge_trainer %}{{ investigation.original_message }}{% else %}{{ interaction.customer_message.body }}{% endif %}</p>
+            {% for segment in investigation["items"] %}
+            <article class="support-knowledge-investigation-segment">
+              <h4>Need {{ loop.index }}{% if segment.duplicate_of is defined %} · duplicate of need {{ segment.duplicate_of + 1 }}{% endif %}</h4>
+              <p><strong>Extracted segment</strong><br>{{ segment.text }}</p>
+              {% if segment.resolved_intents %}
+              <p><strong>Resolved canonical intents</strong></p>
+              <ul>
+                {% for intent in segment.resolved_intents %}
+                <li>{{ intent.title }} · {{ (intent.score * 100)|round|int }}% confidence · {{ intent.action_type|replace("_", " ") }}</li>
+                {% endfor %}
+              </ul>
+              {% endif %}
+              {% if segment.candidate_matches %}
+              <p><strong>Suggested matches</strong></p>
+              <ul>
+                {% for candidate in segment.candidate_matches %}
+                <li>
+                  <strong>{{ candidate.title }}</strong> · {{ (candidate.score * 100)|round|int }}% · {{ candidate.match_method }}
+                  {% if candidate.matched_phrase %}<br>Matched phrase: {{ candidate.matched_phrase }}{% endif %}
+                  {% if candidate.matched_keywords %}<br>Matched keywords: {{ candidate.matched_keywords|join(", ") }}{% endif %}
+                  {% if candidate.match_explanation %}<br>{{ candidate.match_explanation }}{% endif %}
+                  {% if candidate.answer %}<br><span class="support-knowledge-note">Approved answer: {{ candidate.answer }}</span>{% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+              {% endif %}
+              {% if segment.unresolved %}
+              <p class="support-knowledge-note"><strong>Not fully answered:</strong> {{ segment.reason|replace("_", " ") }}</p>
+              {% elif segment.reason and segment.reason not in ["answered_by_existing_support_flow", "duplicate_segment"] %}
+              <p class="support-knowledge-note">Resolution: {{ segment.reason|replace("_", " ") }}</p>
+              {% endif %}
+              {% if segment.answer_returned %}<p><strong>Answer returned for this need</strong><br>{{ segment.answer_returned }}</p>{% endif %}
+              {% if segment.duplicate_of is not defined %}
+              <details class="support-knowledge-action">
+                <summary>Propose this wording as a question variation</summary>
+                <form method="post" action="{{ url_for('support_admin.propose_support_bot_faq_variation', interaction_id=interaction.id) }}" class="support-knowledge-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="segment_index" value="{{ loop.index0 }}">
+                  <label><span>Attach to active intent</span>
+                    <select name="faq_id" required>
+                      {% for faq in active_faqs %}
+                      <option value="{{ faq.id }}">{{ faq.title or faq.question }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <p class="support-knowledge-note">This creates a draft variation. It will not affect customer replies until a manager reviews and approves it.</p>
+                  <button type="submit">Propose variation</button>
+                </form>
+              </details>
+              {% if segment.candidate_matches %}
+              <details class="support-knowledge-action">
+                <summary>Mark an intent match as incorrect</summary>
+                <form method="post" action="{{ url_for('support_admin.report_support_bot_mapping_issue', interaction_id=interaction.id) }}" class="support-knowledge-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="segment_index" value="{{ loop.index0 }}">
+                  <label><span>Match to report</span>
+                    <select name="faq_id" required>
+                      {% for candidate in segment.candidate_matches %}
+                      <option value="{{ candidate.id }}">{{ candidate.title }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label><span>Correction note (optional)</span><input name="reason" maxlength="500"></label>
+                  <button type="submit">Record incorrect match</button>
+                </form>
+              </details>
+              {% endif %}
+              {% endif %}
+            </article>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% if not is_knowledge_trainer %}
           <form method="post" action="{{ url_for('support_admin.label_support_bot_response', message_id=interaction.bot_message_id) }}" class="support-knowledge-form support-knowledge-feedback-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label><span>Review label</span>
@@ -763,13 +853,13 @@
               <button type="submit">Save draft for approval</button>
             </form>
           </details>
+          {% endif %}
         </div>
       </details>
       {% endfor %}
     </div>
     {% else %}<p class="support-knowledge-empty">No bot interactions have been recorded yet.</p>{% endif %}
   </section>
-  {% endif %}
 
   <section class="support-knowledge-panel support-knowledge-card" id="support-knowledge-playground" data-support-knowledge-panel aria-labelledby="support-playground-title">
     <h2 id="support-playground-title">Retrieval playground</h2>

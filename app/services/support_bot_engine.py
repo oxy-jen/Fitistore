@@ -40,6 +40,7 @@ _PRIVATE_VALUE_RE = re.compile(
 _TRANSLATIONS = {
     "bei gani": "price",
     "ni how much": "how much",
+    "ngapi": "how much",
     "mko na": "do you have",
     "mna": "do you",
     "unauza": "do you sell",
@@ -83,6 +84,32 @@ _INTENT_TERMS = {
     "delivery": {"delivery", "deliver", "shipping", "collect", "collection"},
     "returns": {"return", "returns", "exchange", "refund", "damaged"},
 }
+_MESSAGE_REQUEST_START_RE = re.compile(
+    r"^(?:how\s+(?:much|many|long|do|does|can|will)\b|what\b|which\b|where\b|"
+    r"price\b|cost\b|delivery\b|payment\b|return\b|"
+    r"do\s+you\b|does\s+(?:it|your|the)\b|can\s+(?:i|you)\b|could\s+(?:i|you)\b|"
+    r"would\s+(?:i|you)\b|will\s+(?:i|you)\b|is\s+(?:there|it)\b|are\s+there\b|"
+    r"whether\b|if\s+you\b|not\s+sure\b|i\s+(?:want|need|wonder)\b|"
+    r"i(?:'m| am)\s+(?:not\s+sure|wondering)\b)",
+    re.I,
+)
+_MESSAGE_SEGMENT_BOUNDARY_RE = re.compile(
+    r"(?P<sentence>[.!?;]+)\s*|"
+    r"(?P<comma>,)\s*|"
+    r"\s+(?P<joiner>and|but|also|plus|then|or|na)\s+|"
+    r"\s+(?=(?:how\s+(?:much|many|long)|what|which|where|do\s+you|"
+    r"does\s+(?:it|your|the)|can\s+(?:i|you)|could\s+(?:i|you)|"
+    r"would\s+(?:i|you)|will\s+(?:i|you)|is\s+(?:there|it)|are\s+there|"
+    r"whether|bei|gharama|ngapi|"
+    r"i(?:'m| am)\s+(?:not\s+sure|wondering))\b)",
+    re.I,
+)
+_MESSAGE_GREETING_RE = re.compile(
+    r"^(?:(?:hi|hello|hey|good morning|good afternoon|good evening)"
+    r"\b[,\s.!?]*)+",
+    re.I,
+)
+_MAX_MESSAGE_SEGMENTS = 8
 _CACHE_LOCK = threading.RLock()
 _CACHE_TTL_SECONDS = 30.0
 _CACHE_MAX_ENTRIES = 2000
@@ -124,6 +151,9 @@ class KnowledgeMatch:
     match_method: str
     relationship_type: str = ""
     action_type: str = "answer_only"
+    matched_phrase: str = ""
+    matched_keywords: tuple[str, ...] = ()
+    match_explanation: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -138,6 +168,9 @@ class KnowledgeMatch:
             "match_method": self.match_method,
             "relationship_type": self.relationship_type,
             "action_type": self.action_type,
+            "matched_phrase": self.matched_phrase,
+            "matched_keywords": list(self.matched_keywords),
+            "match_explanation": self.match_explanation,
         }
 
 
@@ -373,6 +406,158 @@ def normalized_text(value: str) -> str:
             text,
         )
     return _TOKEN_RE.sub(" ", text).strip()
+
+
+def _is_message_request_start(value: str) -> bool:
+    normalized = normalized_text(value)
+    normalized = re.sub(
+        r"^(?:and|but|also|plus|then|na)\s+",
+        "",
+        normalized,
+    )
+    return bool(_MESSAGE_REQUEST_START_RE.match(normalized))
+
+
+def segment_customer_message(message: str) -> tuple[str, ...]:
+    original = " ".join((message or "").split())
+    if not original:
+        return ()
+    text = _MESSAGE_GREETING_RE.sub("", original).strip()
+    if not text:
+        return (original,)
+
+    segments = []
+    start = 0
+    for boundary in _MESSAGE_SEGMENT_BOUNDARY_RE.finditer(text):
+        if len(segments) >= _MAX_MESSAGE_SEGMENTS - 1:
+            break
+        left = text[start:boundary.start()].strip(" ,;")
+        right = text[boundary.end():].lstrip()
+        next_start = boundary.end()
+        if not left or not right:
+            continue
+        sentence_boundary = boundary.group("sentence")
+        comma_boundary = boundary.group("comma")
+        joiner = boundary.group("joiner")
+        if sentence_boundary:
+            leading_joiner = re.match(
+                r"^(?:and|but|also|plus|then|na)\b[,\s]*",
+                right,
+                re.I,
+            )
+            request = (
+                right[leading_joiner.end():]
+                if leading_joiner
+                else right
+            )
+            should_split = (
+                ";" in sentence_boundary
+                or _is_message_request_start(request)
+            )
+            if should_split and leading_joiner:
+                next_start += leading_joiner.end()
+            left = text[start:boundary.end()].strip()
+        elif comma_boundary:
+            should_split = _is_message_request_start(right)
+            if should_split:
+                left = text[start:boundary.start()].strip() + comma_boundary
+        elif joiner:
+            should_split = (
+                joiner.casefold() == "but"
+                or _is_message_request_start(right)
+            )
+        else:
+            left_normalized = normalized_text(left)
+            embedded_question = bool(
+                re.search(
+                    r"\b(?:know|ask|wonder|check|tell me|find out|learn|"
+                    r"how much|how many|how long|what|which|where|whether|"
+                    r"do you|does it|does your|can i|can you|could i|could you|"
+                    r"would i|would you|will i|will you)\s*$|"
+                    r"\bnot$",
+                    left_normalized,
+                )
+            )
+            question_prefix = bool(
+                re.fullmatch(
+                    r"(?:how|what|where|which|who|do|does|can|could|would|will|"
+                    r"is|are)(?:\s+(?:much|many|long|do|does|can|you|i|it|your|the))?",
+                    left_normalized,
+                )
+            )
+            should_split = (
+                _is_message_request_start(right)
+                and not embedded_question
+                and not question_prefix
+            )
+
+        if should_split:
+            if left:
+                segments.append(left)
+            start = next_start
+
+    tail = text[start:].strip(" ,;")
+    if tail:
+        segments.append(tail)
+    if len(segments) <= 1:
+        return (original,)
+    return tuple(segment for segment in segments if segment)
+
+
+def _match_evidence(
+    question: str,
+    entry: dict,
+    method: str,
+) -> tuple[str, tuple[str, ...], str]:
+    query = normalized_text(question)
+    query_tokens = set(query.split())
+    phrases = (entry["question"], *entry["variations"])
+    matched_phrase = ""
+    matched_keywords = tuple(
+        keyword
+        for keyword in entry["keywords"]
+        if normalized_text(keyword)
+        and (
+            normalized_text(keyword) in query
+            or set(normalized_text(keyword).split()).issubset(query_tokens)
+        )
+    )
+    for phrase in phrases:
+        normalized_phrase = normalized_text(phrase)
+        if normalized_phrase and (
+            normalized_phrase == query
+            or f" {normalized_phrase} " in f" {query} "
+        ):
+            matched_phrase = phrase
+            break
+    if not matched_phrase and method not in {"semantic", "related"}:
+        best_overlap = 0
+        for phrase in phrases:
+            overlap = len(
+                set(normalized_text(phrase).split()) & query_tokens
+            )
+            if overlap > best_overlap:
+                matched_phrase = phrase
+                best_overlap = overlap
+    if method == "semantic":
+        explanation = "Semantic similarity to approved canonical knowledge."
+    elif method == "related":
+        explanation = "Included through an approved knowledge relationship."
+    elif matched_keywords:
+        explanation = (
+            "Matched approved keyword(s): "
+            + ", ".join(matched_keywords)
+            + "."
+        )
+    elif matched_phrase:
+        explanation = (
+            "Matched an approved question or variation using "
+            + method
+            + " evidence."
+        )
+    else:
+        explanation = "Matched approved canonical knowledge using " + method + " evidence."
+    return matched_phrase, matched_keywords, explanation
 
 
 def detect_language(value: str) -> str:
@@ -680,8 +865,7 @@ def _is_compound_question(question: str) -> bool:
 
 
 def _is_multi_intent_question(question: str) -> bool:
-    words = set(_TOKEN_RE.sub(" ", (question or "").casefold()).split())
-    return bool(words & {"and", "also", "plus", "then"}) or "," in question
+    return len(segment_customer_message(question)) > 1
 
 
 def retrieve_knowledge(
@@ -766,6 +950,36 @@ def retrieve_knowledge(
         if values[0] >= float(threshold)
     }
     direct_matching = dict(matching)
+    if not _is_multi_intent_question(question) and len(matching) > 1:
+        ranked_direct = sorted(
+            matching.items(),
+            key=lambda item: (
+                item[1][0],
+                entry_by_id[item[0]]["priority"],
+                item[0],
+            ),
+            reverse=True,
+        )
+        best_id, (best_score, _) = ranked_direct[0]
+        second_score = ranked_direct[1][1][0]
+        if best_score >= 0.82 and best_score - second_score > 0.06:
+            conflicting_ids = {
+                relation["target_id"]
+                if relation["source_id"] == best_id
+                else relation["source_id"]
+                for relation in relationships
+                if relation["type"] == "contradicts"
+                and best_id in {
+                    relation["source_id"],
+                    relation["target_id"],
+                }
+            }
+            retained_ids = {best_id} | conflicting_ids
+            matching = {
+                faq_id: values
+                for faq_id, values in matching.items()
+                if faq_id in retained_ids
+            }
     conflict_pairs: set[tuple[int, int]] = set()
     for relation in relationships:
         source_id = relation["source_id"]
@@ -813,6 +1027,13 @@ def retrieve_knowledge(
             ),
             "",
         )
+        matched_phrase, matched_keywords, explanation = _match_evidence(
+            question,
+            entry,
+            method,
+        )
+        if relationship_type:
+            explanation += f" Relationship: {relationship_type.replace('_', ' ')}."
         return KnowledgeMatch(
             faq_id=faq_id,
             title=entry["title"],
@@ -825,6 +1046,9 @@ def retrieve_knowledge(
             match_method=method,
             action_type=entry["action_type"],
             relationship_type=relationship_type,
+            matched_phrase=matched_phrase,
+            matched_keywords=matched_keywords,
+            match_explanation=explanation,
         )
 
     selected_matches = tuple(

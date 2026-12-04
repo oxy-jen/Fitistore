@@ -789,6 +789,9 @@ def register_cli(app: Flask):
                     "INTEGER REFERENCES support_bot_faq(id) ON DELETE SET NULL"
                 ),
             },
+            "support_bot_interaction": {
+                "resolution_details": "JSON",
+            },
         }
         new_models = (
             SupportBotKnowledgeRelationship,
@@ -832,7 +835,16 @@ def register_cli(app: Flask):
                         / "migrations"
                         / "20261204_support_bot_canonical_knowledge.sql"
                     )
-                    for path in (migration_path, canonical_migration_path):
+                    multi_intent_migration_path = (
+                        Path(__file__).resolve().parent.parent
+                        / "migrations"
+                        / "20261205_support_bot_multi_intent.sql"
+                    )
+                    for path in (
+                        migration_path,
+                        canonical_migration_path,
+                        multi_intent_migration_path,
+                    ):
                         statements = [
                             statement.strip()
                             for statement in path.read_text(encoding="utf-8").split(";")
@@ -842,6 +854,8 @@ def register_cli(app: Flask):
                             connection.execute(text(statement))
                 else:
                     for table_name, columns in added_columns.items():
+                        if not inspect(connection).has_table(table_name):
+                            continue
                         existing_columns = {
                             column["name"]
                             for column in inspect(connection).get_columns(table_name)
@@ -881,6 +895,13 @@ def register_cli(app: Flask):
                                 "ALTER TABLE support_bot_interaction ADD COLUMN "
                                 "resolved_faq_id INTEGER REFERENCES support_bot_faq(id) "
                                 "ON DELETE SET NULL"
+                            )
+                        )
+                    if "resolution_details" not in interaction_columns:
+                        connection.execute(
+                            text(
+                                "ALTER TABLE support_bot_interaction ADD COLUMN "
+                                "resolution_details JSON"
                             )
                         )
                     connection.execute(

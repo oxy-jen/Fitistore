@@ -144,6 +144,33 @@ def _reply_to_chat(client, conversation_id, body, client_message_id=None):
     )
 
 
+def _seed_active_support_faqs(app, entries):
+    from app.models import SupportBotFAQ
+    from app.services.support_bot_engine import invalidate_knowledge_cache
+
+    with app.app_context():
+        faqs = [
+            SupportBotFAQ(
+                title=entry["title"],
+                topic=entry.get("topic", "general"),
+                question=entry["question"],
+                variations=entry.get("variations", ""),
+                keywords=entry.get("keywords", ""),
+                answer=entry["answer"],
+                language="en",
+                status="active",
+                active=True,
+                action_type=entry.get("action_type", "answer_only"),
+            )
+            for entry in entries
+        ]
+        db.session.add_all(faqs)
+        db.session.commit()
+        faq_ids = {faq.question: faq.id for faq in faqs}
+        invalidate_knowledge_cache()
+    return faq_ids
+
+
 def _image_bytes(image_format="PNG", size=(2, 2)):
     from PIL import Image
 
@@ -3393,6 +3420,509 @@ def test_support_bot_multilingual_evaluation_cases(support_app):
             assert result["answer"] == f"Approved answer for {case['topic']}."
 
 
+def test_support_bot_composes_three_and_five_intents_from_one_message(support_app):
+    from app.models import SupportBotInteraction
+
+    entries = [
+        {
+            "title": "Gift vouchers",
+            "question": "How do I redeem a gift voucher?",
+            "answer": "Enter the voucher code at checkout.",
+        },
+        {
+            "title": "Gift wrapping",
+            "question": "Can you wrap my order as a gift?",
+            "answer": "Gift wrapping is available at checkout.",
+        },
+        {
+            "title": "Product care",
+            "question": "Where can I find the product care guide?",
+            "answer": "The care guide is on each product page.",
+        },
+        {
+            "title": "Referral rewards",
+            "question": "How does the referral reward work?",
+            "answer": "Referral rewards are credited after the referred order qualifies.",
+        },
+        {
+            "title": "Reusable packaging",
+            "question": "Do you offer reusable packaging?",
+            "answer": "Reusable packaging is available for selected products.",
+        },
+        {
+            "title": "Gift notes",
+            "question": "Can I add a gift note to my order?",
+            "answer": "Add your gift note in the order notes at checkout.",
+        },
+    ]
+    faq_ids = _seed_active_support_faqs(support_app, entries)
+    messages = (
+        (
+            "How do I redeem a gift voucher?; Can you wrap my order as a gift?; "
+            "Where can I find the product care guide?",
+            entries[:3],
+        ),
+        (
+            "How does the referral reward work?; Do you offer reusable packaging?; "
+            "Can I add a gift note to my order?; Can you wrap my order as a gift?; "
+            "Where can I find the product care guide?",
+            entries[1:],
+        ),
+    )
+
+    for index, (message, expected_entries) in enumerate(messages):
+        customer = support_app.test_client()
+        _sign_in_customer(
+            customer,
+            support_app,
+            email=f"multi-intent-{index}@example.test",
+        )
+        started = _start_chat(customer, topic="general", body=message)
+        assert started.status_code == 201
+        answer = started.json["bot_message"]["body"]
+        for entry in expected_entries:
+            assert entry["answer"] in answer
+
+        with support_app.app_context():
+            interaction = SupportBotInteraction.query.order_by(
+                SupportBotInteraction.id.desc()
+            ).first()
+            details = interaction.resolution_details
+            assert len(details["items"]) == len(expected_entries)
+            assert set(interaction.retrieved_faq_ids) == {
+                faq_ids[entry["question"]]
+                for entry in expected_entries
+            }
+            assert all(
+                item["resolved_intents"]
+                for item in details["items"]
+            )
+
+
+def test_support_bot_deduplicates_repeated_needs_and_keeps_partial_answers(support_app):
+    from app.models import SupportBotInteraction, SupportBotUnknownQuestion
+
+    known_question = "How do I redeem a gift voucher?"
+    known_answer = "Enter the voucher code at checkout."
+    _seed_active_support_faqs(
+        support_app,
+        [
+            {
+                "title": "Gift vouchers",
+                "question": known_question,
+                "answer": known_answer,
+            }
+        ],
+    )
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    message = (
+        f"{known_question}; {known_question}; "
+        "Do you sponsor local community events?"
+    )
+    started = _start_chat(customer, topic="general", body=message)
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert answer.count(known_answer) == 1
+    assert "I couldn’t confirm this part yet" in answer
+    assert "Do you sponsor local community events?" in answer
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        details = interaction.resolution_details
+        assert len(details["items"]) == 3
+        assert details["items"][1]["reason"] == "duplicate_segment"
+        assert details["items"][1]["duplicate_of"] == 0
+        assert details["items"][2]["unresolved"] is True
+        assert details["items"][2]["reason"] == "unknown_question"
+        unknown = SupportBotUnknownQuestion.query.one()
+        assert "Do you sponsor local community events?" in unknown.question
+
+
+def test_support_bot_handles_informal_typos_and_missing_punctuation(support_app):
+    from app.models import SupportBotInteraction
+    from app.services.support_bot_engine import segment_customer_message
+
+    return_answer = "Returns can be requested within 14 days."
+    wrapping_answer = "Gift wrapping is available at checkout."
+    _seed_active_support_faqs(
+        support_app,
+        [
+            {
+                "title": "Returns",
+                "question": "How do I return a product?",
+                "answer": return_answer,
+            },
+            {
+                "title": "Gift wrapping",
+                "question": "Can you wrap my order as a gift?",
+                "answer": wrapping_answer,
+            },
+        ],
+    )
+    informal_segments = segment_customer_message(
+        "Mna deliver to Rongai, bei gani?"
+    )
+    assert len(informal_segments) == 2
+    assert segment_customer_message(
+        "I want to know what your delivery costs."
+    ) == ("I want to know what your delivery costs.",)
+    assert segment_customer_message("How much does it cost?") == (
+        "How much does it cost?",
+    )
+    assert len(
+        segment_customer_message(
+            "; ".join(["How do I return a product?"] * 12)
+        )
+    ) == 8
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=(
+            "How do I retun a product and can you wrap my order as a gift"
+        ),
+    )
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert return_answer in answer
+    assert wrapping_answer in answer
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        assert len(interaction.resolution_details["items"]) == 2
+
+
+def test_support_bot_uses_live_product_data_inside_multi_intent_reply(support_app):
+    from app.models import Category, Product, SupportBotInteraction
+
+    _seed_active_support_faqs(
+        support_app,
+        [
+            {
+                "title": "Gift vouchers",
+                "question": "How do I redeem a gift voucher?",
+                "answer": "Enter the voucher code at checkout.",
+            }
+        ],
+    )
+    with support_app.app_context():
+        category = Category(name="Accessories", slug="accessories")
+        db.session.add(category)
+        db.session.flush()
+        db.session.add(
+            Product(
+                name="Ankle Socks",
+                slug="ankle-socks",
+                category_id=category.id,
+                price_cents=9000,
+                stock_quantity=7,
+            )
+        )
+        db.session.commit()
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body="Show me Ankle Socks and how do I redeem a gift voucher?",
+    )
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert "Ankle Socks" in answer
+    assert "KSh 90" in answer
+    assert "Enter the voucher code at checkout." in answer
+    assert started.json["bot_message"]["product_cards"][0]["name"] == "Ankle Socks"
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        details = interaction.resolution_details
+        assert "product_catalogue" in interaction.live_data_sources
+        assert any(
+            "product_catalogue" in item["live_data_sources"]
+            for item in details["items"]
+        )
+
+    followup_customer = support_app.test_client()
+    _sign_in_customer(
+        followup_customer,
+        support_app,
+        email="multi-product-context@example.test",
+    )
+    followup = _start_chat(
+        followup_customer,
+        topic="general",
+        body="Show me Ankle Socks and how much is it?",
+    )
+    assert followup.status_code == 201
+    assert "KSh 90" in followup.json["bot_message"]["body"]
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.order_by(
+            SupportBotInteraction.id.desc()
+        ).first()
+        second_need = interaction.resolution_details["items"][1]
+        assert second_need["context_used"] is True
+        assert second_need["context_segments"] == ["Show me Ankle Socks"]
+
+
+def test_multi_intent_order_lookup_keeps_existing_verification_gate(support_app):
+    _seed_active_support_faqs(
+        support_app,
+        [
+            {
+                "title": "Gift vouchers",
+                "question": "How do I redeem a gift voucher?",
+                "answer": "Enter the voucher code at checkout.",
+            }
+        ],
+    )
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=(
+            "Where is my order and how do I redeem a gift voucher?"
+        ),
+    )
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert "Please enter your order reference" in answer
+    assert "verify the order" in answer
+    assert "Enter the voucher code at checkout." in answer
+    assert "Order Reference:" not in answer
+    assert "Private Tracking Code:" not in answer
+
+
+def test_multi_intent_conflict_is_limited_to_its_segment(support_app):
+    from app.models import (
+        SupportBotFAQ,
+        SupportBotInteraction,
+        SupportBotKnowledgeRelationship,
+    )
+    from app.services.support_bot_engine import invalidate_knowledge_cache
+
+    conflict_question = "How do I redeem a gift voucher?"
+    with support_app.app_context():
+        conflicting_faqs = [
+            SupportBotFAQ(
+                title="Gift voucher policy A",
+                topic="general",
+                question=conflict_question,
+                answer="Use the voucher at checkout.",
+                language="en",
+                status="active",
+                active=True,
+            ),
+            SupportBotFAQ(
+                title="Gift voucher policy B",
+                topic="general",
+                question=conflict_question,
+                answer="Contact customer care before using the voucher.",
+                language="en",
+                status="active",
+                active=True,
+            ),
+        ]
+        gift_wrapping_faq = SupportBotFAQ(
+            title="Gift wrapping",
+            topic="general",
+            question="Can you wrap my order as a gift?",
+            answer="Gift wrapping is available at checkout.",
+            language="en",
+            status="active",
+            active=True,
+        )
+        db.session.add_all([*conflicting_faqs, gift_wrapping_faq])
+        db.session.flush()
+        db.session.add(
+            SupportBotKnowledgeRelationship(
+                source_faq_id=conflicting_faqs[0].id,
+                target_faq_id=conflicting_faqs[1].id,
+                relationship_type="contradicts",
+            )
+        )
+        db.session.commit()
+        invalidate_knowledge_cache()
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=f"{conflict_question}; Can you wrap my order as a gift?",
+    )
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert "conflicting approved information" in answer
+    assert "Gift wrapping is available at checkout." in answer
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        first_need, second_need = interaction.resolution_details["items"]
+        assert first_need["reason"] == "conflicting_approved_knowledge"
+        assert first_need["unresolved"] is True
+        assert second_need["unresolved"] is False
+
+
+def test_multi_intent_diagnostics_are_redacted_for_knowledge_trainers(support_app):
+    from app.models import SupportBotInteraction, SupportBotKnowledgeAudit
+
+    faq_question = "How do I redeem a gift voucher?"
+    _seed_active_support_faqs(
+        support_app,
+        [
+            {
+                "title": "Gift vouchers",
+                "question": faq_question,
+                "answer": "Enter the voucher code at checkout.",
+            }
+        ],
+    )
+    with support_app.app_context():
+        trainer = AdminUser(
+            username="knowledge-trainer",
+            password_hash=generate_password_hash("trainer-password"),
+            role="support_agent",
+            support_knowledge_only=True,
+        )
+        db.session.add(trainer)
+        db.session.commit()
+        trainer_id = trainer.id
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=(
+            f"{faq_question}; Do you sponsor local events? "
+            "Email private@example.test and call 0712345678"
+        ),
+    )
+    assert started.status_code == 201
+    conversation_id = started.json["conversation"]["id"]
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        interaction_id = interaction.id
+        details = interaction.resolution_details
+        assert "private@example.test" not in details["original_message"]
+        assert "0712345678" not in details["original_message"]
+        assert "[email]" in details["original_message"]
+        assert "[phone]" in details["original_message"]
+
+    trainer_client = support_app.test_client()
+    _sign_in(trainer_client, str(trainer_id))
+    page = trainer_client.get("/admin/support/knowledge")
+    assert page.status_code == 200
+    assert b"Message understanding" in page.data
+    assert b"Gift vouchers" in page.data
+    assert b"private@example.test" not in page.data
+    assert b"0712345678" not in page.data
+    assert b"[email]" in page.data
+    assert b"[phone]" in page.data
+    assert b"/admin/support/conversations/" not in page.data
+    assert trainer_client.get(
+        f"/admin/support/api/conversations/{conversation_id}"
+    ).status_code == 403
+
+    candidate_id = details["items"][0]["candidate_matches"][0]["id"]
+    proposed = trainer_client.post(
+        f"/admin/support/knowledge/interaction/{interaction_id}/variation",
+        data={"segment_index": "0", "faq_id": str(candidate_id)},
+    )
+    assert proposed.status_code == 302
+    issue = trainer_client.post(
+        f"/admin/support/knowledge/interaction/{interaction_id}/mapping-issue",
+        data={
+            "segment_index": "0",
+            "faq_id": str(candidate_id),
+            "reason": "Trainer requests a manager review.",
+        },
+    )
+    assert issue.status_code == 302
+    with support_app.app_context():
+        from app.models import SupportBotFAQVariation
+
+        variation = SupportBotFAQVariation.query.one()
+        assert variation.status == "draft"
+        assert {
+            event.event_type for event in SupportBotKnowledgeAudit.query.all()
+        } >= {
+            "variation_suggested",
+            "intent_mapping_marked_incorrect",
+        }
+
+    manager = support_app.test_client()
+    _sign_in(manager, "1")
+    approved = manager.post(
+        f"/admin/support/knowledge/variation/{variation.id}/approve",
+    )
+    assert approved.status_code == 302
+    with support_app.app_context():
+        assert SupportBotFAQVariation.query.one().status == "active"
+
+
+def test_multi_intent_chat_works_before_diagnostics_migration(support_app):
+    from sqlalchemy import inspect, text
+
+    from app.models import SupportBotInteraction
+
+    _seed_active_support_faqs(
+        support_app,
+        [
+            {
+                "title": "Gift vouchers",
+                "question": "How do I redeem a gift voucher?",
+                "answer": "Enter the voucher code at checkout.",
+            },
+            {
+                "title": "Gift wrapping",
+                "question": "Can you wrap my order as a gift?",
+                "answer": "Gift wrapping is available at checkout.",
+            },
+        ],
+    )
+    with support_app.app_context():
+        db.session.execute(
+            text(
+                "ALTER TABLE support_bot_interaction "
+                "DROP COLUMN resolution_details"
+            )
+        )
+        db.session.commit()
+        assert "resolution_details" not in {
+            column["name"]
+            for column in inspect(db.engine).get_columns(
+                "support_bot_interaction"
+            )
+        }
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=(
+            "How do I redeem a gift voucher?; "
+            "Can you wrap my order as a gift?"
+        ),
+    )
+
+    assert started.status_code == 201
+    assert "Enter the voucher code at checkout." in started.json["bot_message"]["body"]
+    assert "Gift wrapping is available at checkout." in started.json["bot_message"]["body"]
+    with support_app.app_context():
+        interaction_count = db.session.execute(
+            text("SELECT COUNT(*) FROM support_bot_interaction")
+        ).scalar_one()
+        assert interaction_count == 1
+
+
 def test_support_bot_unknown_questions_can_be_converted_and_merged(support_app):
     import hashlib
 
@@ -3659,10 +4189,11 @@ def test_support_bot_intelligence_migration_is_backup_gated_and_additive(support
         } <= faq_columns
         assert inspector.has_table("support_bot_faq_variation")
         assert inspector.has_table("support_bot_knowledge_audit")
-        assert "resolved_faq_id" in {
+        interaction_columns = {
             column["name"]
             for column in inspector.get_columns("support_bot_interaction")
         }
+        assert {"resolved_faq_id", "resolution_details"} <= interaction_columns
         migrated_faq = db.session.execute(
             text(
                 "SELECT question, title, status, action_type, answer "

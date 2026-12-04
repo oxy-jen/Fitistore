@@ -356,6 +356,38 @@
   overflow-wrap: anywhere;
 }
 
+.support-knowledge-investigation {
+  display: grid;
+  gap: .75rem;
+  max-width: 70rem;
+  margin: 1rem 0;
+  padding-top: .75rem;
+  border-top: 1px solid #e0e5e9;
+}
+
+.support-knowledge-investigation > h3,
+.support-knowledge-investigation-segment > h4 {
+  margin: 0;
+  color: #17212b;
+}
+
+.support-knowledge-investigation-segment {
+  padding: .8rem;
+  border: 1px solid #d5dde4;
+  border-radius: .4rem;
+  background: #f8fafb;
+}
+
+.support-knowledge-investigation-segment > p,
+.support-knowledge-investigation-segment li {
+  overflow-wrap: anywhere;
+}
+
+.support-knowledge-investigation-segment ul {
+  margin: .35rem 0 .75rem;
+  padding-left: 1.25rem;
+}
+
 .support-knowledge-feedback-form {
   grid-template-columns: minmax(12rem, .7fr) minmax(12rem, 1.3fr) auto;
   align-items: end;

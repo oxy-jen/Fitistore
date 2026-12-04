@@ -31,7 +31,7 @@ from flask import (
 from flask_login import current_user, login_required
 from sqlalchemy import case, func, inspect, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload, selectinload, undefer
 from werkzeug.utils import secure_filename
 
 from app.extensions import db, socketio
@@ -51,6 +51,7 @@ from app.models import (
     SupportBotInteraction,
     SupportBotConfiguration,
     SupportBotFAQ,
+    SupportBotFAQVariation,
     SupportBotKnowledgeAudit,
     SupportBotKnowledgeRelationship,
     SupportBotMessageFeedback,
@@ -88,6 +89,7 @@ from app.services.support_chat import (
 from app.services.support_bot_knowledge import (
     answer_support_question,
     current_support_bot_trace,
+    redact_support_text,
     support_bot_context_reset_requested,
     support_bot_handover_offered,
     support_human_handover_cancel_requested,
@@ -102,6 +104,7 @@ from app.services.support_bot_engine import (
     invalidate_knowledge_cache,
     provider_status,
     reindex_active_knowledge,
+    normalized_text,
     retrieval_diagnostics,
     safe_configuration,
     safe_provider_text,
@@ -606,31 +609,49 @@ def _record_support_bot_interaction(
     valid_topics = {
         "general", "orders", "payments", "delivery", "returns", "products"
     }
-    interaction = SupportBotInteraction(
-        conversation_id=conversation.id,
-        customer_message_id=customer_message.id,
-        bot_message_id=bot_message.id,
-        topic=(
+    interaction_values = {
+        "conversation_id": conversation.id,
+        "customer_message_id": customer_message.id,
+        "bot_message_id": bot_message.id,
+        "topic": (
             trace.get("topic")
             if trace.get("topic") in valid_topics
             else conversation.topic
         ),
-        detected_intent=str(trace.get("detected_intent") or "general")[:40],
-        language=str(trace.get("language") or "unknown")[:16],
-        confidence=max(0.0, min(1.0, confidence)),
-        retrieved_faq_ids=retrieved_faq_ids,
-        resolved_faq_id=(
+        "detected_intent": str(trace.get("detected_intent") or "general")[:40],
+        "language": str(trace.get("language") or "unknown")[:16],
+        "confidence": max(0.0, min(1.0, confidence)),
+        "retrieved_faq_ids": retrieved_faq_ids,
+        "resolved_faq_id": (
             trace.get("resolved_faq_id")
             if isinstance(trace.get("resolved_faq_id"), int)
             and trace.get("resolved_faq_id") > 0
             else None
         ),
-        live_data_sources=live_data_sources,
-        response_source=str(trace.get("response_source") or "template")[:32],
-        fallback_reason=str(trace.get("fallback_reason") or "")[:120],
-        latency_ms=max(0, int(trace.get("latency_ms") or 0)),
-        escalated=bool(trace.get("escalated")),
-    )
+        "live_data_sources": live_data_sources,
+        "response_source": str(trace.get("response_source") or "template")[:32],
+        "fallback_reason": str(trace.get("fallback_reason") or "")[:120],
+        "latency_ms": max(0, int(trace.get("latency_ms") or 0)),
+        "escalated": bool(trace.get("escalated")),
+    }
+    resolution_details = trace.get("segments")
+    if isinstance(resolution_details, dict):
+        try:
+            interaction_columns = {
+                column["name"]
+                for column in inspect(db.engine).get_columns(
+                    SupportBotInteraction.__tablename__
+                )
+            }
+        except SQLAlchemyError:
+            logger.exception(
+                "support_bot_interaction_schema_inspection_failed conversation_id=%s",
+                conversation.id,
+            )
+            interaction_columns = set()
+        if "resolution_details" in interaction_columns:
+            interaction_values["resolution_details"] = resolution_details
+    interaction = SupportBotInteraction(**interaction_values)
     db.session.add(interaction)
     try:
         db.session.commit()
@@ -2444,6 +2465,48 @@ def _render_support_knowledge(faq_import_report=None):
             SupportAgentInvitation.accepted_at.is_(None),
             SupportAgentInvitation.revoked_at.is_(None),
         ).order_by(SupportAgentInvitation.created_at.desc()).all()
+
+    try:
+        interaction_details_available = "resolution_details" in {
+            column["name"]
+            for column in inspect(db.engine).get_columns(
+                SupportBotInteraction.__tablename__
+            )
+        }
+    except SQLAlchemyError:
+        logger.exception("support_bot_interaction_schema_inspection_failed")
+        interaction_details_available = False
+    interaction_options = [
+        joinedload(SupportBotInteraction.customer_message),
+        joinedload(SupportBotInteraction.bot_message),
+        joinedload(SupportBotInteraction.conversation),
+    ]
+    if interaction_details_available:
+        interaction_options.append(undefer(SupportBotInteraction.resolution_details))
+    interactions = SupportBotInteraction.query.options(
+        *interaction_options
+    ).order_by(SupportBotInteraction.created_at.desc()).limit(100).all()
+    interaction_text_by_id = (
+        {
+            interaction.id: {
+                "customer": redact_support_text(
+                    interaction.customer_message.body
+                ),
+                "assistant": redact_support_text(
+                    interaction.bot_message.body,
+                    4000,
+                ),
+            }
+            for interaction in interactions
+        }
+        if is_knowledge_trainer
+        else {}
+    )
+    active_faqs = SupportBotFAQ.query.filter(
+        SupportBotFAQ.active.is_(True),
+        SupportBotFAQ.status == "active",
+    ).order_by(SupportBotFAQ.topic.asc(), SupportBotFAQ.question.asc()).all()
+
     rendered = render_template(
         "admin/support_knowledge.html",
         title="Support bot knowledge",
@@ -2452,6 +2515,9 @@ def _render_support_knowledge(faq_import_report=None):
         trainers=trainers,
         trainer_invitations=trainer_invitations,
         trainer_now=datetime.utcnow(),
+        interaction_details_available=interaction_details_available,
+        interaction_text_by_id=interaction_text_by_id,
+        active_faqs=active_faqs,
         faqs=SupportBotFAQ.query.options(
             selectinload(SupportBotFAQ.canonical_question_variations)
         ).order_by(
@@ -2473,15 +2539,7 @@ def _render_support_knowledge(faq_import_report=None):
             joinedload(SupportBotKnowledgeRelationship.source_faq),
             joinedload(SupportBotKnowledgeRelationship.target_faq),
         ).order_by(SupportBotKnowledgeRelationship.id.desc()).limit(100).all(),
-        interactions=(
-            []
-            if is_knowledge_trainer
-            else SupportBotInteraction.query.options(
-                joinedload(SupportBotInteraction.customer_message),
-                joinedload(SupportBotInteraction.bot_message),
-                joinedload(SupportBotInteraction.conversation),
-            ).order_by(SupportBotInteraction.created_at.desc()).limit(100).all()
-        ),
+        interactions=interactions,
         feedback_by_message=(
             {}
             if is_knowledge_trainer
@@ -3147,6 +3205,272 @@ def update_support_bot_faq(faq_id: int):
     else:
         invalidate_knowledge_cache()
         flash("FAQ updated.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+def _support_bot_interaction_segment(
+    interaction_id: int,
+    segment_index: int,
+) -> tuple[SupportBotInteraction, dict]:
+    try:
+        columns = {
+            column["name"]
+            for column in inspect(db.engine).get_columns(
+                SupportBotInteraction.__tablename__
+            )
+        }
+    except SQLAlchemyError:
+        logger.exception(
+            "support_bot_interaction_schema_inspection_failed interaction_id=%s",
+            interaction_id,
+        )
+        abort(503)
+    if "resolution_details" not in columns:
+        abort(
+            503,
+            description=(
+                "Multi-intent investigation details are not installed. Run the "
+                "backup-confirmed support bot migration before using this action."
+            ),
+        )
+    interaction = SupportBotInteraction.query.options(
+        undefer(SupportBotInteraction.resolution_details)
+    ).get_or_404(interaction_id)
+    details = interaction.resolution_details or {}
+    items = details.get("items") if isinstance(details, dict) else None
+    if not isinstance(items, list) or not 0 <= segment_index < len(items):
+        abort(404)
+    segment = items[segment_index]
+    if not isinstance(segment, dict):
+        abort(404)
+    return interaction, segment
+
+
+@support_admin_bp.post("/knowledge/interaction/<int:interaction_id>/variation")
+@login_required
+def propose_support_bot_faq_variation(interaction_id: int):
+    admin = _require_support_manager()
+    try:
+        segment_index = int(request.form.get("segment_index", ""))
+        faq_id = int(request.form.get("faq_id", ""))
+    except (TypeError, ValueError):
+        abort(400)
+    interaction, segment = _support_bot_interaction_segment(
+        interaction_id,
+        segment_index,
+    )
+    question = str(segment.get("text") or "").strip()
+    normalized_question = normalized_text(question)[:1000]
+    faq = SupportBotFAQ.query.filter_by(
+        id=faq_id,
+        active=True,
+        status="active",
+    ).first()
+    if (
+        not question
+        or len(question) > 2000
+        or not normalized_question
+        or not faq
+    ):
+        abort(400)
+
+    existing = SupportBotFAQVariation.query.filter_by(
+        faq_id=faq.id,
+        normalized_question=normalized_question,
+    ).first()
+    if existing and existing.status != "archived":
+        flash("That intent already has this question variation.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+
+    conflicts = find_active_variation_conflicts(
+        question,
+        "",
+        exclude_faq_id=faq.id,
+    )
+    if conflicts:
+        add_knowledge_audit(
+            "variation_conflict_detected",
+            actor_admin_id=admin.id,
+            faq_id=faq.id,
+            details={
+                "source_interaction_id": interaction.id,
+                "segment_index": segment_index,
+                "question": question,
+                "conflicts": conflicts[:10],
+            },
+        )
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            logger.exception(
+                "support_bot_variation_conflict_record_failed interaction_id=%s",
+                interaction.id,
+            )
+            flash("The possible conflict could not be recorded.", "error")
+        else:
+            titles = ", ".join(
+                str(conflict.get("title") or conflict.get("question") or "")
+                for conflict in conflicts[:3]
+            )
+            flash(
+                "This wording may conflict with another active intent"
+                + (f": {titles}" if titles else "")
+                + ". Review the mapping before proposing it.",
+                "error",
+            )
+        return redirect(url_for("support_admin.knowledge"))
+
+    variation = existing or SupportBotFAQVariation(
+        faq_id=faq.id,
+        created_by_admin_id=admin.id,
+    )
+    variation.question = question
+    variation.normalized_question = normalized_question
+    variation.status = "draft"
+    variation.is_primary = False
+    variation.updated_by_admin_id = admin.id
+    db.session.add(variation)
+    try:
+        db.session.flush()
+        add_knowledge_audit(
+            "variation_suggested",
+            actor_admin_id=admin.id,
+            faq_id=faq.id,
+            variation_id=variation.id,
+            details={
+                "source_interaction_id": interaction.id,
+                "segment_index": segment_index,
+            },
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_variation_proposal_failed interaction_id=%s faq_id=%s",
+            interaction.id,
+            faq.id,
+        )
+        flash("The question variation could not be proposed.", "error")
+    else:
+        flash(
+            "Question variation saved as a draft for manager review.",
+            "success",
+        )
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post("/knowledge/variation/<int:variation_id>/approve")
+@login_required
+def approve_support_bot_faq_variation(variation_id: int):
+    admin = _require_support_knowledge_admin()
+    variation = SupportBotFAQVariation.query.filter_by(
+        id=variation_id
+    ).with_for_update().first_or_404()
+    faq = db.session.get(SupportBotFAQ, variation.faq_id)
+    if variation.status != "draft" or not faq or faq.status != "active":
+        flash("Only a draft variation for an active intent can be approved.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    conflict_message = _active_faq_conflict_message(
+        variation.question,
+        "",
+        exclude_faq_id=faq.id,
+    )
+    if conflict_message:
+        flash(conflict_message, "error")
+        return redirect(url_for("support_admin.knowledge"))
+
+    updated_variations = "\n".join(
+        item
+        for item in (faq.variations or "", variation.question)
+        if item
+    )
+    if len(updated_variations) > 4000:
+        flash(
+            "This intent has reached the 4,000-character variations limit. "
+            "Edit its existing variations before approving another.",
+            "error",
+        )
+        return redirect(url_for("support_admin.knowledge"))
+    faq.variations = updated_variations
+    faq.updated_by_admin_id = admin.id
+    variation.status = "active"
+    variation.updated_by_admin_id = admin.id
+    try:
+        sync_faq_variations(faq, actor_admin_id=admin.id)
+        add_knowledge_audit(
+            "variation_approved",
+            actor_admin_id=admin.id,
+            faq_id=faq.id,
+            variation_id=variation.id,
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_variation_approval_failed variation_id=%s admin_id=%s",
+            variation.id,
+            admin.id,
+        )
+        flash("The question variation could not be approved.", "error")
+    else:
+        invalidate_knowledge_cache()
+        flash("Question variation approved and added to the active intent.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_admin_bp.post(
+    "/knowledge/interaction/<int:interaction_id>/mapping-issue"
+)
+@login_required
+def report_support_bot_mapping_issue(interaction_id: int):
+    admin = _require_support_manager()
+    try:
+        segment_index = int(request.form.get("segment_index", ""))
+        faq_id = int(request.form.get("faq_id", ""))
+    except (TypeError, ValueError):
+        abort(400)
+    interaction, segment = _support_bot_interaction_segment(
+        interaction_id,
+        segment_index,
+    )
+    candidate_ids = {
+        candidate.get("id")
+        for candidate in segment.get("candidate_matches", [])
+        if isinstance(candidate, dict)
+    }
+    if faq_id not in candidate_ids:
+        abort(400)
+    reason = str(request.form.get("reason") or "").strip()
+    if len(reason) > 500:
+        flash("Correction notes must be 500 characters or fewer.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    add_knowledge_audit(
+        "intent_mapping_marked_incorrect",
+        actor_admin_id=admin.id,
+        faq_id=faq_id,
+        details={
+            "source_interaction_id": interaction.id,
+            "segment_index": segment_index,
+            "segment": str(segment.get("text") or "")[:1000],
+        },
+        reason=reason,
+    )
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_bot_mapping_issue_record_failed interaction_id=%s faq_id=%s",
+            interaction.id,
+            faq_id,
+        )
+        flash("The incorrect mapping could not be recorded.", "error")
+    else:
+        flash(
+            "Incorrect intent mapping recorded for manager review.",
+            "success",
+        )
     return redirect(url_for("support_admin.knowledge"))
 
 

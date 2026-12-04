@@ -244,12 +244,16 @@ python -m flask --app manage:app migrate-support-bot-intelligence-schema \
 The command refuses to proceed without both exact confirmations, checks that
 the established support-chat tables exist, and does not recreate or replace
 them. It applies the existing intelligence migration and the additive
-`20261204_support_bot_canonical_knowledge.sql` migration without changing FAQ
-IDs, answers, or action types. Existing FAQ records become canonical intents;
+`20261204_support_bot_canonical_knowledge.sql` and
+`20261205_support_bot_multi_intent.sql` migrations without changing FAQ IDs,
+answers, or action types. Existing FAQ records become canonical intents;
 their primary questions and legacy variations are backfilled as individually
 reviewable variations. The migration also adds approval metadata, an audit
-trail, and a resolved-intent reference for new interactions. It is idempotent
-and does not run at application startup.
+trail, a resolved-intent reference, and per-segment multi-intent investigation
+details for new interactions. It is idempotent and does not run at application
+startup. Multi-intent details preserve the original wording with sensitive
+values redacted for trainers; trainer access remains separate from customer
+conversation access.
 
 After applying it, verify the expected data and schema on the same target
 database:
@@ -261,6 +265,9 @@ SELECT COUNT(*) AS knowledge_audit_events FROM support_bot_knowledge_audit;
 SELECT COUNT(*) AS resolved_interactions
 FROM support_bot_interaction
 WHERE resolved_faq_id IS NOT NULL;
+SELECT COUNT(*) AS multi_intent_interactions
+FROM support_bot_interaction
+WHERE resolution_details IS NOT NULL;
 ```
 
 For production, take and verify a restorable backup, confirm the database
