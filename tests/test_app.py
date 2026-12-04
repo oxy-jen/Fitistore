@@ -5067,6 +5067,23 @@ def test_duplicate_product_photos_are_reused_and_gallery_is_deduplicated(client,
     assert b"data-product-image-dialog" in response.data
 
 
+def test_image_optimizer_skips_decoding_oversized_raster_images(monkeypatch):
+    from PIL import Image
+    from app.services.product_images import optimize_image_bytes
+
+    image = Image.new("RGB", (4000, 4000), "white")
+    image_data = io.BytesIO()
+    image.save(image_data, format="PNG")
+    image.close()
+    original_bytes = image_data.getvalue()
+
+    def unexpected_thumbnail(*_args, **_kwargs):
+        raise AssertionError("Oversized images must bypass pixel decoding and optimization.")
+
+    monkeypatch.setattr(Image.Image, "thumbnail", unexpected_thumbnail)
+    assert optimize_image_bytes(original_bytes) == original_bytes
+
+
 def test_cloudinary_url_and_legacy_fallback_helpers(app):
     from app.services.product_images import product_image_url, valid_product_image
     app.config.update(CLOUDINARY_CLOUD_NAME="demo")

@@ -10,6 +10,7 @@ from urllib.parse import quote
 from flask import current_app, url_for
 
 SAMPLE_IMAGE_PREFIX = "sample-"
+MAX_IMAGE_OPTIMIZATION_PIXELS = 4_000_000
 
 
 class ImageStorageError(RuntimeError):
@@ -50,9 +51,11 @@ def image_content_hash(data: bytes) -> str:
 
 
 def optimize_image_bytes(data: bytes) -> bytes:
-    """Downscale and WebP-encode static raster uploads when the result is smaller."""
+    """Optimize small static raster uploads without decoding oversized images."""
     try:
         with Image.open(BytesIO(data)) as image:
+            if image.width * image.height > MAX_IMAGE_OPTIMIZATION_PIXELS:
+                return data
             if getattr(image, "n_frames", 1) > 1:
                 return data
             image = ImageOps.exif_transpose(image)
