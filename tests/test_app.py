@@ -233,6 +233,73 @@ def test_storefront_banner_migration_seeds_legacy_heroes_idempotently(client, ap
     assert b'aria-label="FityStores featured collections"' in fallback_home.data
 
 
+def test_editing_existing_shop_banner_reenables_managed_shop_hero(client, app):
+    from app.models import StorefrontBanner, StorefrontBannerSettings
+
+    _sign_in_admin(client, app)
+    migration = app.test_cli_runner().invoke(args=["migrate-storefront-banners"])
+    assert migration.exit_code == 0, migration.output
+
+    with app.app_context():
+        banner = StorefrontBanner.query.filter_by(
+            page_identifier="shop"
+        ).order_by(StorefrontBanner.display_order, StorefrontBanner.id).first()
+        assert banner is not None
+        banner_id = banner.id
+        settings = StorefrontBannerSettings.query.filter_by(
+            page_identifier="shop"
+        ).one()
+        settings.is_managed = False
+        db.session.commit()
+
+    banner_manager = client.get("/admin/storefront-banners?page=shop")
+    assert banner_manager.status_code == 200
+    assert b"Shop everyday essentials" in banner_manager.data
+    assert f'href="/admin/storefront-banners/{banner_id}/edit"'.encode() in banner_manager.data
+
+    updated = client.post(
+        f"/admin/storefront-banners/{banner_id}/edit",
+        data={
+            "name": "Shop banner updated",
+            "page_identifier": "shop",
+            "eyebrow": "New shop collection",
+            "heading": "Updated shop headline",
+            "heading_accent": "Fits poa.",
+            "description": "Updated shop banner copy.",
+            "image_alt": "Updated shop banner",
+            "theme": "dark",
+            "text_background": "transparent",
+            "background_color": "#ffffff",
+            "image_zoom_percent": "100",
+            "image_offset_x": "0",
+            "image_offset_y": "0",
+            "banner_height_px": "400",
+            "banner_width_percent": "100",
+            "text_position_x": "28",
+            "text_position_y": "50",
+            "overlay_opacity": "0",
+            "button_label": "Shop now",
+            "button_url": "/shop",
+            "secondary_button_label": "",
+            "secondary_button_url": "",
+        },
+    )
+    assert updated.status_code == 302
+    with app.app_context():
+        banner = db.session.get(StorefrontBanner, banner_id)
+        settings = StorefrontBannerSettings.query.filter_by(
+            page_identifier="shop"
+        ).one()
+        assert banner.heading == "Updated shop headline"
+        assert banner.is_published is True
+        assert settings.is_managed is True
+
+    shop = client.get("/shop")
+    assert shop.status_code == 200
+    assert b"Updated shop headline" in shop.data
+    assert b"Good finds. Fair prices." not in shop.data
+
+
 def test_storefront_banner_schema_adds_editor_columns_to_existing_tables():
     from app.services.storefront_banners import (
         _add_banner_settings_columns,

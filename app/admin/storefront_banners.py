@@ -410,15 +410,15 @@ def register_storefront_banner_routes(
                     StorefrontBanner.id != banner.id,
                 ).first():
                     previous.is_managed = False
-                setting = StorefrontBannerSettings.query.filter_by(
+            setting = StorefrontBannerSettings.query.filter_by(
+                page_identifier=banner.page_identifier
+            ).first()
+            if setting is None:
+                setting = StorefrontBannerSettings(
                     page_identifier=banner.page_identifier
-                ).first()
-                if setting is None:
-                    setting = StorefrontBannerSettings(
-                        page_identifier=banner.page_identifier
-                    )
-                    db.session.add(setting)
-                setting.is_managed = True
+                )
+                db.session.add(setting)
+            setting.is_managed = True
             db.session.commit()
         except SQLAlchemyError as exc:
             db.session.rollback()
