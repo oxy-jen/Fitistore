@@ -793,7 +793,7 @@
   min-height: 3.75rem;
   align-items: center;
   gap: 1.5rem;
-  background: #4079ee;
+  background: linear-gradient(110deg, #be1429 0%, #e52335 55%, #c9182d 100%);
   color: #fff;
   padding: .55rem clamp(1rem, 2.4vw, 2rem);
 }
@@ -815,7 +815,7 @@
   border: 1px solid rgba(255, 255, 255, .7);
   border-radius: .45rem;
   background: #fff;
-  color: #4079ee;
+  color: #e52335;
   font-size: 1.2rem;
   font-weight: 850;
 }
@@ -876,7 +876,7 @@
   place-items: center;
   border-radius: 50%;
   background: #fff;
-  color: #4079ee;
+  color: #e52335;
   font-weight: 800;
 }
 
@@ -937,14 +937,14 @@
 
 .support-knowledge-nav > button:hover,
 .support-knowledge-nav > button:focus-visible {
-  background: #f0f5ff;
-  color: #2f68d8;
-  outline: 2px solid #a9c5ff;
+  background: #fff1f2;
+  color: #c9182d;
+  outline: 2px solid #f2a0a9;
   outline-offset: 1px;
 }
 
 .support-knowledge-nav > button.is-active {
-  background: #4079ee;
+  background: #e52335;
   color: #fff;
 }
 
