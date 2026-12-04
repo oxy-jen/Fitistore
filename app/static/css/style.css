@@ -1102,16 +1102,16 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 }
 .home-banner-slide--image-only::before{display:none}
 .home-banner-slide--image-only .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:calc(50% + var(--banner-image-offset-x, 0%)) calc(50% + var(--banner-image-offset-y, 0%));filter:none}
-.home-banner-slide--image-only .home-banner-image-actions{position:absolute;z-index:2;left:50%;bottom:3.2rem;display:flex;justify-content:center;width:calc(100% - 2rem);padding:0;transform:translateX(-50%)}
-.home-banner-slide--image-only .home-banner-image-actions .actions{justify-content:center;margin:0}
+.home-banner-slide--image-only .home-banner-image-actions{position:absolute;z-index:2;left:clamp(1rem,3vw,2rem);bottom:3.35rem;display:flex;justify-content:flex-start;width:auto;max-width:calc(100% - 2rem);padding:0;transform:none}
+.home-banner-slide--image-only .home-banner-image-actions .actions{justify-content:flex-start;margin:0}
 .home-banner-slide--image-only .home-banner-image-actions .btn.primary{border:2px solid rgba(255,255,255,.92);box-shadow:0 4px 16px rgba(0,0,0,.4)}
 .home-banner-slide--image-only .home-banner-image-actions .home-track-button{border-color:rgba(255,255,255,.84);background:rgba(12,13,16,.72);color:#fff}
 
 /* Managed banners keep the complete image visible and use only admin-selected overlays. */
-.storefront-banner-carousel{display:block;width:var(--banner-width,100%);max-width:none;height:var(--banner-height,340px);min-height:0;margin-inline:auto;padding:0;overflow:hidden;background:var(--banner-background-color,#fff);color:#17191d}
+.storefront-banner-carousel{display:block;width:var(--banner-width,100%);max-width:none;height:var(--banner-height,340px);min-height:0;margin-inline:auto;padding:0;overflow:hidden;border:1px solid rgba(31,35,40,.08);border-radius:14px;background:var(--banner-background-color,#fff);color:#17191d;box-shadow:0 6px 22px rgba(20,25,32,.08)}
 .storefront-banner-carousel[data-banner-full-width]{width:var(--banner-width,100vw);max-width:none;position:relative;left:50%;margin-inline:0;transform:translateX(-50%);border-radius:0}
 .storefront-banner-carousel .home-banner-slide{display:block;padding:0;background:var(--banner-background-color,#fff)}
-.storefront-banner-carousel .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));transform:scale(min(var(--banner-image-zoom,1),1));filter:none;background:var(--banner-background-color,#fff)}
+.storefront-banner-carousel .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));transform:scale(min(var(--banner-image-zoom,1),1));filter:none;background:var(--banner-background-color,#fff)}
 .storefront-banner-carousel:hover .home-banner-photo{transform:scale(min(var(--banner-image-zoom,1),1))}
 .storefront-banner-carousel .home-banner-slide::before{display:block;background:rgba(0,0,0,var(--banner-darken,0));}
 .storefront-banner-carousel .home-banner-copy{position:absolute;left:var(--banner-text-x,28%);top:var(--banner-text-y,50%);z-index:3;width:min(52%,560px);max-width:560px;max-height:100%;overflow:auto;padding:0;transform:translateY(-50%);pointer-events:none}
@@ -1130,7 +1130,7 @@ body:has(.about-page) .site-header .nav a[href*="about"]{color:#dc2626;border-bo
 .storefront-banner-carousel .storefront-banner-slide-link{position:absolute;inset:0;z-index:2}
 .storefront-banner-carousel .home-banner-image-actions{z-index:3}
 .storefront-banner-carousel .home-banner-slide--image-only::before{display:block}
-.storefront-banner-carousel .home-banner-slide--image-only .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));filter:none}
+.storefront-banner-carousel .home-banner-slide--image-only .home-banner-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:calc(50% + var(--banner-image-offset-x,0%)) calc(50% + var(--banner-image-offset-y,0%));filter:none}
 .storefront-banner-carousel .home-banner-slide--image-only .home-banner-image-actions .btn{pointer-events:auto}
 .storefront-banner-carousel .home-banner-slide--image-only .home-banner-image-actions{pointer-events:none}
 .storefront-banner-carousel .home-banner-slide--image-only .home-banner-image-actions .actions{pointer-events:auto}

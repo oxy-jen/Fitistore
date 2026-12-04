@@ -57,6 +57,15 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     setText(preview?.querySelector('[data-preview-secondary-button]'), secondaryLabel);
     const actions = preview?.querySelector('[data-preview-actions]');
     if (actions) actions.hidden = !primaryLabel && !secondaryLabel;
+    const imageActions = preview?.querySelector('[data-preview-image-actions]');
+    const imagePrimaryButton = preview?.querySelector('[data-preview-image-button]');
+    const imageSecondaryButton = preview?.querySelector('[data-preview-image-secondary-button]');
+    setText(
+      preview?.querySelector('[data-preview-image-button-label]'),
+      primaryLabel,
+    );
+    if (imagePrimaryButton) imagePrimaryButton.hidden = !primaryLabel;
+    setText(imageSecondaryButton, secondaryLabel);
 
     const theme = field('theme')?.value === 'light' ? 'light' : 'dark';
     slide?.classList.remove('home-banner-slide--light', 'home-banner-slide--dark');
@@ -64,10 +73,20 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
     const textBackground = field('text_background')?.value === 'white';
     copy?.classList.toggle('home-banner-copy--white', textBackground);
     copy?.setAttribute('data-theme', theme);
+    const hasCopy = Boolean(
+      field('eyebrow')?.value.trim()
+      || heading
+      || accent
+      || field('description')?.value.trim()
+    );
+    if (copy) copy.hidden = !hasCopy;
     slide?.classList.toggle(
       'home-banner-slide--image-only',
-      !field('eyebrow')?.value.trim() && !heading && !accent && !field('description')?.value.trim()
+      !hasCopy
     );
+    if (imageActions) {
+      imageActions.hidden = hasCopy || (!primaryLabel && !secondaryLabel);
+    }
   };
 
   const updatePreview = () => {
@@ -81,8 +100,6 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
 
     preview.style.setProperty('--banner-height', `${heightPixels}px`);
     preview.style.setProperty('--banner-width', `${widthPercent}%`);
-    preview.style.width = `${widthPercent}%`;
-    preview.style.marginInline = 'auto';
     const color = /^#[0-9a-f]{6}$/i.test(backgroundColor?.value || '') ? backgroundColor.value : '#ffffff';
     preview.style.setProperty('--banner-background-color', color);
     slide.style.setProperty('--banner-background-color', color);
@@ -116,14 +133,14 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
 
   function clampTextPosition() {
     if (!stage || !copy || !slide || !textX || !textY) return;
-    const stageRect = stage.getBoundingClientRect();
+    const slideRect = slide.getBoundingClientRect();
     const copyRect = copy.getBoundingClientRect();
-    if (!stageRect.width || !stageRect.height || copy.hidden) return;
-    const maxLeft = Math.max(0, stageRect.width - copyRect.width);
-    const halfCopyHeight = Math.min(copyRect.height / 2, stageRect.height / 2);
-    const maxX = Math.floor((maxLeft / stageRect.width) * 100);
-    const minY = Math.ceil((halfCopyHeight / stageRect.height) * 100);
-    const maxY = Math.floor(((stageRect.height - halfCopyHeight) / stageRect.height) * 100);
+    if (!slideRect.width || !slideRect.height || copy.hidden) return;
+    const maxLeft = Math.max(0, slideRect.width - copyRect.width);
+    const halfCopyHeight = Math.min(copyRect.height / 2, slideRect.height / 2);
+    const maxX = Math.floor((maxLeft / slideRect.width) * 100);
+    const minY = Math.ceil((halfCopyHeight / slideRect.height) * 100);
+    const maxY = Math.floor(((slideRect.height - halfCopyHeight) / slideRect.height) * 100);
     textX.max = String(maxX);
     textY.min = String(minY);
     textY.max = String(Math.max(minY, maxY));
@@ -172,12 +189,12 @@ document.querySelectorAll('.storefront-banner-edit-form').forEach(form => {
   });
   copy?.addEventListener('pointermove', event => {
     if (!dragOffset || dragOffset.pointerId !== event.pointerId || !stage || !textX || !textY) return;
-    const stageRect = stage.getBoundingClientRect();
-    if (!stageRect.width || !stageRect.height) return;
-    const left = event.clientX - stageRect.left - dragOffset.x;
-    const centerY = event.clientY - stageRect.top - dragOffset.y;
-    textX.value = String(Math.round(clamp((left / stageRect.width) * 100, 0, Number(textX.max))));
-    textY.value = String(Math.round(clamp((centerY / stageRect.height) * 100, Number(textY.min), Number(textY.max))));
+    const slideRect = slide.getBoundingClientRect();
+    if (!slideRect.width || !slideRect.height) return;
+    const left = event.clientX - slideRect.left - dragOffset.x;
+    const centerY = event.clientY - slideRect.top - dragOffset.y;
+    textX.value = String(Math.round(clamp((left / slideRect.width) * 100, 0, Number(textX.max))));
+    textY.value = String(Math.round(clamp((centerY / slideRect.height) * 100, Number(textY.min), Number(textY.max))));
     updatePreview();
   });
   const stopDragging = event => {

@@ -36,7 +36,7 @@
       </div>
     </div>
     <div class="storefront-banner-preview-stage" data-preview-stage data-preview-size="desktop">
-      <div class="market-banner home-banner storefront-banner-live-preview{% if full_width %} storefront-banner-live-preview--full{% endif %}"
+      <div class="market-banner home-banner storefront-banner-carousel storefront-banner-live-preview{% if full_width %} storefront-banner-live-preview--full{% endif %}"
            data-banner-preview
            style="--banner-height: {{ banner.banner_height_px if banner else 340 }}px; --banner-width: {{ values.get('banner_width_percent', banner.banner_width_percent if banner else 100) }}%; --banner-background-color: {{ preview_background_color }};">
         <article class="home-banner-slide home-banner-slide--{{ preview_theme }}{% if not (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) %} home-banner-slide--image-only{% endif %}{% if full_width %} storefront-banner-live-preview__slide--full{% endif %}"
@@ -47,6 +47,7 @@
           <div class="storefront-banner-preview-copy home-banner-copy{% if preview_text_background == 'white' %} home-banner-copy--white{% endif %}"
                data-banner-preview-copy
                data-theme="{{ preview_theme }}"
+               {% if not (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) %}hidden{% endif %}
                style="--banner-copy-background: {{ '#fff' if preview_text_background == 'white' else 'transparent' }};">
             <p class="eyebrow" data-preview-eyebrow{% if not preview_eyebrow %} hidden{% endif %}>{{ preview_eyebrow }}</p>
             <h2 data-preview-heading{% if not (preview_heading or preview_heading_accent) %} hidden{% endif %}><span data-preview-heading-main{% if not preview_heading %} hidden{% endif %}>{{ preview_heading }}</span><br data-preview-heading-break{% if not (preview_heading and preview_heading_accent) %} hidden{% endif %}><span data-preview-heading-accent{% if not preview_heading_accent %} hidden{% endif %}>{{ preview_heading_accent }}</span></h2>
@@ -56,6 +57,13 @@
               <span class="btn home-track-button" data-preview-secondary-button{% if not preview_secondary_button_label %} hidden{% endif %}>{{ preview_secondary_button_label }}</span>
             </div>
           </div>
+          <div class="home-banner-image-actions" data-preview-image-actions
+               {% if (preview_eyebrow or preview_heading or preview_heading_accent or preview_description) or not (preview_button_label or preview_secondary_button_label) %}hidden{% endif %}>
+            <div class="actions">
+              <span class="btn primary" data-preview-image-button{% if not preview_button_label %} hidden{% endif %}><span data-preview-image-button-label>{{ preview_button_label }}</span> <span aria-hidden="true">→</span></span>
+              <span class="btn home-track-button" data-preview-image-secondary-button{% if not preview_secondary_button_label %} hidden{% endif %}>{{ preview_secondary_button_label }}</span>
+            </div>
+          </div>
         </article>
       </div>
     </div>
@@ -63,6 +71,13 @@
 
   <div class="storefront-banner-edit-grid">
     <section class="form-card">
+      <header class="storefront-banner-editor-section-head">
+        <span>01</span>
+        <div>
+          <h2>Campaign content</h2>
+          <p>Keep the message short and easy to scan, like a marketplace hero.</p>
+        </div>
+      </header>
       <label>Internal banner name
         <input type="text" name="name" maxlength="120" value="{{ values.get('name', banner.name if banner else '') }}" placeholder="Optional; defaults to the image filename">
         <small>Only shown in admin. Leave blank to use the image filename.</small>
@@ -101,24 +116,30 @@
     </section>
 
     <section class="form-card">
-      <h2>Banner image</h2>
+      <header class="storefront-banner-editor-section-head">
+        <span>02</span>
+        <div>
+          <h2>Image and layout</h2>
+          <p>Preview desktop and mobile layouts above. Drag the copy to place it.</p>
+        </div>
+      </header>
       <label>{{ 'Replace image' if banner else 'Image' }}
         <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" data-banner-image-upload {% if not banner %}required{% endif %}>
-        <small>{% if banner %}Leave empty to keep the current image.{% else %}Choose a JPG, PNG, WebP, or GIF image.{% endif %}</small>
+        <small>{% if banner %}Leave empty to keep the current image.{% else %}Choose a JPG, PNG, WebP, or GIF image.{% endif %} Panoramic artwork creates the wide marketplace look; the full image stays visible.</small>
       </label>
       <label>Banner height
         <span class="storefront-banner-adjustment">
           <input type="range" name="banner_height_px" min="240" max="720" step="10" value="{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}" data-banner-height>
           <output data-banner-height-value>{{ values.get('banner_height_px', banner.banner_height_px if banner else 340) }}px</output>
         </span>
-        <small>Choose the desktop banner height. It scales to fit smaller screens.</small>
+        <small>Set the banner display height. The full image stays visible at every height.</small>
       </label>
       <label>Banner width
         <span class="storefront-banner-adjustment">
           <input type="range" name="banner_width_percent" min="60" max="100" step="1" value="{{ values.get('banner_width_percent', banner.banner_width_percent if banner else 100) }}" data-banner-width>
           <output data-banner-width-value>{{ values.get('banner_width_percent', banner.banner_width_percent if banner else 100) }}%</output>
         </span>
-        <small>Set the page width. Use 100% for edge-to-edge display.</small>
+        <small>Choose the banner width inside its page. Full-width display is controlled in page banner settings.</small>
       </label>
       <label>Banner background color
         <input type="color" name="background_color" value="{{ preview_background_color }}" data-banner-background-color>
@@ -165,22 +186,36 @@
       <label>Image description
         <input type="text" name="image_alt" maxlength="255" value="{{ values.get('image_alt', banner.image_alt if banner else '') }}" placeholder="Describe the important content in the image">
       </label>
-      <hr>
-      <h2>First button <small>(optional)</small></h2>
-      <label>Button label
-        <input type="text" name="button_label" maxlength="60" value="{{ values.get('button_label', banner.button_label if banner else '') }}" placeholder="Shop now">
-      </label>
-      <label>Button destination
-        <input type="text" name="button_url" maxlength="1000" value="{{ values.get('button_url', banner.button_url if banner else '') }}" placeholder="/shop or https://example.com">
-      </label>
-      <hr>
-      <h2>Second button <small>(optional)</small></h2>
-      <label>Button label
-        <input type="text" name="secondary_button_label" maxlength="60" value="{{ values.get('secondary_button_label', banner.secondary_button_label if banner else '') }}" placeholder="Track order">
-      </label>
-      <label>Button destination
-        <input type="text" name="secondary_button_url" maxlength="1000" value="{{ values.get('secondary_button_url', banner.secondary_button_url if banner else '') }}" placeholder="/track">
-      </label>
+    </section>
+
+    <section class="form-card storefront-banner-links-card">
+      <header class="storefront-banner-editor-section-head">
+        <span>03</span>
+        <div>
+          <h2>Buttons and destinations</h2>
+          <p>Buttons stay inside the banner. The main destination also makes the image clickable.</p>
+        </div>
+      </header>
+      <div class="storefront-banner-links-grid">
+        <fieldset>
+          <legend>Main action</legend>
+          <label>Button label
+            <input type="text" name="button_label" maxlength="60" value="{{ values.get('button_label', banner.button_label if banner else '') }}" placeholder="Shop now">
+          </label>
+          <label>Button destination
+            <input type="text" name="button_url" maxlength="1000" value="{{ values.get('button_url', banner.button_url if banner else '') }}" placeholder="/shop or https://example.com">
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Secondary action <small>(optional)</small></legend>
+          <label>Button label
+            <input type="text" name="secondary_button_label" maxlength="60" value="{{ values.get('secondary_button_label', banner.secondary_button_label if banner else '') }}" placeholder="Track order">
+          </label>
+          <label>Button destination
+            <input type="text" name="secondary_button_url" maxlength="1000" value="{{ values.get('secondary_button_url', banner.secondary_button_url if banner else '') }}" placeholder="/track">
+          </label>
+        </fieldset>
+      </div>
     </section>
   </div>
   <div class="storefront-banner-form-actions">

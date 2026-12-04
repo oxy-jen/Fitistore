@@ -294,10 +294,15 @@ def test_admin_can_create_publish_and_disable_storefront_banner(client, app):
     assert b'name="image_offset_x" min="-50" max="50"' in new_banner_form.data
     assert b'name="banner_height_px" min="240" max="720"' in new_banner_form.data
     assert b'data-preview-stage' in new_banner_form.data
+    assert b'data-preview-image-actions' in new_banner_form.data
+    assert b'storefront-banner-carousel storefront-banner-live-preview' in new_banner_form.data
     assert b'data-banner-text-x' in new_banner_form.data
     assert b'data-banner-darken' in new_banner_form.data
     assert b'name="text_background"' in new_banner_form.data
     assert b'Drag the banner text to position it' in new_banner_form.data
+    assert b'Campaign content' in new_banner_form.data
+    assert b'Image and layout' in new_banner_form.data
+    assert b'Buttons and destinations' in new_banner_form.data
 
     saved_settings = client.post(
         "/admin/storefront-banners/settings",
