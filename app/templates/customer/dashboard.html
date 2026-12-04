@@ -406,6 +406,11 @@
             });
           });
         });
+        document.addEventListener('click', (event) => {
+          sidebar.querySelectorAll('details[data-account-sidebar-group][open]').forEach((group) => {
+            if (!group.contains(event.target)) group.open = false;
+          });
+        });
 
         const setActiveLink = (link) => {
           sidebar.querySelectorAll('a[data-account-view]').forEach((item) => {
