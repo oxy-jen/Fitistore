@@ -262,7 +262,10 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(!image?.naturalWidth||!image.naturalHeight||!banner.clientWidth)return;
       const imageFitHeight=Math.ceil(banner.clientWidth*image.naturalHeight/image.naturalWidth);
       const configuredHeight=Number.isInteger(selectedHeight)?selectedHeight:340;
-      banner.style.setProperty('--banner-height',`${Math.min(720,Math.max(configuredHeight,imageFitHeight))}px`);
+      const mobileImageOnly=window.matchMedia('(max-width:720px)').matches
+        &&activeSlide?.classList.contains('home-banner-slide--image-only');
+      const bannerHeight=mobileImageOnly?imageFitHeight:Math.max(configuredHeight,imageFitHeight);
+      banner.style.setProperty('--banner-height',`${Math.min(720,bannerHeight)}px`);
     };
     if(banner.classList.contains('storefront-banner-carousel')){
       banner.querySelectorAll('.home-banner-photo').forEach(image=>image.addEventListener('load',updateBannerLayout));
