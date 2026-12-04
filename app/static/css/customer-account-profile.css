@@ -23,10 +23,10 @@
   flex-direction: column;
   overflow: visible;
   padding: .7rem;
-  border: 1px solid #e8e9eb;
+  border: 1px solid #d9dce1;
   border-radius: 16px;
   background: #fff;
-  box-shadow: 3px 3px 8px rgba(35, 44, 58, .11), -3px -3px 8px rgba(255, 255, 255, .9);
+  box-shadow: 3px 4px 10px rgba(35, 44, 58, .14), -3px -3px 8px rgba(255, 255, 255, .9);
   color: #252a32;
   transition: padding .2s ease;
 }
@@ -132,7 +132,7 @@
   border: 0;
   border-radius: 11px;
   background: transparent;
-  color: #858990;
+  color: #535a63;
   cursor: pointer;
   font: inherit;
   font-size: .88rem;
@@ -156,12 +156,12 @@
 .account-profile-page .customer-account-sidebar nav summary:hover,
 .account-profile-page .customer-account-sidebar nav summary:focus-visible {
   outline: none;
-  background: #f3f3f4;
+  background: #eceef1;
   color: #33353a;
 }
 
 .account-profile-page .customer-account-sidebar nav a.is-active {
-  background: #eeeeef;
+  background: #e5e7eb;
   color: #282a2e;
   font-weight: 800;
 }
@@ -231,7 +231,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #858990;
+  color: #535a63;
   cursor: pointer;
   font: inherit;
   font-size: .87rem;
