@@ -112,6 +112,7 @@ from app.services.support_bot_engine import (
 from app.services.support_bot_knowledge_admin import (
     add_knowledge_audit,
     find_active_variation_conflicts,
+    preview_support_knowledge_matches,
     sync_faq_variations,
 )
 from app.services.orders import order_progress_steps
@@ -2540,16 +2541,12 @@ def _render_support_knowledge(faq_import_report=None):
             joinedload(SupportBotKnowledgeRelationship.target_faq),
         ).order_by(SupportBotKnowledgeRelationship.id.desc()).limit(100).all(),
         interactions=interactions,
-        feedback_by_message=(
-            {}
-            if is_knowledge_trainer
-            else {
-                feedback.message_id: feedback
-                for feedback in SupportBotMessageFeedback.query.order_by(
-                    SupportBotMessageFeedback.updated_at.desc()
-                ).limit(100).all()
-            }
-        ),
+        feedback_by_message={
+            feedback.message_id: feedback
+            for feedback in SupportBotMessageFeedback.query.order_by(
+                SupportBotMessageFeedback.updated_at.desc()
+            ).limit(100).all()
+        },
         knowledge_audits=SupportBotKnowledgeAudit.query.options(
             joinedload(SupportBotKnowledgeAudit.actor_admin)
         ).order_by(
@@ -3656,7 +3653,7 @@ def merge_support_bot_unknown_question(unknown_id: int):
 @support_admin_bp.post("/knowledge/feedback/<int:message_id>")
 @login_required
 def label_support_bot_response(message_id: int):
-    admin = _require_support_knowledge_admin()
+    admin = _require_support_manager()
     interaction = SupportBotInteraction.query.filter_by(
         bot_message_id=message_id
     ).first_or_404()
@@ -3669,6 +3666,8 @@ def label_support_bot_response(message_id: int):
     if label not in allowed_labels or len(notes) > 500:
         flash("Choose a valid feedback label and keep notes to 500 characters.", "error")
         return redirect(url_for("support_admin.knowledge"))
+    if admin.support_knowledge_only:
+        notes = redact_support_text(notes, 500)
     feedback = SupportBotMessageFeedback.query.filter_by(
         message_id=message_id
     ).first()
@@ -3705,7 +3704,7 @@ def label_support_bot_response(message_id: int):
 @support_admin_bp.post("/knowledge/interaction/<int:interaction_id>/train")
 @login_required
 def train_support_bot_from_interaction(interaction_id: int):
-    admin = _require_support_knowledge_admin()
+    admin = _require_support_manager()
     interaction = SupportBotInteraction.query.options(
         joinedload(SupportBotInteraction.customer_message),
         joinedload(SupportBotInteraction.bot_message),
@@ -3721,6 +3720,10 @@ def train_support_bot_from_interaction(interaction_id: int):
     action_type = (
         str(request.form.get("action_type") or "answer_only").strip().lower()
     )
+    if admin.support_knowledge_only:
+        question = redact_support_text(question, 240)
+        answer = redact_support_text(answer, 2000)
+        title = redact_support_text(title, 240)
     if (
         topic not in SUPPORT_TOPICS
         or not question
@@ -3936,6 +3939,58 @@ def run_support_bot_playground():
         logger.exception("support_bot_playground_failed admin_id=%s", admin.id)
         return jsonify({"error": "The playground could not evaluate this question."}), 503
     return jsonify(result)
+
+
+@support_admin_bp.post("/knowledge/preview")
+@login_required
+def preview_support_bot_knowledge():
+    admin = _require_support_manager()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form
+    question = str(payload.get("question") or "").strip()
+    variations = str(payload.get("variations") or "").strip()
+    keywords = str(payload.get("keywords") or "").strip()
+    answer = str(payload.get("answer") or "").strip()
+    if not question or len(question) > 240:
+        return jsonify({"error": "Enter a question of 1–240 characters."}), 400
+    if len(variations) > 4000 or len(keywords) > 1000 or len(answer) > 2000:
+        return jsonify({"error": "Question variations, keywords, or answer exceed the allowed length."}), 400
+    if admin.support_knowledge_only:
+        question = redact_support_text(question, 240)
+        variations = redact_support_text(variations, 4000)
+        keywords = redact_support_text(keywords, 1000)
+        answer = redact_support_text(answer, 2000)
+
+    identifiers = {}
+    for field in ("faq_id", "unknown_id"):
+        raw_value = str(payload.get(field) or "").strip()
+        if not raw_value:
+            identifiers[field] = None
+            continue
+        try:
+            identifiers[field] = int(raw_value)
+        except ValueError:
+            return jsonify({"error": "The preview request contains an invalid entry ID."}), 400
+        if identifiers[field] <= 0:
+            return jsonify({"error": "The preview request contains an invalid entry ID."}), 400
+
+    try:
+        matches = preview_support_knowledge_matches(
+            question,
+            variations=variations,
+            keywords=keywords,
+            answer=answer,
+            exclude_faq_id=identifiers["faq_id"],
+            exclude_unknown_id=identifiers["unknown_id"],
+        )
+    except SQLAlchemyError:
+        logger.exception(
+            "support_bot_knowledge_preview_failed admin_id=%s",
+            admin.id,
+        )
+        return jsonify({"error": "Existing support knowledge could not be checked. Please try again."}), 503
+    return jsonify(matches)
 
 
 @support_admin_bp.post("/api/agent/presence")

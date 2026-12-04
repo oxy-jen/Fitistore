@@ -3867,6 +3867,187 @@ def test_multi_intent_diagnostics_are_redacted_for_knowledge_trainers(support_ap
         assert SupportBotFAQVariation.query.one().status == "active"
 
 
+def test_knowledge_live_preview_shows_matches_and_unanswered_occurrences(support_app):
+    import hashlib
+
+    from app.models import SupportBotFAQ, SupportBotUnknownQuestion
+
+    with support_app.app_context():
+        active_faq = SupportBotFAQ(
+            title="Order tracking",
+            topic="orders",
+            question="How do I track my order?",
+            variations="Where do I track my parcel?",
+            keywords="tracking, parcel",
+            answer="Check your order history for tracking updates.",
+            status="active",
+            active=True,
+        )
+        draft_faq = SupportBotFAQ(
+            title="Finding a package",
+            topic="orders",
+            question="Where do I track my package?",
+            answer="Use your order history to check its status.",
+            status="draft",
+            active=False,
+        )
+        current_unknown = SupportBotUnknownQuestion(
+            question_hash=hashlib.sha256(b"current tracking question").hexdigest(),
+            question="Where do I track my parcel?",
+            occurrences=12,
+        )
+        similar_unknown = SupportBotUnknownQuestion(
+            question_hash=hashlib.sha256(b"similar package question").hexdigest(),
+            question="Where do I track my package?",
+            occurrences=4,
+        )
+        trainer = AdminUser(
+            username="preview-trainer",
+            password_hash=generate_password_hash("trainer-password"),
+            role="support_agent",
+            support_knowledge_only=True,
+        )
+        db.session.add_all(
+            [
+                active_faq,
+                draft_faq,
+                current_unknown,
+                similar_unknown,
+                trainer,
+            ]
+        )
+        db.session.commit()
+        active_faq_id = active_faq.id
+        draft_faq_id = draft_faq.id
+        current_unknown_id = current_unknown.id
+        similar_unknown_id = similar_unknown.id
+        trainer_id = trainer.id
+
+    trainer_client = support_app.test_client()
+    _sign_in(trainer_client, str(trainer_id))
+    preview = trainer_client.post(
+        "/admin/support/knowledge/preview",
+        json={
+            "question": "Where do I track my parcel?",
+            "keywords": "parcel",
+            "answer": "Check your order history for tracking updates.",
+            "unknown_id": str(current_unknown_id),
+        },
+    )
+
+    assert preview.status_code == 200
+    faq_matches = preview.json["faq_matches"]
+    active_match = next(match for match in faq_matches if match["id"] == active_faq_id)
+    draft_match = next(match for match in faq_matches if match["id"] == draft_faq_id)
+    assert active_match["exact_duplicate"] is True
+    assert "Keyword overlap" in active_match["signals"]
+    assert "Similar answer" in active_match["signals"]
+    assert draft_match["status"] == "draft"
+    unanswered_matches = preview.json["unanswered_matches"]
+    assert [match["id"] for match in unanswered_matches] == [similar_unknown_id]
+    assert unanswered_matches[0]["occurrences"] == 4
+
+    conflict_preview = trainer_client.post(
+        "/admin/support/knowledge/preview",
+        json={
+            "question": "Where do I track my parcel?",
+            "answer": "Call support to ask where your parcel is.",
+            "unknown_id": str(current_unknown_id),
+        },
+    )
+    assert conflict_preview.status_code == 200
+    active_match = next(
+        match for match in conflict_preview.json["faq_matches"]
+        if match["id"] == active_faq_id
+    )
+    assert active_match["potential_conflict"] is True
+
+    workspace = trainer_client.get("/admin/support/knowledge")
+    assert workspace.status_code == 200
+    assert b"data-support-knowledge-live-preview" in workspace.data
+
+
+def test_knowledge_trainer_can_create_redacted_training_draft_and_feedback(support_app):
+    from app.models import (
+        SupportBotInteraction,
+        SupportBotMessageFeedback,
+        SupportBotFAQ,
+    )
+
+    with support_app.app_context():
+        trainer = AdminUser(
+            username="review-trainer",
+            password_hash=generate_password_hash("trainer-password"),
+            role="support_agent",
+            support_knowledge_only=True,
+        )
+        db.session.add(trainer)
+        db.session.commit()
+        trainer_id = trainer.id
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=(
+            "Do you offer monogramming? Email private@example.test "
+            "and call 0712345678"
+        ),
+    )
+    assert started.status_code == 201
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        interaction_id = interaction.id
+        bot_message_id = interaction.bot_message_id
+
+    trainer_client = support_app.test_client()
+    _sign_in(trainer_client, str(trainer_id))
+    page = trainer_client.get("/admin/support/knowledge")
+    assert page.status_code == 200
+    assert b"private@example.test" not in page.data
+    assert b"0712345678" not in page.data
+    assert b"Create redacted training draft" in page.data
+    assert b"Review label" in page.data
+
+    trained = trainer_client.post(
+        f"/admin/support/knowledge/interaction/{interaction_id}/train",
+        data={
+            "title": "Contact private@example.test",
+            "topic": "general",
+            "question": "Can I request monogramming? private@example.test 0712345678",
+            "answer": "Email private@example.test or call 0712345678.",
+            "action_type": "answer_only",
+        },
+    )
+    assert trained.status_code == 302
+    feedback = trainer_client.post(
+        f"/admin/support/knowledge/feedback/{bot_message_id}",
+        data={
+            "label": "missing_information",
+            "notes": "Follow up with private@example.test or 0712345678.",
+        },
+    )
+    assert feedback.status_code == 302
+
+    with support_app.app_context():
+        draft = SupportBotFAQ.query.filter_by(
+            created_by_admin_id=trainer_id
+        ).one()
+        assert draft.status == "draft"
+        assert draft.active is False
+        assert "private@example.test" not in draft.question + draft.answer + draft.title
+        assert "0712345678" not in draft.question + draft.answer + draft.title
+        assert "[email redacted]" in draft.question
+        assert "[phone redacted]" in draft.question
+        stored_feedback = SupportBotMessageFeedback.query.filter_by(
+            message_id=bot_message_id
+        ).one()
+        assert stored_feedback.label == "missing_information"
+        assert "private@example.test" not in stored_feedback.notes
+        assert "0712345678" not in stored_feedback.notes
+
+
 def test_multi_intent_chat_works_before_diagnostics_migration(support_app):
     from sqlalchemy import inspect, text
 

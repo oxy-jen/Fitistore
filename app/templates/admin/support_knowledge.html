@@ -251,7 +251,7 @@
     <section class="support-knowledge-card" aria-labelledby="support-faq-create-title">
       <h2 id="support-faq-create-title">{{ "Create an FAQ draft" if is_knowledge_trainer else "Add an approved FAQ" }}</h2>
       <p>{{ "Trainer entries are always saved as drafts and must be approved by an administrator before appearing in customer replies." if is_knowledge_trainer else "Draft entries stay out of customer replies until approved and activated." }}</p>
-      <form method="post" action="{{ url_for('support_admin.create_support_bot_faq') }}" class="support-knowledge-form">
+      <form method="post" action="{{ url_for('support_admin.create_support_bot_faq') }}" class="support-knowledge-form" data-support-knowledge-live-preview data-preview-endpoint="{{ url_for('support_admin.preview_support_bot_knowledge') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>
           <span>Entry title</span>
@@ -285,6 +285,9 @@
           <span>Answer</span>
           <textarea name="answer" maxlength="2000" rows="5" required></textarea>
         </label>
+        <div class="support-knowledge-live-preview" data-support-knowledge-preview-result role="status" aria-live="polite" aria-atomic="true">
+          <p>As you type, similar FAQs and unanswered questions will appear here.</p>
+        </div>
         <label>
           <span>Action when this entry matches</span>
           <select name="action_type">
@@ -375,7 +378,7 @@
             <p class="support-knowledge-note">Only administrators can change or publish approved knowledge. Ask an administrator to review an update.</p>
           </div>
           {% else %}
-          <form method="post" action="{{ url_for('support_admin.update_support_bot_faq', faq_id=faq.id) }}" class="support-knowledge-form">
+          <form method="post" action="{{ url_for('support_admin.update_support_bot_faq', faq_id=faq.id) }}" class="support-knowledge-form" data-support-knowledge-live-preview data-preview-endpoint="{{ url_for('support_admin.preview_support_bot_knowledge') }}" data-preview-faq-id="{{ faq.id }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>
               <span>Entry title</span>
@@ -409,6 +412,9 @@
               <span>Answer</span>
               <textarea name="answer" maxlength="2000" rows="5" required>{{ faq.answer }}</textarea>
             </label>
+            <div class="support-knowledge-live-preview" data-support-knowledge-preview-result role="status" aria-live="polite" aria-atomic="true">
+              <p>Checking this draft against other FAQs and unanswered questions…</p>
+            </div>
             <label>
               <span>Action when this entry matches</span>
               <select name="action_type">
@@ -565,7 +571,7 @@
           {% if unknown.last_conversation and not is_knowledge_trainer %}
           <a href="{{ url_for('support_admin.dashboard', conversation=unknown.last_conversation.public_id) }}">Open conversation</a>
           {% endif %}
-          {% if unknown.admin_notes %}<p><strong>Admin note</strong> {{ unknown.admin_notes }}</p>{% endif %}
+          {% if unknown.admin_notes %}<p><strong>{{ "Review note" if is_knowledge_trainer else "Admin note" }}</strong> {{ unknown.admin_notes }}</p>{% endif %}
           {% if unknown.linked_faq %}<p><strong>Linked draft</strong> {{ unknown.linked_faq.title or unknown.linked_faq.question }}</p>{% endif %}
           {% if unknown.merged_into %}<p><strong>Merged into</strong> {{ unknown.merged_into.question }}</p>{% endif %}
         </div>
@@ -584,24 +590,28 @@
             {% endif %}
           </form>
           <details class="support-knowledge-action support-knowledge-question-action">
-            <summary>{% if unknown.admin_notes %}Edit admin note{% else %}Add admin note{% endif %}</summary>
+            <summary>{% if is_knowledge_trainer %}{% if unknown.admin_notes %}Edit review note{% else %}Add review note{% endif %}{% else %}{% if unknown.admin_notes %}Edit admin note{% else %}Add admin note{% endif %}{% endif %}</summary>
             <form method="post" action="{{ url_for('support_admin.update_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="status" value="{{ unknown.status }}">
-              <label><span>Admin notes</span><textarea name="admin_notes" maxlength="5000" rows="3">{{ unknown.admin_notes }}</textarea></label>
+              <label><span>{{ "Review notes" if is_knowledge_trainer else "Admin notes" }}</span><textarea name="admin_notes" maxlength="5000" rows="3">{{ unknown.admin_notes }}</textarea></label>
               <button type="submit" class="support-knowledge-flat-button">Save note</button>
             </form>
           </details>
           {% if not unknown.linked_faq_id %}
           <details class="support-knowledge-action support-knowledge-question-action">
             <summary>Convert to FAQ draft</summary>
-            <form method="post" action="{{ url_for('support_admin.convert_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
+            <form method="post" action="{{ url_for('support_admin.convert_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form" data-support-knowledge-live-preview data-preview-endpoint="{{ url_for('support_admin.preview_support_bot_knowledge') }}" data-preview-unknown-id="{{ unknown.id }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="question" value="{{ unknown.question[:240] }}">
               <label><span>Title</span><input name="title" maxlength="240" value="{{ unknown.question[:240] }}" required></label>
               <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
               <label><span>Approved answer</span><textarea name="answer" maxlength="2000" rows="3" required></textarea></label>
               <label><span>Variations</span><textarea name="variations" maxlength="4000" rows="2"></textarea></label>
               <label><span>Keywords</span><input name="keywords" maxlength="1000"></label>
+              <div class="support-knowledge-live-preview" data-support-knowledge-preview-result role="status" aria-live="polite" aria-atomic="true">
+                <p>Similar approved answers, drafts, and repeated unanswered questions will appear here.</p>
+              </div>
               <label><span>Action when this entry matches</span>
                 <select name="action_type">{% for key, label in support_faq_actions.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
               </label>
@@ -726,7 +736,7 @@
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-conversation-training-title">Message investigation &amp; training</h2>
-        <p>{% if is_knowledge_trainer %}Review redacted message-level diagnostics and propose question variations. This does not grant access to customer conversations.{% else %}Review the original message, extracted needs, intent matches, and assistant reply.{% endif %}</p>
+        <p>{% if is_knowledge_trainer %}Review redacted diagnostics, label answer quality, and create training drafts. This does not grant access to customer conversations or approval controls.{% else %}Review the original message, extracted needs, intent matches, and assistant reply.{% endif %}</p>
       </div>
     </div>
     {% if interactions %}
@@ -826,7 +836,6 @@
             {% endfor %}
           </div>
           {% endif %}
-          {% if not is_knowledge_trainer %}
           <form method="post" action="{{ url_for('support_admin.label_support_bot_response', message_id=interaction.bot_message_id) }}" class="support-knowledge-form support-knowledge-feedback-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label><span>Review label</span>
@@ -836,24 +845,27 @@
                 {% endfor %}
               </select>
             </label>
-            <label><span>Reviewer notes</span><input name="notes" maxlength="500" value="{{ feedback.notes if feedback else '' }}"></label>
+            <label><span>{{ "Trainer note" if is_knowledge_trainer else "Reviewer notes" }}</span><input name="notes" maxlength="500" value="{{ '' if is_knowledge_trainer else (feedback.notes if feedback else '') }}"></label>
             <button type="submit">Save review</button>
           </form>
           <details class="support-knowledge-action">
-            <summary>Create redacted training draft</summary>
-            <form method="post" action="{{ url_for('support_admin.train_support_bot_from_interaction', interaction_id=interaction.id) }}" class="support-knowledge-form">
+            <summary>{{ "Create redacted training draft" if is_knowledge_trainer else "Create training draft from interaction" }}</summary>
+            <form method="post" action="{{ url_for('support_admin.train_support_bot_from_interaction', interaction_id=interaction.id) }}" class="support-knowledge-form" data-support-knowledge-live-preview data-preview-endpoint="{{ url_for('support_admin.preview_support_bot_knowledge') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <label><span>Title</span><input name="title" maxlength="240" value="{{ interaction.customer_message.body[:240] }}" required></label>
+              <label><span>Title</span><input name="title" maxlength="240" value="{% if is_knowledge_trainer %}{{ interaction_text_by_id[interaction.id].customer[:240] }}{% else %}{{ interaction.customer_message.body[:240] }}{% endif %}" required></label>
               <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}" {% if interaction.topic == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-              <label><span>Question</span><textarea name="question" maxlength="240" rows="2" required>{{ interaction.customer_message.body[:240] }}</textarea></label>
-              <label><span>Proposed answer</span><textarea name="answer" maxlength="2000" rows="3" required>{{ interaction.bot_message.body[:2000] }}</textarea></label>
+              <label><span>Question</span><textarea name="question" maxlength="240" rows="2" required>{% if is_knowledge_trainer %}{{ interaction_text_by_id[interaction.id].customer[:240] }}{% else %}{{ interaction.customer_message.body[:240] }}{% endif %}</textarea></label>
+              <label><span>Proposed answer</span><textarea name="answer" maxlength="2000" rows="3" required>{% if is_knowledge_trainer %}{{ interaction_text_by_id[interaction.id].assistant[:2000] }}{% else %}{{ interaction.bot_message.body[:2000] }}{% endif %}</textarea></label>
+              <div class="support-knowledge-live-preview" data-support-knowledge-preview-result role="status" aria-live="polite" aria-atomic="true">
+                <p>Check for existing questions, keywords, answers, and repeated unanswered requests before saving.</p>
+              </div>
               <label><span>Action when this entry matches</span>
                 <select name="action_type">{% for key, label in support_faq_actions.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
               </label>
+              <p class="support-knowledge-note">This saves a draft only. An administrator must review and approve it before it can affect customer replies.</p>
               <button type="submit">Save draft for approval</button>
             </form>
           </details>
-          {% endif %}
         </div>
       </details>
       {% endfor %}

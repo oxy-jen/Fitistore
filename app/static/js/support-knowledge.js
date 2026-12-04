@@ -55,6 +55,163 @@
     );
   }
 
+  const previewForms = Array.from(
+    document.querySelectorAll("form[data-support-knowledge-live-preview]"),
+  );
+  const previewText = (parent, label, value) => {
+    const block = document.createElement("p");
+    const heading = document.createElement("strong");
+    heading.textContent = `${label}: `;
+    block.append(heading, document.createTextNode(value || "None"));
+    parent.append(block);
+  };
+
+  const renderKnowledgePreview = (output, result) => {
+    output.replaceChildren();
+    const faqMatches = result.faq_matches || [];
+    const unansweredMatches = result.unanswered_matches || [];
+    if (!faqMatches.length && !unansweredMatches.length) {
+      output.textContent = "No similar FAQ or unanswered question was found in the current knowledge library.";
+      return;
+    }
+
+    const intro = document.createElement("p");
+    intro.textContent = "Review these existing entries before saving. Similarity is a warning for human review, not an automatic conflict decision.";
+    output.append(intro);
+
+    if (faqMatches.length) {
+      const heading = document.createElement("h3");
+      heading.textContent = "Similar FAQs and existing answers";
+      output.append(heading);
+      for (const match of faqMatches) {
+        const card = document.createElement("article");
+        card.className = "support-knowledge-preview-match";
+        const title = document.createElement("h4");
+        title.textContent = match.title || match.question;
+        const status = document.createElement("span");
+        status.className = `support-knowledge-status ${match.is_active ? "is-reviewed" : "is-new"}`;
+        status.textContent = match.status || "Unknown";
+        title.append(" ", status);
+        card.append(title);
+        previewText(card, "Existing question", match.question);
+        previewText(card, "Topic", match.topic);
+        previewText(card, "Match", `${(match.signals || []).join(" · ")}${match.score ? ` · ${Math.round(match.score * 100)}% (${match.match_method})` : ""}`);
+        if (match.matched_phrase) previewText(card, "Matched wording", match.matched_phrase);
+        if ((match.matched_keywords || []).length) {
+          previewText(card, "Existing keywords", match.matched_keywords.join(", "));
+        }
+        if ((match.matched_input_keywords || []).length) {
+          previewText(card, "Your keywords already appear in", match.matched_input_keywords.join(", "));
+        }
+        if (match.potential_conflict) {
+          const warning = document.createElement("p");
+          warning.className = "support-knowledge-preview-warning";
+          warning.textContent = "This question may already be answered differently. Compare the approved answer before creating another intent.";
+          card.append(warning);
+        }
+        previewText(card, "Existing answer", match.answer);
+        output.append(card);
+      }
+    }
+
+    if (unansweredMatches.length) {
+      const heading = document.createElement("h3");
+      heading.textContent = "Previously reported unanswered questions";
+      output.append(heading);
+      const list = document.createElement("ul");
+      for (const match of unansweredMatches) {
+        const item = document.createElement("li");
+        item.textContent = `${match.question} — reported ${match.occurrences} ${match.occurrences === 1 ? "time" : "times"}${match.exact_match ? " · exact match" : ` · ${Math.round(match.score * 100)}% similar`}`;
+        list.append(item);
+      }
+      output.append(list);
+    }
+  };
+
+  previewForms.forEach((form) => {
+    const output = form.querySelector("[data-support-knowledge-preview-result]");
+    const questionField = form.querySelector('[name="question"]');
+    if (!output || !questionField) return;
+
+    let timer;
+    let activeController;
+    let requestVersion = 0;
+    const preview = async () => {
+      const version = requestVersion;
+      const question = questionField.value.trim();
+      if (question.length < 3) {
+        output.replaceChildren();
+        output.textContent = question
+          ? "Enter at least 3 characters to check existing knowledge."
+          : "Start typing a question to check existing FAQs and unanswered requests.";
+        form.removeAttribute("aria-busy");
+        return;
+      }
+
+      const value = (name) => {
+        const field = form.querySelector(`[name="${name}"]`);
+        return field ? field.value : "";
+      };
+      const csrfToken = value("csrf_token");
+      activeController = new AbortController();
+      output.textContent = "Checking existing FAQs, keywords, answers, and unanswered questions…";
+      form.setAttribute("aria-busy", "true");
+
+      try {
+        const response = await fetch(form.dataset.previewEndpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": csrfToken,
+          },
+          signal: activeController.signal,
+          body: JSON.stringify({
+            question,
+            variations: value("variations"),
+            keywords: value("keywords"),
+            answer: value("answer"),
+            faq_id: form.dataset.previewFaqId || "",
+            unknown_id: form.dataset.previewUnknownId || "",
+          }),
+        });
+        const result = await response.json();
+        if (version !== requestVersion) return;
+        if (!response.ok) {
+          output.textContent = result.error || "Existing knowledge could not be checked. Please try again.";
+          return;
+        }
+        renderKnowledgePreview(output, result);
+      } catch (error) {
+        if (version !== requestVersion || error.name === "AbortError") return;
+        output.textContent = "Existing knowledge could not be checked. Please try again.";
+      } finally {
+        if (version === requestVersion) {
+          form.removeAttribute("aria-busy");
+        }
+      }
+    };
+
+    const schedulePreview = () => {
+      window.clearTimeout(timer);
+      requestVersion += 1;
+      if (activeController) activeController.abort();
+      timer = window.setTimeout(preview, 300);
+    };
+
+    form.addEventListener("input", schedulePreview);
+    form.addEventListener("change", schedulePreview);
+    form.addEventListener("submit", () => {
+      window.clearTimeout(timer);
+      if (activeController) activeController.abort();
+    });
+    const enclosingDetails = form.closest("details");
+    if (enclosingDetails) {
+      enclosingDetails.addEventListener("toggle", () => {
+        if (enclosingDetails.open) schedulePreview();
+      });
+    }
+  });
+
   const form = document.querySelector("[data-support-knowledge-playground]");
   const output = document.querySelector("[data-support-knowledge-playground-result]");
   if (!form || !output) return;

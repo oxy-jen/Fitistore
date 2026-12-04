@@ -223,7 +223,16 @@ Support managers can open **Support inbox → Knowledge** to manage draft,
 active, and archived FAQs; review redacted unanswered questions; convert them
 to draft FAQs; merge duplicates; label assistant answers; create redacted
 training drafts; link related or conflicting knowledge; test retrieval; and
-review interaction metrics. Trainers can select an action for each FAQ:
+review interaction metrics. While a question, variation, keyword, or answer is
+being drafted, the live preview shows matching FAQ entries and their answers,
+keyword overlap, possible answer conflicts, and similar unanswered questions
+with their recorded occurrence counts. Similarity is a review aid rather than
+an automatic approval or conflict decision. Knowledge trainers can use the
+same preview while reviewing unanswered questions and redacted bot
+interactions, label answer quality, and create draft FAQs from either source.
+Trainer-created content still requires manager approval before it can affect
+customer replies; manager-only settings, publishing, and trainer access controls
+remain restricted. Trainers can select an action for each FAQ:
 show live product cards, start the existing verified order lookup, offer
 a customer-care handoff, or show a click-to-call link. Handoffs and calls remain
 customer-initiated; order details still require verification. Only active FAQs

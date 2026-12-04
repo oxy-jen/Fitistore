@@ -1731,3 +1731,71 @@
     gap: .8rem 1.25rem;
   }
 }
+
+.support-knowledge-live-preview {
+  display: grid;
+  gap: .65rem;
+  border: 1px solid #d9dfe7;
+  background: #f7f8fa;
+  color: #536174;
+  padding: .8rem;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.support-knowledge-live-preview > p,
+.support-knowledge-preview-match p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.support-knowledge-live-preview h3 {
+  margin: .25rem 0 0;
+  color: #303b4b;
+  font-size: .9rem;
+}
+
+.support-knowledge-preview-match {
+  display: grid;
+  gap: .35rem;
+  border: 1px solid #d9dfe7;
+  background: #fff;
+  padding: .75rem;
+}
+
+.support-knowledge-preview-match h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: 0;
+  color: #303b4b;
+  font-size: .85rem;
+}
+
+.support-knowledge-preview-match p strong {
+  color: #3e4b5c;
+}
+
+.support-knowledge-preview-match .support-knowledge-status {
+  border: 1px solid #d9dfe7;
+  border-radius: 2px;
+  background: #f4f6f8;
+  color: #58677a;
+  font-size: .65rem;
+  font-weight: 750;
+  padding: .18rem .35rem;
+}
+
+.support-knowledge-preview-match .support-knowledge-status.is-reviewed {
+  border-color: #b7d8c0;
+  background: #f0f8f2;
+  color: #17613a;
+}
+
+.support-knowledge-preview-warning {
+  border-left: 3px solid #c63a3a;
+  background: #fff4f4;
+  color: #842525;
+  padding: .45rem .6rem;
+}
