@@ -144,7 +144,7 @@ def test_shared_header_renders_on_non_public_pages(client, path):
     assert b'href="/shop?category_group=socks-essentials"' in response.data
     assert b'href="/shop?category_group=other-products"' in response.data
     assert b'class="header-shop-search header-store-search"' in response.data
-    assert b'>Contact</a>' in response.data
+    assert b'<a href="/contact">Contact</a>' in response.data
 
 
 def test_storefront_header_uses_fity_brand_colors(client):

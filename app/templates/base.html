@@ -171,7 +171,7 @@
     <nav class="header-utility-links" aria-label="Store information">
       <a href="{{ url_for('public.about') }}">About</a>
       <a href="{{ url_for('public.contact') }}">Help</a>
-      <a href="{{ whatsapp_text_link(settings, build_general_message(settings)) }}" target="_blank" rel="noopener noreferrer">Contact</a>
+      <a href="{{ url_for('public.contact') }}">Contact</a>
       <a class="header-contact-phone" href="tel:{{ local_contact_number }}" aria-label="Call FityStores at {{ local_contact_number }}">
         <svg class="icon" aria-hidden="true"><use href="#icon-phone"></use></svg>
         <span>{{ local_contact_number[:4] }} {{ local_contact_number[4:7] }} {{ local_contact_number[7:] }}</span>
