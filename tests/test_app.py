@@ -8799,6 +8799,15 @@ def test_verify_code_accepts_digit_fields_and_shows_success_card(client, app):
         assert account.email_verified_at is not None
         assert token.used_at is not None
 
+    with client.session_transaction() as browser_session:
+        browser_session["pending_customer_id"] = account_id
+        browser_session["pending_customer_purpose"] = "verify_code"
+    replay = client.post(
+        "/account/verify-code", data={"code": code}, follow_redirects=True,
+    )
+    assert replay.status_code == 200
+    assert b"That code is incorrect, expired, or already used." in replay.data
+
 
 @pytest.mark.parametrize("expired", [False, True])
 def test_verify_code_wrong_or_expired_shows_error_card(client, app, expired):
@@ -8866,24 +8875,38 @@ def test_branded_auth_email_renders_simple_code_and_security_details(app_context
     import app.services.customer_mail as customer_mail
 
     for kind in ("verify_code", "login_code"):
+        purpose_copy = (
+            "Enter this code to verify the email address for your FityStores account. Never share it with anyone."
+            if kind == "verify_code"
+            else "Enter this code to sign in to your FityStores account. Never share it with anyone."
+        )
+        code_label = "Your email verification code" if kind == "verify_code" else "Your sign-in code"
         html_body, text_body = customer_mail.render_branded_email(
             "Your FityStores sign-in code",
-            ["Enter this code on FityStores to continue. Never share it with anyone."],
+            [purpose_copy],
             kind=kind,
             security_code="048291",
         )
 
         assert html_body.count('class="email-code-value"') == 1
+        assert html_body.count("048291") == 1
         assert ">048291</p>" in html_body
-        assert "Your verification code" in html_body
+        assert code_label in html_body
+        assert html_body.index('class="email-code-value"') < html_body.rindex("Enter this code")
         assert "This code expires 10 minutes after it was requested." in html_body
+        assert html_body.count("This code expires 10 minutes after it was requested.") == 1
         assert "Never share it with anyone." in html_body
+        assert '<meta name="viewport"' in html_body
         assert "Select code to copy" not in html_body
         assert "email-code-digit" not in html_body
         assert "<script" not in html_body.lower()
         assert "onclick=" not in html_body.lower()
         assert "<button" not in html_body.lower()
-        assert "Your one-time code:\n048291" in text_body
+        assert text_body.count("048291") == 1
+        assert f"{code_label}:\n048291" in text_body
+        assert text_body.index(code_label) < text_body.index("Enter this code")
+        assert "This code expires 10 minutes after it was requested." in text_body
+        assert purpose_copy in text_body
 
     for kind, expiry in (
         ("verify_email", "24 hours"),
@@ -8896,6 +8919,99 @@ def test_branded_auth_email_renders_simple_code_and_security_details(app_context
         assert f"expires {expiry} after it was requested." in expiring_html
         assert ("Preference reminder" if kind == "marketing_confirm" else "Security reminder") in expiring_html
 
+
+def test_email_code_challenge_sends_six_digit_code_with_matching_expiry(client, app, monkeypatch):
+    import app.customer.routes as customer_routes
+
+    monkeypatch.setattr(customer_routes, "randbelow", lambda _limit: 7)
+
+    def accept_email(message, **_kwargs):
+        message.status = "sent"
+        return message
+
+    monkeypatch.setattr(customer_routes, "dispatch_authentication_email_now", accept_email)
+
+    response = client.post("/account/email-code", data={
+        "email": "otp-email@example.com",
+        "accept_terms": "yes",
+    })
+    assert response.status_code == 302
+    assert response.location.endswith("/account/verify-code")
+
+    with app.app_context():
+        account = CustomerAccount.query.filter_by(email="otp-email@example.com").one()
+        token = CustomerToken.query.filter_by(
+            account_id=account.id, purpose="verify_code",
+        ).one()
+        email = EmailMessage.query.filter_by(
+            account_id=account.id, kind="verify_code",
+        ).one()
+        assert token.token_hash == hashlib.sha256(b"000007").hexdigest()
+        assert timedelta(minutes=9) < token.expires_at - token.created_at <= timedelta(minutes=10)
+        assert email.subject == "Your Fity Stores verification code"
+        assert email.html_body.count("000007") == 1
+        assert email.text_body.count("000007") == 1
+        assert email.html_body.index("000007") < email.html_body.rindex("Enter this code to verify")
+        assert email.text_body.index("000007") < email.text_body.index("Enter this code to verify")
+        assert "This code expires 10 minutes after it was requested." in email.html_body
+        assert "This code expires 10 minutes after it was requested." in email.text_body
+
+
+def test_email_code_resend_has_one_minute_cooldown(client, app, monkeypatch):
+    from types import SimpleNamespace
+    import app.customer.routes as customer_routes
+
+    sent = []
+
+    def fake_start_email_code(account, purpose):
+        sent.append((account.id, purpose))
+        return SimpleNamespace(status="sent", kind=purpose)
+
+    monkeypatch.setattr(customer_routes, "_start_email_code", fake_start_email_code)
+
+    first = client.post("/account/email-code", data={
+        "email": "otp-cooldown@example.com",
+        "accept_terms": "yes",
+    })
+    assert first.status_code == 302
+    assert first.location.endswith("/account/verify-code")
+    assert len(sent) == 1
+
+    resend = client.post("/account/verify-code/resend", follow_redirects=True)
+    assert resend.status_code == 200
+    assert b"Please wait one minute before requesting another code." in resend.data
+    assert len(sent) == 1
+
+    account_id = sent[0][0]
+    with app.test_request_context("/", environ_base={"REMOTE_ADDR": "127.0.0.1"}):
+        cooldown_key = customer_routes._rate_key("email_code_send_cooldown", str(account_id))
+    with app.app_context():
+        cooldown = db.session.get(AuthRateLimit, cooldown_key)
+        assert cooldown is not None
+        cooldown.window_started_at = datetime.utcnow() - timedelta(minutes=2)
+        db.session.commit()
+
+    resent = client.post("/account/verify-code/resend", follow_redirects=True)
+    assert resent.status_code == 200
+    assert len(sent) == 2
+
+
+def test_email_code_verification_attempts_are_limited(client, app):
+    with app.app_context():
+        account = CustomerAccount(email="otp-attempt-limit@example.test")
+        db.session.add(account)
+        db.session.commit()
+        account_id = account.id
+    with client.session_transaction() as browser_session:
+        browser_session["pending_customer_id"] = account_id
+        browser_session["pending_customer_purpose"] = "verify_code"
+
+    for _ in range(6):
+        response = client.post("/account/verify-code", data={"code": "000000"})
+        assert response.status_code == 200
+    limited = client.post("/account/verify-code", data={"code": "000000"})
+    assert limited.status_code == 200
+    assert b"Too many code attempts." in limited.data
 
 def test_order_received_email_renders_real_cart_and_secure_tracking_link(app, app_context):
     import app.services.customer_mail as customer_mail

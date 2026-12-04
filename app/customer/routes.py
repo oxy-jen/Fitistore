@@ -17,7 +17,7 @@ from flask import Blueprint, abort, current_app, flash, jsonify, redirect, rende
 from flask_login import current_user, login_user, logout_user
 from werkzeug.security import generate_password_hash
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect, select, update
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db, csrf
@@ -34,6 +34,7 @@ REGISTRATION_CONSENT_TEXT_VERSION = "2026-11-email-first-marketing-consent-v1"
 WELCOME_INVITATION_CONSENT_VERSION = "2026-11-welcome-invitation-email-marketing-v1"
 TERMS_ACCEPTANCE_VERSION = "2026-11-customer-terms-acknowledgement-v2"
 WELCOME_OPT_IN_PURPOSE = "welcome_opt_in"
+EMAIL_CODE_RESEND_COOLDOWN_MINUTES = 1
 logger = logging.getLogger(__name__)
 _AUTH_PAYLOAD_CLEANUP_LOCK = Lock()
 _AUTH_PAYLOAD_CLEANUP_INTERVAL_SECONDS = 60
@@ -295,8 +296,12 @@ def _start_email_code(account, purpose):
     code = f"{randbelow(1_000_000):06d}"
     now = datetime.utcnow()
     heading = "Verify your FityStores account" if purpose == "verify_code" else "Your FityStores sign-in code"
-    subject = "Your FityStores verification code" if purpose == "verify_code" else "Your FityStores sign-in code"
-    code_copy = "Enter this code on FityStores within 10 minutes. Never share it with anyone."
+    subject = "Your Fity Stores verification code" if purpose == "verify_code" else "Your Fity Stores sign-in code"
+    code_copy = (
+        "Enter this code to verify the email address for your FityStores account. Never share it with anyone."
+        if purpose == "verify_code"
+        else "Enter this code to sign in to your FityStores account. Never share it with anyone."
+    )
     try:
         # Challenge replacement and the delivery claim serialize on this row.
         # A prior challenge cannot be dispatched after this transaction wins.
@@ -337,6 +342,19 @@ def _begin_code_challenge(
     account, purpose, next_url=None, *, accepted_terms_version=None,
     marketing_opt_in=None, new_customer=False,
 ):
+    if not _rate_allowed(
+        "email_code_send_cooldown",
+        str(account.id),
+        limit=1,
+        window_minutes=EMAIL_CODE_RESEND_COOLDOWN_MINUTES,
+    ):
+        flash("Please wait one minute before requesting another code.", "warning")
+        if (
+            session.get("pending_customer_id") == account.id
+            and session.get("pending_customer_purpose") == purpose
+        ):
+            return redirect(url_for("customer.verify_code"))
+        return redirect(url_for("customer.login", next=_safe_customer_next(next_url)))
     result = _start_email_code(account, purpose)
     if not result or result.status not in {"sent", "queued"}:
         session.pop("pending_customer_id", None)
@@ -664,16 +682,27 @@ def verify_code():
                 flash("Enter the six-digit code from your email.", "otp-error")
             else:
                 digest = hashlib.sha256(code.encode()).hexdigest()
-                row = CustomerToken.query.filter_by(account_id=account.id, purpose=purpose, token_hash=digest, used_at=None).first()
-                if not row or row.expires_at <= datetime.utcnow():
+                now = datetime.utcnow()
+                consumed_token_id = db.session.execute(
+                    update(CustomerToken)
+                    .where(
+                        CustomerToken.account_id == account.id,
+                        CustomerToken.purpose == purpose,
+                        CustomerToken.token_hash == digest,
+                        CustomerToken.used_at.is_(None),
+                        CustomerToken.expires_at > now,
+                    )
+                    .values(used_at=now)
+                    .returning(CustomerToken.id)
+                    .execution_options(synchronize_session=False)
+                ).scalar_one_or_none()
+                if consumed_token_id is None:
                     flash("That code is incorrect, expired, or already used. Request another code.", "otp-error")
                 else:
-                    now = datetime.utcnow()
                     newly_verified = purpose == "verify_code" and account.email_verified_at is None
                     accepted_terms_version = session.get("pending_customer_terms_version")
                     marketing_opt_in = bool(session.get("pending_customer_marketing_opt_in"))
                     new_customer = bool(session.get("pending_customer_new"))
-                    row.used_at = now
                     if purpose == "verify_code":
                         account.email_verified_at = account.email_verified_at or now
                         CustomerToken.query.filter(
@@ -730,7 +759,14 @@ def resend_email_code():
     account = db.session.get(CustomerAccount, account_id) if account_id else None
     if not account or not account.active or purpose not in {"verify_code", "login_code"}:
         return redirect(url_for("customer.login"))
-    if not _rate_allowed("email_code_resend", str(account.id), limit=3, window_minutes=15):
+    if not _rate_allowed(
+        "email_code_send_cooldown",
+        str(account.id),
+        limit=1,
+        window_minutes=EMAIL_CODE_RESEND_COOLDOWN_MINUTES,
+    ):
+        flash("Please wait one minute before requesting another code.", "warning")
+    elif not _rate_allowed("email_code_resend", str(account.id), limit=3, window_minutes=15):
         flash("Too many code requests. Wait 15 minutes before requesting another.", "warning")
     else:
         result = _start_email_code(account, purpose)

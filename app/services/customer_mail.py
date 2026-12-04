@@ -1717,6 +1717,9 @@ def render_branded_email(heading: str, paragraphs: list[str], *, button_url: str
         "reset_password": "This password-reset link expires 30 minutes after it was requested.",
         "marketing_confirm": "This preference-confirmation link expires 24 hours after it was requested.",
     }.get(kind, "")
+    security_code_label = (
+        "Your email verification code" if kind == "verify_code" else "Your sign-in code"
+    ) if security_code else ""
     preview_text = (paragraphs[0] if paragraphs else heading).strip()[:180]
     site_url = _email_public_base_url()
     logo_url = site_url + "/static/images/mainLogo-160.png"
@@ -1738,17 +1741,20 @@ def render_branded_email(heading: str, paragraphs: list[str], *, button_url: str
         unsubscribe_url=unsubscribe_url, site_url=site_url, logo_url=logo_url,
         contact_url=contact_url, footer_note=footer_notes.get(kind, ""),
         security_code=security_code, kind=kind, expiration_notice=expiration_notice,
+        security_code_label=security_code_label,
         accent_color=accent_color,
         hero_background=hero_background,
         hero_text_color="#252525", order_reference=order_reference,
         order_progress=order_progress or (), greeting=greeting,
     )
     lines = [heading, ""]
+    if security_code:
+        lines.extend([f"{security_code_label}:", security_code, ""])
+        if expiration_notice:
+            lines.extend([expiration_notice, ""])
     if greeting:
         lines.extend([greeting, ""])
-    if security_code:
-        lines.extend(["Your one-time code:", security_code, ""])
-    if expiration_notice:
+    if expiration_notice and not security_code:
         lines.append(expiration_notice)
         lines.append("")
     lines.extend(paragraphs)

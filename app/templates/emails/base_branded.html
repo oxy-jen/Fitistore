@@ -33,6 +33,10 @@
                 </tr>
               </table>
 
+              {% if security_code %}
+                {{ email_code_card(security_code, expiration_notice, security_code_label) }}
+              {% endif %}
+
               {% if greeting %}
                 <p style="margin:17px 0 0;color:#303846;font-family:'Manrope',Arial,Helvetica,sans-serif;font-size:15px;line-height:24px">{{ greeting|e }}</p>
               {% endif %}
@@ -41,9 +45,7 @@
                 {{ email_reference_card("Order reference", order_reference, "Use this number if you contact FityStores support.") }}
               {% endif %}
 
-              {% if security_code %}
-                {{ email_code_card(security_code, expiration_notice) }}
-              {% elif expiration_notice %}
+              {% if not security_code and expiration_notice %}
                 {{ email_info_card("Link expiration", expiration_notice, "warning") }}
               {% endif %}
 

@@ -47,12 +47,12 @@
 <!--[if !mso]><!--><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#b51c30" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><!--<![endif]--><!--[if mso]><span style="color:#b51c30;font-size:16px;font-weight:bold" aria-hidden="true">▢</span><![endif]-->
 {%- endmacro %}
 
-{% macro email_code_card(code, expiration_notice='') -%}
+{% macro email_code_card(code, expiration_notice='', label='Your verification code') -%}
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:20px 0 0">
-  <tr><td align="center" bgcolor="#f8fafc" style="padding:18px 12px;border:1px solid #e6e9ef;background-color:#f8fafc;font-family:Arial,Helvetica,sans-serif">
-    <p style="margin:0;color:#596579;font-size:13px;line-height:20px">Your verification code</p>
+  <tr><td align="center" bgcolor="#ffffff" style="padding:18px 12px;border:1px solid #e6e9ef;border-top:3px solid #ed1b2f;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif">
+    <p style="margin:0;color:#252525;font-size:13px;line-height:20px">{{ label|e }}</p>
     <p class="email-code-value" style="margin:8px 0 0;color:#171923;font-family:Consolas,'Courier New',monospace;font-size:30px;font-weight:bold;letter-spacing:5px;line-height:38px;user-select:all">{{ code|e }}</p>
-    {% if expiration_notice %}<p style="margin:8px 0 0;color:#596579;font-size:12px;line-height:18px">{{ expiration_notice|e }}</p>{% endif %}
+    {% if expiration_notice %}<p style="margin:8px 0 0;color:#454545;font-size:12px;line-height:18px">{{ expiration_notice|e }}</p>{% endif %}
   </td></tr>
 </table>
 {%- endmacro %}
