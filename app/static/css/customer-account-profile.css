@@ -720,6 +720,10 @@
   text-decoration: underline;
 }
 
+body.customer-account-body > .customer-account-footer {
+  display: none;
+}
+
 @media (min-width: 901px) {
   .account-profile-workspace {
     min-height: min(68vh, 690px);
@@ -868,6 +872,7 @@
     min-height: 0;
     flex: 1 1 auto;
     flex-direction: column;
+    padding-bottom: 0;
   }
 
   .account-profile-page .customer-account-shell {
