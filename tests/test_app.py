@@ -7957,6 +7957,10 @@ def test_customer_dashboard_sidebar_destinations_render_in_the_main_workspace(cl
     assert b"This option also requires a code to complete Google sign-in" in response.data
     assert b'data-account-home-view' in response.data
     assert b'data-account-profile-view' in response.data
+    sidebar_mark = response.data.split(b'<span class="customer-account-sidebar-mark"', 1)[1].split(
+        b"</span>", 1
+    )[0]
+    assert b'<use href="#icon-shop"></use>' in sidebar_mark
     assert b'id="account-profile-view" class="account-profile-details-view"' in response.data
     assert b'id="account-details"' in response.data
     home_view = response.data.split(b"data-account-home-view", 1)[1].split(b"data-account-profile-view", 1)[0]
