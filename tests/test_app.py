@@ -2892,6 +2892,8 @@ def test_product_detail(client):
     assert b".product-detail-description.product-option-hint>.icon{color:inherit}" in design_system.data
     assert b"From Uiverse.io by csozidev - https://uiverse.io/csozidev/lovely-husky-50" in design_system.data
     assert b".product-share:hover .product-share-platform" in design_system.data
+    assert b".product-share[data-open=true]{width:168px;height:168px}" in design_system.data
+    assert b".product-share[data-open=true] .product-share-platform{transform:translate(calc(-50% + var(--share-x,0px)),calc(-50% + var(--share-y,0px))) scale(1)" in design_system.data
     assert b"From Uiverse.io by Codecite - https://uiverse.io/Codecite/evil-ape-86" in design_system.data
     assert b"Comfortable" in rv.data
     assert b"Soft and comfortable." in rv.data

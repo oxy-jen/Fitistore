@@ -680,6 +680,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const closeProductShare=share=>{
     if(!share)return;
     share.dataset.open='false';
+    share.closest('.product-detail-heading')?.classList.remove('product-detail-heading--share-open');
     const toggle=share.querySelector('[data-share-toggle]');
     if(toggle){
       toggle.setAttribute('aria-expanded','false');
@@ -700,6 +701,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(share){
         const open=share.dataset.open!=='true';
         share.dataset.open=String(open);
+        share.closest('.product-detail-heading')?.classList.toggle('product-detail-heading--share-open',open);
         toggle.setAttribute('aria-expanded',String(open));
         toggle.setAttribute('aria-label',open?'Hide product sharing options':'Show product sharing options');
       }
