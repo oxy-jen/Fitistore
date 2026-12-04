@@ -494,89 +494,104 @@
   </section>
 
   <section class="support-knowledge-panel support-knowledge-card support-knowledge-unknown" id="support-knowledge-unanswered" data-support-knowledge-panel aria-labelledby="support-unknown-title">
-    <div class="support-knowledge-section-heading">
+    <div class="support-knowledge-section-heading support-knowledge-unanswered-heading">
       <div>
+        <p class="support-knowledge-eyebrow">KNOWLEDGE GAPS</p>
         <h2 id="support-unknown-title">Questions needing review</h2>
         <p>Customer details are redacted; repeated versions are grouped together.</p>
       </div>
+      <span class="support-knowledge-unanswered-count">{{ unknown_questions|length }} tracked</span>
     </div>
     {% if unknown_questions %}
-    <div class="support-knowledge-table-wrap">
-      <table class="support-knowledge-table">
-        <thead>
-          <tr><th>Question</th><th>Occurrences</th><th>Last received</th><th>Status</th><th>Action</th></tr>
-        </thead>
-        <tbody>
-          {% for unknown in unknown_questions %}
-          <tr>
-            <td>
-              <p>{{ unknown.question }}</p>
-              {% if unknown.last_conversation and not is_knowledge_trainer %}
-              <a href="{{ url_for('support_admin.dashboard', conversation=unknown.last_conversation.public_id) }}">Open conversation</a>
-              {% endif %}
-              {% if unknown.admin_notes %}<p class="support-knowledge-note">{{ unknown.admin_notes }}</p>{% endif %}
-              {% if unknown.linked_faq %}<p>Draft FAQ: {{ unknown.linked_faq.title or unknown.linked_faq.question }}</p>{% endif %}
-              {% if unknown.merged_into %}<p class="support-knowledge-note">Merged into: {{ unknown.merged_into.question }}</p>{% endif %}
-            </td>
-            <td>{{ unknown.occurrences }}</td>
-            <td>{{ unknown.last_seen_at.strftime("%Y-%m-%d %H:%M UTC") }}</td>
-            <td><span class="support-knowledge-status is-{{ unknown.status }}">{{ "Merged" if unknown.merged_into_id else unknown.status|title }}</span></td>
-            <td>
-              {% if not unknown.merged_into_id %}
-              <form method="post" action="{{ url_for('support_admin.update_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form support-knowledge-inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label><span>Admin notes</span><textarea name="admin_notes" maxlength="5000" rows="2">{{ unknown.admin_notes }}</textarea></label>
-                {% if unknown.status == "new" %}
-                <input type="hidden" name="status" value="reviewed">
-                <button type="submit">Save notes &amp; review</button>
-                {% else %}
-                <input type="hidden" name="status" value="new">
-                <button type="submit">Save notes &amp; reopen</button>
-                {% endif %}
-              </form>
-              {% if not unknown.linked_faq_id %}
-              <details class="support-knowledge-action">
-                <summary>Convert to FAQ draft</summary>
-                <form method="post" action="{{ url_for('support_admin.convert_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <label><span>Title</span><input name="title" maxlength="240" value="{{ unknown.question[:240] }}" required></label>
-                  <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
-                  <label><span>Approved answer</span><textarea name="answer" maxlength="2000" rows="3" required></textarea></label>
-                  <label><span>Variations</span><textarea name="variations" maxlength="4000" rows="2"></textarea></label>
-                  <label><span>Keywords</span><input name="keywords" maxlength="1000"></label>
-                  <label><span>Action when this entry matches</span>
-                    <select name="action_type">{% for key, label in support_faq_actions.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-                  </label>
-                  <button type="submit">Save as draft</button>
-                </form>
-              </details>
-              {% endif %}
-              {% if merge_candidates|length > 1 %}
-              <details class="support-knowledge-action">
-                <summary>Merge duplicate</summary>
-                <form method="post" action="{{ url_for('support_admin.merge_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <label><span>Merge into</span>
-                    <select name="target_id" required>
-                      {% for candidate in merge_candidates if candidate.id != unknown.id %}
-                      <option value="{{ candidate.id }}">{{ candidate.question[:100] }} ({{ candidate.occurrences }})</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  <label><span>Merge note</span><input name="admin_notes" maxlength="5000"></label>
-                  <button type="submit">Merge occurrence counts</button>
-                </form>
-              </details>
-              {% endif %}
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div class="support-knowledge-question-list">
+      {% for unknown in unknown_questions %}
+      <article class="support-knowledge-question-card">
+        <header class="support-knowledge-question-header">
+          <div class="support-knowledge-question-title">
+            <span class="support-knowledge-status is-{{ unknown.status }}">{{ "Merged" if unknown.merged_into_id else unknown.status|title }}</span>
+            <h3>{{ unknown.question }}</h3>
+          </div>
+          <dl class="support-knowledge-question-stats">
+            <div><dt>OCCURRENCES</dt><dd>{{ unknown.occurrences }}</dd></div>
+            <div><dt>LAST RECEIVED</dt><dd>{{ unknown.last_seen_at.strftime("%Y-%m-%d %H:%M UTC") }}</dd></div>
+          </dl>
+        </header>
+
+        <div class="support-knowledge-question-context">
+          {% if unknown.last_conversation and not is_knowledge_trainer %}
+          <a href="{{ url_for('support_admin.dashboard', conversation=unknown.last_conversation.public_id) }}">Open conversation</a>
+          {% endif %}
+          {% if unknown.admin_notes %}<p><strong>Admin note</strong> {{ unknown.admin_notes }}</p>{% endif %}
+          {% if unknown.linked_faq %}<p><strong>Linked draft</strong> {{ unknown.linked_faq.title or unknown.linked_faq.question }}</p>{% endif %}
+          {% if unknown.merged_into %}<p><strong>Merged into</strong> {{ unknown.merged_into.question }}</p>{% endif %}
+        </div>
+
+        {% if not unknown.merged_into_id %}
+        <div class="support-knowledge-question-actions">
+          <form method="post" action="{{ url_for('support_admin.update_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-question-status-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="admin_notes" value="{{ unknown.admin_notes }}">
+            {% if unknown.status == "new" %}
+            <input type="hidden" name="status" value="reviewed">
+            <button type="submit" class="support-knowledge-flat-button">Mark as reviewed</button>
+            {% else %}
+            <input type="hidden" name="status" value="new">
+            <button type="submit" class="support-knowledge-flat-button">Reopen question</button>
+            {% endif %}
+          </form>
+          <details class="support-knowledge-action support-knowledge-question-action">
+            <summary>{% if unknown.admin_notes %}Edit admin note{% else %}Add admin note{% endif %}</summary>
+            <form method="post" action="{{ url_for('support_admin.update_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="status" value="{{ unknown.status }}">
+              <label><span>Admin notes</span><textarea name="admin_notes" maxlength="5000" rows="3">{{ unknown.admin_notes }}</textarea></label>
+              <button type="submit" class="support-knowledge-flat-button">Save note</button>
+            </form>
+          </details>
+          {% if not unknown.linked_faq_id %}
+          <details class="support-knowledge-action support-knowledge-question-action">
+            <summary>Convert to FAQ draft</summary>
+            <form method="post" action="{{ url_for('support_admin.convert_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label><span>Title</span><input name="title" maxlength="240" value="{{ unknown.question[:240] }}" required></label>
+              <label><span>Topic</span><select name="topic">{% for key, label in support_topics.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+              <label><span>Approved answer</span><textarea name="answer" maxlength="2000" rows="3" required></textarea></label>
+              <label><span>Variations</span><textarea name="variations" maxlength="4000" rows="2"></textarea></label>
+              <label><span>Keywords</span><input name="keywords" maxlength="1000"></label>
+              <label><span>Action when this entry matches</span>
+                <select name="action_type">{% for key, label in support_faq_actions.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+              </label>
+              <button type="submit" class="support-knowledge-flat-button">Save as draft</button>
+            </form>
+          </details>
+          {% endif %}
+          {% if merge_candidates|length > 1 %}
+          <details class="support-knowledge-action support-knowledge-question-action">
+            <summary>Merge duplicate</summary>
+            <form method="post" action="{{ url_for('support_admin.merge_support_bot_unknown_question', unknown_id=unknown.id) }}" class="support-knowledge-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label><span>Merge into</span>
+                <select name="target_id" required>
+                  {% for candidate in merge_candidates if candidate.id != unknown.id %}
+                  <option value="{{ candidate.id }}">{{ candidate.question[:100] }} ({{ candidate.occurrences }})</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label><span>Merge note</span><input name="admin_notes" maxlength="5000"></label>
+              <button type="submit" class="support-knowledge-flat-button">Merge occurrence counts</button>
+            </form>
+          </details>
+          {% endif %}
+        </div>
+        {% endif %}
+      </article>
+      {% endfor %}
     </div>
     {% else %}
-    <p class="support-knowledge-empty">No unanswered questions have been logged.</p>
+    <div class="support-knowledge-question-empty">
+      <h3>No unanswered questions yet</h3>
+      <p>New questions that need bot training will appear here.</p>
+    </div>
     {% endif %}
   </section>
 

@@ -3293,6 +3293,15 @@ def test_support_bot_unknown_questions_can_be_converted_and_merged(support_app):
 
     admin = support_app.test_client()
     _sign_in(admin, "1")
+    knowledge_page = admin.get("/admin/support/knowledge")
+    assert knowledge_page.status_code == 200
+    assert b'class="support-knowledge-question-card"' in knowledge_page.data
+    assert b"Do you sponsor local events?" in knowledge_page.data
+    assert b"<dt>OCCURRENCES</dt><dd>2</dd>" in knowledge_page.data
+    assert b"Mark as reviewed" in knowledge_page.data
+    assert b"Convert to FAQ draft" in knowledge_page.data
+    assert b"Merge duplicate" in knowledge_page.data
+
     converted = admin.post(
         f"/admin/support/knowledge/unknown/{first_id}/convert",
         data={

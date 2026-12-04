@@ -48,7 +48,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-order-details-choice-v27">
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
-  {% if request.endpoint == 'support_admin.knowledge' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-dashboard-v1">{% endif %}
+  {% if request.endpoint == 'support_admin.knowledge' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-flat-review-v2">{% endif %}
   {% if request.endpoint == 'customer.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-account-profile.css') }}?v=customer-account-mobile-nav-20261204-v10">{% endif %}
   {% if request.endpoint in ['public.referrals', 'customer.dashboard'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/referrals.css') }}?v=referral-share-steps-20261204-v1">{% endif %}
   {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=brand-two-column-login-20261203-v7">{% endif %}
