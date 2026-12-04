@@ -1142,3 +1142,31 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
   .product-page .product-detail{grid-template-columns:minmax(0,1fr)}
   .product-page .product-purchase-sidebar{grid-column:1}
 }
+
+/* Product purchase controls mirror the compact mobile buy row. */
+.product-page .product-purchase-controls{display:grid;gap:.55rem;min-width:0}
+.product-page .product-purchase-controls--with-quantity{grid-template-columns:minmax(max-content,1fr) minmax(0,1fr);grid-template-areas:"quantity cart" "whatsapp whatsapp" "wishlist wishlist";align-items:center;gap:.5rem .45rem}
+.product-page .product-purchase-controls--with-quantity .product-quantity-row{grid-area:quantity;gap:.35rem;min-width:0;white-space:nowrap}
+.product-page .product-purchase-controls--with-quantity .product-quantity-row>strong{font-size:.85rem}
+.product-page .product-purchase-controls--with-quantity .product-quantity-stepper{gap:.2rem}
+.product-page .product-purchase-controls--with-quantity .product-quantity-stepper button{width:32px;height:32px;font-size:1.1rem}
+.product-page .product-purchase-controls--with-quantity .product-quantity-stepper input{width:36px;min-height:32px;border:1px solid #e8eaee;border-radius:7px;background:#f7f8fa;font-weight:750}
+.product-page .product-purchase-controls--with-quantity .product-detail-actions{display:contents;margin:0}
+.product-page .product-purchase-controls--with-quantity .product-detail-actions>.add-cart{grid-area:cart}
+.product-page .product-purchase-controls--with-quantity .product-detail-actions>.product-whatsapp-action{grid-area:whatsapp}
+.product-page .product-purchase-controls--with-quantity .product-detail-wishlist{grid-area:wishlist;margin:0}
+.product-page .product-purchase-controls--with-quantity .product-detail-actions .btn{min-height:44px;border-radius:8px;font-size:.88rem}
+.product-page .product-purchase-controls--without-quantity .product-detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:0}
+.product-page .product-purchase-controls--without-quantity .product-detail-actions .btn{min-height:46px;border-radius:8px}
+.product-page .product-detail-actions .product-whatsapp-action{color:#7b1526}
+.product-page .product-detail-actions .product-whatsapp-action .icon{display:inline-grid;flex:none;width:22px;height:22px;margin:0;padding:3px;place-items:center;border-radius:50%;background:#25d366;color:#fff;stroke:currentColor;stroke-width:1.8}
+@media(max-width:380px){
+  .product-page .product-purchase-controls--with-quantity{grid-template-columns:minmax(max-content,1fr) minmax(108px,.95fr);column-gap:.3rem}
+  .product-page .product-purchase-controls--with-quantity .product-quantity-row{gap:.22rem}
+  .product-page .product-purchase-controls--with-quantity .product-quantity-row>strong{font-size:.77rem}
+  .product-page .product-purchase-controls--with-quantity .product-quantity-stepper{gap:.1rem}
+  .product-page .product-purchase-controls--with-quantity .product-quantity-stepper button{width:28px;height:30px}
+  .product-page .product-purchase-controls--with-quantity .product-quantity-stepper input{width:30px;min-height:30px}
+  .product-page .product-purchase-controls--with-quantity .product-detail-actions .btn{padding-inline:.35rem;font-size:.76rem}
+  .product-page .product-detail-actions .product-whatsapp-action .icon{width:18px;height:18px;padding:2px}
+}

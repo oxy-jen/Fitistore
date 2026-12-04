@@ -2881,10 +2881,7 @@ def test_product_detail(client):
     storefront_css = client.get("/static/css/style.css")
     assert storefront_css.status_code == 200
     assert b".product-detail .detail-image img{height:auto;object-fit:contain}" in storefront_css.data
-    assert re.search(
-        rb"\.product-page \.product-detail-actions \.btn\{[^}]*border-radius:4px",
-        design_system.data,
-    )
+    assert b".product-page .product-purchase-controls--with-quantity .product-detail-actions .btn{min-height:44px;border-radius:8px" in design_system.data
     assert re.search(
         rb"\.product-page \.product-detail-description\.product-option-hint\{[^}]*background:#effaf3;color:#17633b",
         design_system.data,
@@ -3190,9 +3187,14 @@ def test_product_detail_keeps_real_variant_options_and_stock(client, app):
     assert b"Medium / Black" in rv.data
     assert b"disabled" in rv.data
     assert b'data-total-stock="5"' in rv.data
+    assert b'class="product-purchase-controls product-purchase-controls--with-quantity"' in rv.data
+    assert b'class="btn product-secondary-action product-whatsapp-action"' in rv.data
     design_system = client.get("/static/css/design-system.css")
     assert b".product-option-picker--colors .product-option-chips{flex-wrap:nowrap;" in design_system.data
     assert b".product-option-picker--colors .product-color-chip[aria-pressed=true] .variant-color-swatch{outline:2px solid var(--red)" in design_system.data
+    assert b'.product-purchase-controls--with-quantity{grid-template-columns:minmax(max-content,1fr) minmax(0,1fr);grid-template-areas:"quantity cart" "whatsapp whatsapp" "wishlist wishlist"' in design_system.data
+    assert b'.product-purchase-controls--with-quantity .product-detail-actions>.product-whatsapp-action{grid-area:whatsapp}' in design_system.data
+    assert b'.product-detail-actions .product-whatsapp-action .icon{display:inline-grid;flex:none;width:22px;height:22px;margin:0;padding:3px;place-items:center;border-radius:50%;background:#25d366' in design_system.data
 
 def test_product_detail_recommendations_fall_back_when_category_has_no_siblings(client, app):
     with app.app_context():
