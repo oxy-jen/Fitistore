@@ -13,7 +13,7 @@
       <svg class="icon" aria-hidden="true"><use href="#icon-home"></use></svg><span class="customer-account-nav-label">My Account</span>
     </a>
 
-    <details class="customer-account-nav-group" data-account-sidebar-group open>
+    <details class="customer-account-nav-group" data-account-sidebar-group {% if active_section in ['inbox', 'reviews', 'wishlist'] %}open{% endif %}>
       <summary data-label="Orders and activity" aria-label="Orders and activity" title="Orders and activity">
         <svg class="icon" aria-hidden="true"><use href="#icon-truck"></use></svg>
         <span class="customer-account-nav-label">Orders &amp; activity</span>

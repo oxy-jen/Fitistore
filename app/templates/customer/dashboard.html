@@ -4,7 +4,7 @@
   <div class="customer-account-shell">
     {% include "customer/_account_sidebar.html" %}
     <main class="customer-account-main account-profile-main">
-      <div data-account-home-view>
+      <div data-account-home-view role="region" aria-label="Account workspace" tabindex="0">
       <header class="account-profile-context">
         <nav class="account-profile-breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('customer.dashboard') }}">My account</a><span aria-hidden="true">›</span><span aria-current="page">{{ account.display_name or account.email.split('@', 1)[0] }}</span></nav>
         <div class="account-profile-context-title">
@@ -226,7 +226,7 @@
         </section>
       </div>
       </div>
-      <section class="account-profile-embedded-view" data-account-embedded-view aria-busy="false" hidden>
+      <section class="account-profile-embedded-view" data-account-embedded-view aria-label="Selected account section" aria-busy="false" tabindex="0" hidden>
         <p class="account-embedded-status" data-account-view-status role="status" aria-live="polite"></p>
         <div data-account-view-content></div>
       </section>
