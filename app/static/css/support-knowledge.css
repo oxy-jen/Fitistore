@@ -782,6 +782,12 @@
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
 }
 
+.support-knowledge-topbar,
+.support-knowledge-nav,
+.support-knowledge-nav-heading {
+  font-family: "Poppins", Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+
 .support-knowledge-topbar {
   display: flex;
   min-height: 3.75rem;
