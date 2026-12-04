@@ -3162,6 +3162,107 @@ def test_admin_manages_ordered_product_story_images(client, app):
     assert b"<script>alert(1)</script>" not in storefront.data
 
 
+def test_admin_uploads_product_story_image_into_gallery_in_one_save(client, app, monkeypatch):
+    app.config.update(CLOUDINARY_CLOUD_NAME="demo", CLOUDINARY_API_KEY="key", CLOUDINARY_API_SECRET="secret")
+    uploaded = []
+
+    def fake_upload(data, public_id, resource_type="image"):
+        uploaded.append(public_id)
+        return {"public_id": public_id}
+
+    monkeypatch.setattr("app.admin.routes.upload_image_bytes", fake_upload)
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    with app.app_context():
+        category_id = Category.query.first().id
+
+    response = client.post("/admin/products/new", data={
+        "name": "Story Image Socks",
+        "category_id": str(category_id),
+        "description": "Socks with a detail image",
+        "price": "150",
+        "stock_quantity": "3",
+        "low_stock_threshold": "1",
+        "active": "on",
+        "images": (io.BytesIO(b"\xff\xd8\xffmain"), "main.jpg"),
+        "content_section_title": ["Care instructions", "Reinforced stitching"],
+        "content_section_body_text": [
+            "Wipe clean after use.",
+            "A close-up shows the reinforced stitching.",
+        ],
+        "content_section_image_id": ["", ""],
+        "content_section_image_file_1": (io.BytesIO(b"\xff\xd8\xffdetail"), "stitching.jpg"),
+        "content_section_image_alt": ["", "Close-up of reinforced stitching"],
+        "content_section_image_caption": ["", "Strong seams"],
+        "content_section_image_position": ["full", "full"],
+    }, content_type="multipart/form-data", follow_redirects=True)
+    assert response.status_code == 200
+    assert b"Product saved" in response.data
+    assert len(uploaded) == 2
+
+    with app.app_context():
+        from app.models import ProductContentSection
+        product = Product.query.filter_by(slug="story-image-socks").one()
+        sections = ProductContentSection.query.filter_by(product_id=product.id).order_by(
+            ProductContentSection.sort_order
+        ).all()
+        assert len(sections) == 2
+        assert len(product.images) == 2
+        assert sections[0].image_id is None
+        section = sections[1]
+        assert section.image_id is not None
+        assert section.image_alt == "Close-up of reinforced stitching"
+        assert section.image_caption == "Strong seams"
+        assert section.image_position == "full"
+        story_image = next(image for image in product.images if image.id == section.image_id)
+        assert story_image.cloudinary_public_id in uploaded
+        product_id = product.id
+
+    edit_page = client.get(f"/admin/products/{product_id}/edit")
+    assert b'name="content_section_image_file_1"' in edit_page.data
+    assert b"Strong seams" in edit_page.data
+
+
+def test_product_story_image_upload_failure_is_reported_without_losing_product_text(client, app, monkeypatch):
+    from app.services.product_images import ImageStorageError
+
+    app.config.update(CLOUDINARY_CLOUD_NAME="demo", CLOUDINARY_API_KEY="key", CLOUDINARY_API_SECRET="secret")
+
+    def fake_upload(data, public_id, resource_type="image"):
+        if data.endswith(b"detail"):
+            raise ImageStorageError("Cloudinary story image upload failed.")
+        return {"public_id": public_id}
+
+    monkeypatch.setattr("app.admin.routes.upload_image_bytes", fake_upload)
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    with app.app_context():
+        category_id = Category.query.first().id
+
+    response = client.post("/admin/products/new", data={
+        "name": "Story Upload Failure Socks",
+        "category_id": str(category_id),
+        "description": "Socks with an image upload issue",
+        "price": "150",
+        "stock_quantity": "3",
+        "low_stock_threshold": "1",
+        "active": "on",
+        "images": (io.BytesIO(b"\xff\xd8\xffmain"), "main.jpg"),
+        "content_section_title": ["Reinforced stitching"],
+        "content_section_body_text": ["Keep this explanation even if upload fails."],
+        "content_section_image_id": [""],
+        "content_section_image_file_0": (io.BytesIO(b"\xff\xd8\xffdetail"), "stitching.jpg"),
+        "content_section_image_alt": ["Close-up of reinforced stitching"],
+        "content_section_image_position": ["full"],
+    }, content_type="multipart/form-data", follow_redirects=True)
+    assert b"Product story image upload failed" in response.data
+
+    with app.app_context():
+        from app.models import ProductContentSection
+        product = Product.query.filter_by(slug="story-upload-failure-socks").one()
+        section = ProductContentSection.query.filter_by(product_id=product.id).one()
+        assert section.body_text == "Keep this explanation even if upload fails."
+        assert section.image_id is None
+
+
 def test_product_detail_keeps_real_variant_options_and_stock(client, app):
     with app.app_context():
         product = Product.query.filter_by(slug="plain-socks").first()

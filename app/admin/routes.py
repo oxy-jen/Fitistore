@@ -1310,17 +1310,21 @@ def submitted_product_content_section_rows(form):
     ]
 
 
-def parse_product_content_sections(form, product):
+def parse_product_content_sections(form, product, uploaded_image_rows=()):
     image_by_id = {image.id: image for image in product.images} if product.id else {}
+    uploaded_image_rows = set(uploaded_image_rows)
     rows = []
-    for row in submitted_product_content_section_rows(form):
+    for index, row in enumerate(submitted_product_content_section_rows(form)):
         title = row["title"].strip()[:160]
         body_text = row["body_text"].strip()[:4000]
         raw_image_id = row["image_id"].strip()
         image_id = int(raw_image_id) if raw_image_id else None
+        has_uploaded_image = index in uploaded_image_rows
+        if image_id is not None and has_uploaded_image:
+            raise ValueError("Choose an existing gallery image or upload a new image, not both.")
         if image_id is not None and image_id not in image_by_id:
             raise ValueError("Choose a description image from this product's gallery.")
-        if not body_text and image_id is None:
+        if not body_text and image_id is None and not has_uploaded_image:
             if title or row["image_alt"].strip() or row["image_caption"].strip():
                 raise ValueError("Each product story section needs text or a gallery image.")
             continue
@@ -1330,16 +1334,19 @@ def parse_product_content_sections(form, product):
         if image_position not in {"left", "right", "full"}:
             raise ValueError("Choose left, right, or full-width placement for each product story image.")
         image_alt = row["image_alt"].strip()[:255]
-        if image_id and not image_alt:
+        if not image_alt and image_id:
             image_alt = image_by_id[image_id].alt_text or f"{product.name} product detail"
+        elif not image_alt and has_uploaded_image:
+            image_alt = f"{product.name} product detail image"
         rows.append({
             "title": title,
             "body_text": body_text,
             "image_id": image_id,
-            "image_alt": image_alt if image_id else "",
-            "image_caption": row["image_caption"].strip()[:300] if image_id else "",
+            "image_alt": image_alt if image_id or has_uploaded_image else "",
+            "image_caption": row["image_caption"].strip()[:300] if image_id or has_uploaded_image else "",
             "image_position": image_position,
             "sort_order": len(rows),
+            "image_upload_index": index if has_uploaded_image else None,
         })
         if len(rows) > 20:
             raise ValueError("A product can have up to 20 story sections.")
@@ -1708,6 +1715,33 @@ def save_variant_image(file, product):
     except ImageStorageError as exc:
         current_app.logger.warning("Could not upload variant image to Cloudinary: %s", exc)
         flash(f"Variant image upload failed: {exc}", "error")
+        return None
+
+
+def save_product_story_image(file, product, alt_text):
+    if not file or not file.filename:
+        return None
+    if not cloudinary_configured():
+        flash("Cloudinary is not configured, so the product story image was not uploaded.", "error")
+        return None
+    data = file.read(current_app.config["MAX_CONTENT_LENGTH"] + 1)
+    file.stream.seek(0)
+    _, error = validate_image_bytes(file.filename, data)
+    if error:
+        flash(f"Product story image skipped: {error}", "error")
+        return None
+    try:
+        image = append_cloudinary_image(
+            product,
+            file.filename,
+            data,
+            alt_text or f"{product.name} product detail image",
+        )
+        db.session.flush()
+        return image
+    except ImageStorageError as exc:
+        current_app.logger.warning("Could not upload product story image to Cloudinary: %s", exc)
+        flash(f"Product story image upload failed: {exc}", "error")
         return None
 
 
@@ -2681,6 +2715,18 @@ def product_form(product_id=None):
     if request.method == "POST":
         form_display_note = request.form.get("display_note", "").strip()[:180]
         details_form = request.form
+        content_section_rows = (
+            submitted_product_content_section_rows(request.form)
+            if "content_section_title" in request.form else None
+        )
+        content_section_image_files = [
+            request.files.get(f"content_section_image_file_{index}")
+            for index in range(len(content_section_rows or []))
+        ]
+        uploaded_content_image_rows = {
+            index for index, image_file in enumerate(content_section_image_files)
+            if image_file and image_file.filename
+        }
         detail_field_names = (
             "brand", "model", "introduction", "detailed_description_html", "key_features",
             "specifications", "box_contents", "manufacturer", "warranty_period",
@@ -2695,6 +2741,7 @@ def product_form(product_id=None):
                 for field in ("title", "body_text", "image_id", "image_alt", "image_caption")
                 for value in request.form.getlist(f"content_section_{field}")
             )
+            or uploaded_content_image_rows
         ):
             flash(
                 "Product details storage is not installed. Run "
@@ -2736,14 +2783,12 @@ def product_form(product_id=None):
         product.active = bool(request.form.get("active"))
         product.featured = bool(request.form.get("featured"))
         variant_form_rows = submitted_variant_form_rows(request.form) if "variant_size" in request.form else None
-        content_section_rows = (
-            submitted_product_content_section_rows(request.form)
-            if "content_section_title" in request.form else None
-        )
         try:
             detail_values = parse_product_details_form(request.form) if details_ready else None
             content_section_values = (
-                parse_product_content_sections(request.form, product)
+                parse_product_content_sections(
+                    request.form, product, uploaded_content_image_rows
+                )
                 if details_ready and content_section_rows is not None else None
             )
             variant_rows = parse_variant_form_rows(request.form, product) if variant_form_rows is not None else request.form.get("variants_text", "")
@@ -2759,6 +2804,26 @@ def product_form(product_id=None):
         db.session.add(product)
         db.session.flush()
         save_images(request.files.getlist("images"), product)
+        if content_section_values is not None:
+            saved_content_sections = []
+            for section in content_section_values:
+                upload_index = section.pop("image_upload_index", None)
+                if upload_index is not None:
+                    image_file = (
+                        content_section_image_files[upload_index]
+                        if upload_index < len(content_section_image_files) else None
+                    )
+                    image = save_product_story_image(image_file, product, section["image_alt"])
+                    if image:
+                        section["image_id"] = image.id
+                    else:
+                        section["image_id"] = None
+                        section["image_alt"] = ""
+                        section["image_caption"] = ""
+                        if not section["body_text"]:
+                            continue
+                saved_content_sections.append(section)
+            content_section_values = saved_content_sections
         if variant_form_rows is not None:
             variant_files = request.files.getlist("variant_image_files")
             for row, variant in zip(variant_rows, synced_variants):

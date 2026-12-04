@@ -930,11 +930,11 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
 .product-page .product-story-section figcaption{padding:.45rem .2rem .1rem;color:#656e7a;font-size:.78rem;line-height:1.4;text-align:center}
 .product-page .product-story-section.image-right figure{order:2}
 .product-page .product-story-section.image-full{grid-template-columns:minmax(0,1fr)}
-.product-page .product-story-section.image-full figure img{max-height:560px;aspect-ratio:16/9}
+.product-page .product-story-section.image-full figure img{height:auto;max-height:none;aspect-ratio:auto;object-fit:contain}
 .product-page .product-story-copy{min-width:0}
 .product-page .product-story-copy h3{margin:0 0 .45rem;color:#252a33;font-size:clamp(1rem,2vw,1.25rem);line-height:1.3}
 .product-page .product-story-copy p{margin:0;color:#505865;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere}
-@media(max-width:650px){.product-page .product-story-section{grid-template-columns:minmax(0,1fr);gap:.65rem}.product-page .product-story-section.image-right figure{order:0}.product-page .product-story-section figure img{aspect-ratio:4/3}.product-page .product-story-section.image-full figure img{aspect-ratio:4/3}}
+@media(max-width:650px){.product-page .product-story-section{grid-template-columns:minmax(0,1fr);gap:.65rem}.product-page .product-story-section.image-right figure{order:0}.product-page .product-story-section figure img{aspect-ratio:4/3}.product-page .product-story-section.image-full figure img{height:auto;max-height:none;aspect-ratio:auto;object-fit:contain}}
 .product-information-tabs{position:sticky;top:76px;z-index:5;align-items:center;padding:.5rem .6rem;border-bottom:1px solid #e5e7ec;background:#fff}
 .product-information-tabs [role=tab]{display:inline-flex;flex:0 0 auto;min-height:40px;align-items:center;padding:.58rem .82rem;border:0;border-radius:9px;background:transparent;color:#363b46;font:inherit;font-size:.82rem;font-weight:800;white-space:nowrap;cursor:pointer}
 .product-information-tabs [role=tab]:hover,.product-information-tabs [role=tab]:focus-visible{background:#fff1f3;color:#b81729}

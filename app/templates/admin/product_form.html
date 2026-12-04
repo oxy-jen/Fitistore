@@ -195,7 +195,7 @@
           <small>Formatting is sanitized before storage. Images can be selected from this product's gallery.</small>
         </div></details>
         <details class="admin-content-group" open><summary>Product story images and sections</summary>
-          <p class="product-section-help">Build the image-and-copy panels shoppers see in Product details. Upload photos in the gallery section above, save the product, then choose those images here. Add a heading, image alt text, and a short explanation for each panel.</p>
+            <p class="product-section-help">Build the image-and-explanation panels shoppers see in Product details. Upload a new image here or choose one already in the gallery; new uploads are added to the gallery and linked to this section when you save. Use full-width placement for Jumia-style product images.</p>
           <div id="product-content-section-rows" class="product-content-section-rows">
             {% set story_rows = content_section_rows if content_section_rows is defined else [] %}
             {% if story_rows %}
@@ -205,10 +205,12 @@
                 <div class="product-content-section-fields">
                   <label>Section heading<input name="content_section_title" maxlength="160" value="{{ row.get('title', '') }}" placeholder="Example: Designed for everyday use"></label>
                   <label>Product image<select name="content_section_image_id"><option value="">No image</option>{% if product %}{% for image in product.images %}<option value="{{ image.id }}" {% if row.get('image_id', '')|string == image.id|string %}selected{% endif %}>{{ image.alt_text or ('Product image ' ~ loop.index) }}</option>{% endfor %}{% endif %}</select></label>
+                  <label class="product-story-upload">Or upload a new image<input name="content_section_image_file_{{ loop.index0 }}" type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-content-section-image-file><small>Uploads to the product gallery and links to this section.</small></label>
                   <label>Image description (alt text)<input name="content_section_image_alt" maxlength="255" value="{{ row.get('image_alt', '') }}" placeholder="Describe what the image shows"></label>
                   <label>Image caption<input name="content_section_image_caption" maxlength="300" value="{{ row.get('image_caption', '') }}" placeholder="Optional caption"></label>
-                  <label>Image placement<select name="content_section_image_position"><option value="left" {% if row.get('image_position', 'left') == 'left' %}selected{% endif %}>Image left</option><option value="right" {% if row.get('image_position', 'left') == 'right' %}selected{% endif %}>Image right</option><option value="full" {% if row.get('image_position', 'left') == 'full' %}selected{% endif %}>Full-width image</option></select></label>
+                  <label>Image placement<select name="content_section_image_position"><option value="left" {% if row.get('image_position', 'full') == 'left' %}selected{% endif %}>Image left</option><option value="right" {% if row.get('image_position', 'full') == 'right' %}selected{% endif %}>Image right</option><option value="full" {% if row.get('image_position', 'full') == 'full' %}selected{% endif %}>Full-width image</option></select></label>
                 </div>
+                <div class="product-content-image-preview" data-content-section-image-preview aria-live="polite" hidden><img alt="" aria-hidden="true"><span></span></div>
                 <label>Product explanation<textarea name="content_section_body_text" rows="3" maxlength="4000" placeholder="Explain the product feature shown in the image.">{{ row.get('body_text', '') }}</textarea></label>
               </article>
               {% endfor %}
@@ -218,10 +220,12 @@
                 <div class="product-content-section-fields">
                   <label>Section heading<input name="content_section_title" maxlength="160" placeholder="Example: Designed for everyday use"></label>
                   <label>Product image<select name="content_section_image_id"><option value="">No image</option>{% if product %}{% for image in product.images %}<option value="{{ image.id }}">{{ image.alt_text or ('Product image ' ~ loop.index) }}</option>{% endfor %}{% endif %}</select></label>
+                  <label class="product-story-upload">Or upload a new image<input name="content_section_image_file_0" type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-content-section-image-file><small>Uploads to the product gallery and links to this section.</small></label>
                   <label>Image description (alt text)<input name="content_section_image_alt" maxlength="255" placeholder="Describe what the image shows"></label>
                   <label>Image caption<input name="content_section_image_caption" maxlength="300" placeholder="Optional caption"></label>
-                  <label>Image placement<select name="content_section_image_position"><option value="left" selected>Image left</option><option value="right">Image right</option><option value="full">Full-width image</option></select></label>
+                  <label>Image placement<select name="content_section_image_position"><option value="left">Image left</option><option value="right">Image right</option><option value="full" selected>Full-width image</option></select></label>
                 </div>
+                <div class="product-content-image-preview" data-content-section-image-preview aria-live="polite" hidden><img alt="" aria-hidden="true"><span></span></div>
                 <label>Product explanation<textarea name="content_section_body_text" rows="3" maxlength="4000" placeholder="Explain the product feature shown in the image."></textarea></label>
               </article>
             {% endif %}
@@ -252,10 +256,12 @@
     <div class="product-content-section-fields">
       <label>Section heading<input name="content_section_title" maxlength="160" placeholder="Example: Designed for everyday use"></label>
       <label>Product image<select name="content_section_image_id"><option value="">No image</option>{% if product %}{% for image in product.images %}<option value="{{ image.id }}">{{ image.alt_text or ('Product image ' ~ loop.index) }}</option>{% endfor %}{% endif %}</select></label>
+      <label class="product-story-upload">Or upload a new image<input name="content_section_image_file_0" type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-content-section-image-file><small>Uploads to the product gallery and links to this section.</small></label>
       <label>Image description (alt text)<input name="content_section_image_alt" maxlength="255" placeholder="Describe what the image shows"></label>
       <label>Image caption<input name="content_section_image_caption" maxlength="300" placeholder="Optional caption"></label>
-      <label>Image placement<select name="content_section_image_position"><option value="left" selected>Image left</option><option value="right">Image right</option><option value="full">Full-width image</option></select></label>
+      <label>Image placement<select name="content_section_image_position"><option value="left">Image left</option><option value="right">Image right</option><option value="full" selected>Full-width image</option></select></label>
     </div>
+    <div class="product-content-image-preview" data-content-section-image-preview aria-live="polite" hidden><img alt="" aria-hidden="true"><span></span></div>
     <label>Product explanation<textarea name="content_section_body_text" rows="3" maxlength="4000" placeholder="Explain the product feature shown in the image."></textarea></label>
   </article>
 </template>
@@ -280,6 +286,6 @@
 {% if product %}<form class="form-card danger-zone" method="post" action="{{ url_for('admin.delete_product', product_id=product.id) }}" onsubmit="return confirm('Delete this product permanently?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><h2>Delete product</h2><p>Type DELETE to remove this product record and uploaded images.</p><input name="confirm" placeholder="DELETE"><button class="btn danger" type="submit">Delete product</button></form>{% endif %}
 <script defer src="{{ url_for('static', filename='js/admin-product-variants.js') }}?v=variant-studio-20261126"></script>
 <script defer src="{{ url_for('static', filename='js/admin-product-content.js') }}?v=rich-product-details-20261126"></script>
-<script defer src="{{ url_for('static', filename='js/admin-product-sections.js') }}?v=product-story-sections-20261126"></script>
+<script defer src="{{ url_for('static', filename='js/admin-product-sections.js') }}?v=product-story-image-upload-v1"></script>
 <script defer src="{{ url_for('static', filename='js/admin-product-image-crops.js') }}?v=product-image-crop-pan-v4"></script>
 {% endblock %}
