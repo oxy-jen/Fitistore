@@ -2895,6 +2895,8 @@ def test_product_detail(client):
     assert b".product-share[data-open=true]{width:168px;height:168px}" in design_system.data
     assert b".product-share[data-open=true] .product-share-platform{transform:translate(calc(-50% + var(--share-x,0px)),calc(-50% + var(--share-y,0px))) scale(1)" in design_system.data
     assert b"From Uiverse.io by Codecite - https://uiverse.io/Codecite/evil-ape-86" in design_system.data
+    assert b".product-image-dialog{position:fixed;inset:0;width:min(84vw,820px);max-width:84vw;height:min(80dvh,700px);max-height:80dvh" in design_system.data
+    assert b".product-image-dialog-image{display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain" in design_system.data
     assert b"Comfortable" in rv.data
     assert b"Soft and comfortable." in rv.data
     assert b"This review is awaiting approval." not in rv.data
