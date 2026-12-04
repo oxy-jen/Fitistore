@@ -677,11 +677,45 @@ document.addEventListener('DOMContentLoaded',()=>{
     field.remove();
     if(!copied)throw new Error('Copy command unavailable');
   }
+  const closeProductShare=share=>{
+    if(!share)return;
+    share.dataset.open='false';
+    const toggle=share.querySelector('[data-share-toggle]');
+    if(toggle){
+      toggle.setAttribute('aria-expanded','false');
+      toggle.setAttribute('aria-label','Show product sharing options');
+    }
+  };
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    const openShare=document.querySelector('[data-product-share][data-open="true"]');
+    if(!openShare)return;
+    closeProductShare(openShare);
+    openShare.querySelector('[data-share-toggle]')?.focus();
+  });
   document.addEventListener('click',async event=>{
-    const action=event.target.closest('[data-share-native],[data-share-copy],[data-share-tiktok],[data-share-facebook]');
+    const toggle=event.target.closest('[data-share-toggle]');
+    if(toggle){
+      const share=toggle.closest('[data-product-share]');
+      if(share){
+        const open=share.dataset.open!=='true';
+        share.dataset.open=String(open);
+        toggle.setAttribute('aria-expanded',String(open));
+        toggle.setAttribute('aria-label',open?'Hide product sharing options':'Show product sharing options');
+      }
+      return;
+    }
+    if(!event.target.closest('[data-product-share]')){
+      document.querySelectorAll('[data-product-share][data-open="true"]').forEach(closeProductShare);
+    }
+    const action=event.target.closest('[data-share-native],[data-share-copy],[data-share-tiktok],[data-share-facebook],[data-share-platform]');
     if(!action)return;
     const share=action.closest('[data-product-share],[data-social-share]');
     if(!share)return;
+    if(share.matches('[data-product-share]')&&(action.hasAttribute('data-share-platform')||action.hasAttribute('data-share-native')||action.hasAttribute('data-share-copy'))){
+      closeProductShare(share);
+      if(event.detail===0)share.querySelector('[data-share-toggle]')?.focus();
+    }
     const url=share.dataset.shareUrl||window.location.href;
     const status=share.querySelector('[data-share-status]');
     const announce=message=>{if(status)status.textContent=message};
@@ -693,6 +727,52 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     if(action.hasAttribute('data-share-copy')){
       try{await copyShareUrl(url);announce('Product link copied.')}
+      catch(error){announce('Copy was unavailable. You can copy the product address from your browser.')}
+      return;
+    }
+    const platform=action.dataset.sharePlatform;
+    const title=share.dataset.shareTitle||'FityStores product';
+    const text=share.dataset.shareText||title;
+    const description=text.replace(url,'').trim()||title;
+    if(platform==='whatsapp'){
+      announce('WhatsApp opened with this product link.');
+      return;
+    }
+    if(platform==='twitter'){
+      const shareUrl='https://twitter.com/intent/tweet?text='+encodeURIComponent(description)+'&url='+encodeURIComponent(url);
+      window.open(shareUrl,'_blank','noopener,noreferrer');
+      announce('X / Twitter opened with this product link.');
+      return;
+    }
+    if(platform==='reddit'){
+      const shareUrl='https://www.reddit.com/submit?url='+encodeURIComponent(url)+'&title='+encodeURIComponent(title);
+      window.open(shareUrl,'_blank','noopener,noreferrer');
+      announce('Reddit opened with this product link.');
+      return;
+    }
+    if(platform==='pinterest'){
+      const image=share.dataset.shareImage?new URL(share.dataset.shareImage,window.location.href).href:'';
+      const shareUrl='https://www.pinterest.com/pin/create/button/?url='+encodeURIComponent(url)+'&media='+encodeURIComponent(image)+'&description='+encodeURIComponent(description);
+      window.open(shareUrl,'_blank','noopener,noreferrer');
+      announce('Pinterest opened with this product image and link.');
+      return;
+    }
+    if(platform==='messenger'&&typeof navigator.share==='function'){
+      try{
+        await navigator.share({title,text,url});
+        announce('Choose Messenger in the share sheet.');
+      }catch(error){
+        if(error&&error.name==='AbortError')announce('Sharing cancelled.');
+        else{
+          try{await copyShareUrl(url);announce('Product link copied. Paste it into Messenger.')}
+          catch(copyError){announce('Sharing is unavailable. You can copy the product address from your browser.')}
+        }
+      }
+      return;
+    }
+    if(['discord','messenger','instagram','snapchat'].includes(platform)){
+      const platformName=platform.charAt(0).toUpperCase()+platform.slice(1);
+      try{await copyShareUrl(url);announce('Product link copied. Paste it into '+platformName+'.')}
       catch(error){announce('Copy was unavailable. You can copy the product address from your browser.')}
       return;
     }
