@@ -111,6 +111,7 @@ from app.services.product_images import (
     product_image_alt,
     product_image_url,
 )
+from app.services.whatsapp import LOCAL_CONTACT_NUMBER, clean_phone
 
 logger = logging.getLogger(__name__)
 support_bp = Blueprint("support", __name__, url_prefix="/support")
@@ -355,6 +356,7 @@ def _find_owned_conversation(public_id: str) -> SupportConversation:
 
 def _emit_message(conversation: SupportConversation, message: SupportMessage) -> None:
     payload = message_payload(message)
+    payload.update(_assistant_action_payload(message))
     socketio.emit(
         "message",
         payload,
@@ -964,11 +966,87 @@ def _verified_order_details(message: SupportMessage) -> dict | None:
     }
 
 
+def _support_product_cards(message: SupportMessage) -> list[dict]:
+    if (
+        message.sender_type != "agent"
+        or message.sender_admin_id is not None
+        or message.sender_name != "FityStores Assistant"
+    ):
+        return []
+
+    marker = "__fity_support_product_slug__"
+    sample_url = url_for("public.product_detail", slug=marker)
+    prefix, suffix = sample_url.split(marker, 1)
+    product_url_pattern = re.compile(
+        re.escape(prefix)
+        + r"([A-Za-z0-9_-]+)"
+        + re.escape(suffix)
+        + r"(?=$|[\s/?#])"
+    )
+    slugs = list(dict.fromkeys(
+        match.group(1) for match in product_url_pattern.finditer(message.body)
+    ))
+    if not slugs:
+        return []
+
+    products = (
+        Product.query.options(
+            selectinload(Product.images),
+        )
+        .filter(Product.active.is_(True), Product.slug.in_(slugs))
+        .all()
+    )
+    products_by_slug = {product.slug: product for product in products}
+    cards = []
+    for slug in slugs:
+        product = products_by_slug.get(slug)
+        if not product:
+            continue
+        image = product_display_image(product)
+        cards.append(
+            {
+                "name": product.name,
+                "image_url": product_image_url(image),
+                "image_alt": product_image_alt(
+                    image,
+                    fallback=f"{product.name} product image",
+                ),
+                "url": url_for("public.product_detail", slug=product.slug),
+            }
+        )
+    return cards
+
+
+def _assistant_action_payload(message: SupportMessage) -> dict:
+    if (
+        message.sender_type != "agent"
+        or message.sender_admin_id is not None
+        or message.sender_name != "FityStores Assistant"
+    ):
+        return {}
+
+    payload = {}
+    product_cards = _support_product_cards(message)
+    if product_cards:
+        payload["product_cards"] = product_cards
+    body = message.body.lower()
+    if (
+        url_for("public.contact") in message.body
+        or "connect you with customer care" in body
+        or "whatsapp:" in body
+    ):
+        phone_number = clean_phone(LOCAL_CONTACT_NUMBER)
+        if 7 <= len(phone_number) <= 15:
+            payload["support_call_url"] = f"tel:+{phone_number}"
+    return payload
+
+
 def _customer_message_payload(message: SupportMessage) -> dict:
     payload = message_payload(message)
     order_details = _verified_order_details(message)
     if order_details:
         payload["order_details"] = order_details
+    payload.update(_assistant_action_payload(message))
     return payload
 
 
@@ -1060,7 +1138,7 @@ def create_conversation():
                     {
                         "conversation": conversation_payload(conversation),
                         "message": message_payload(message),
-                        "bot_message": message_payload(previous_bot_message),
+                        "bot_message": _customer_message_payload(previous_bot_message),
                         "quick_replies": support_bot_retry_quick_replies(
                             conversation,
                             previous_bot_message.body,
@@ -1105,7 +1183,7 @@ def create_conversation():
         {
             "conversation": conversation_payload(conversation),
             "message": message_payload(message),
-            "bot_message": message_payload(bot_message),
+            "bot_message": _customer_message_payload(bot_message),
             "quick_replies": opening["quick_replies"],
             "connect_to_agent": (
                 conversation.status == "waiting"
@@ -1791,7 +1869,7 @@ def customer_request_agent(public_id: str):
         {
             "conversation": conversation_payload(conversation),
             "customer_message": message_payload(customer_message),
-            "bot_message": message_payload(bot_message),
+            "bot_message": _customer_message_payload(bot_message),
         }
     ), 200 if not customer_created else 201
 
@@ -1854,7 +1932,7 @@ def customer_resolve_conversation(public_id: str):
         {
             "conversation": conversation_payload(conversation),
             "customer_message": message_payload(customer_message),
-            "bot_message": message_payload(bot_message),
+            "bot_message": _customer_message_payload(bot_message),
         }
     ), 200 if not customer_created else 201
 

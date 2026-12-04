@@ -4307,10 +4307,90 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   overflow-wrap: anywhere;
 }
 
+.fity-support-product-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+  width: min(100%, 520px);
+  margin: 12px 0 4px;
+}
+
+.fity-support-product-card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #dfe2e7;
+  border-radius: 8px;
+  color: #252a33;
+  background: #fff;
+  text-decoration: none;
+}
+
+.fity-support-product-card:hover {
+  border-color: #b51f32;
+}
+
+.fity-support-product-card:focus-visible,
+.fity-support-call-action:focus-visible {
+  outline: 3px solid rgba(198, 29, 49, .24);
+  outline-offset: 2px;
+}
+
+.fity-support-product-card img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid #e1e4e9;
+  border-radius: 5px;
+  background: #f7f8fa;
+  object-fit: cover;
+}
+
+.fity-support-product-card-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fity-support-product-card-copy strong {
+  overflow-wrap: anywhere;
+}
+
+.fity-support-product-card-copy small {
+  color: #596171;
+}
+
+.fity-support-call-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  margin: 12px 0 4px;
+  padding: 8px 13px;
+  border: 1px solid #b51f32;
+  border-radius: 6px;
+  color: #fff;
+  background: #b51f32;
+  font-size: .88rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.fity-support-call-action:hover {
+  background: #94192a;
+}
+
 @media (max-width: 520px) {
   .fity-support-order-code-form,
   .fity-support-order-summary {
     padding: 12px;
+  }
+
+  .fity-support-product-cards {
+    grid-template-columns: 1fr;
   }
 
   .fity-support-order-code-form button {

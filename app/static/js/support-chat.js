@@ -359,6 +359,8 @@
       : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     article.append(time);
     if (message.order_details) appendOrderDetails(article, message.order_details);
+    if (message.product_cards) appendProductCards(article, message.product_cards);
+    if (message.support_call_url) appendSupportCallAction(article, message.support_call_url);
     if (message.sender_type !== 'customer') {
       const avatar = document.createElement('img');
       avatar.className = 'fity-support-message-avatar';
@@ -376,6 +378,59 @@
     }
     row.append(article);
     return row;
+  }
+
+  function appendProductCards(article, products) {
+    const cards = (products || []).filter((product) => (
+      product
+      && typeof product.url === 'string'
+      && product.url.startsWith('/')
+      && !product.url.startsWith('//')
+    ));
+    if (!cards.length) return;
+
+    const section = document.createElement('section');
+    section.className = 'fity-support-product-cards';
+    section.setAttribute('aria-label', 'Products mentioned in this reply');
+    cards.slice(0, 5).forEach((product) => {
+      const link = document.createElement('a');
+      link.className = 'fity-support-product-card';
+      link.href = product.url;
+
+      const image = document.createElement('img');
+      image.src = product.image_url || fallbackAvatar;
+      image.alt = product.image_alt || `${product.name || 'Product'} image`;
+      image.loading = 'lazy';
+      image.addEventListener('error', () => {
+        if (image.src !== new URL(fallbackAvatar, window.location.href).href) {
+          image.src = fallbackAvatar;
+        }
+      }, { once: true });
+
+      const copy = document.createElement('span');
+      copy.className = 'fity-support-product-card-copy';
+      const name = document.createElement('strong');
+      name.textContent = product.name || 'View product';
+      const action = document.createElement('small');
+      action.textContent = 'View product details';
+      copy.append(name, action);
+      link.append(image, copy);
+      section.append(link);
+    });
+
+    const time = article.querySelector('time');
+    article.insertBefore(section, time || null);
+  }
+
+  function appendSupportCallAction(article, url) {
+    if (typeof url !== 'string' || !/^tel:\+?\d{7,15}$/.test(url)) return;
+    const link = document.createElement('a');
+    link.className = 'fity-support-call-action';
+    link.href = url;
+    link.textContent = 'Call Fity Stores';
+    link.setAttribute('aria-label', 'Call Fity Stores support');
+    const time = article.querySelector('time');
+    article.insertBefore(link, time || null);
   }
 
   function appendMessageTextWithLinks(element, text) {

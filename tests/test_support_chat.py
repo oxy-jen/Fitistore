@@ -3473,6 +3473,14 @@ def test_support_bot_resolves_product_followups_and_clears_context(support_app):
         )
         db.session.commit()
 
+    initial_product_reply = _start_chat(
+        client,
+        topic="products",
+        body="Show me Ankle Socks",
+    )
+    assert initial_product_reply.status_code == 201
+    assert initial_product_reply.json["bot_message"]["product_cards"][0]["name"] == "Ankle Socks"
+
     started = _start_chat(
         client,
         topic="general",
@@ -3515,6 +3523,20 @@ def test_support_bot_resolves_product_followups_and_clears_context(support_app):
     assert pictures.status_code == 201
     assert "Ankle Socks" in pictures.json["bot_message"]["body"]
     assert "ankle-socks" in pictures.json["bot_message"]["body"]
+    product_cards = pictures.json["bot_message"]["product_cards"]
+    assert [card["name"] for card in product_cards] == ["Ankle Socks"]
+    assert product_cards[0]["url"].endswith("/ankle-socks")
+    assert product_cards[0]["image_url"].endswith("/static/images/mainLogo-160.png")
+
+    history = client.get(
+        f"/support/conversations/{conversation_id}/messages?after=0"
+    )
+    historic_picture_reply = next(
+        item
+        for item in history.json["messages"]
+        if item["body"] == pictures.json["bot_message"]["body"]
+    )
+    assert historic_picture_reply["product_cards"] == product_cards
 
     alternative = _reply_to_chat(client, conversation_id, "Another product")
     assert alternative.status_code == 201
@@ -3540,6 +3562,20 @@ def test_support_bot_resolves_product_followups_and_clears_context(support_app):
     assert "Ankle Socks" not in after_reset.json["bot_message"]["body"]
     with support_app.app_context():
         assert SupportBotUnknownQuestion.query.count() == 0
+
+
+def test_support_contact_reply_includes_tap_to_call_action(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+
+    response = _start_chat(
+        client,
+        topic="general",
+        body="How do I contact Fity Stores support?",
+    )
+
+    assert response.status_code == 201
+    assert response.json["bot_message"]["support_call_url"] == "tel:+254791305329"
 
 
 def test_support_bot_fallback_progression_is_idempotent_and_contextual(support_app):
