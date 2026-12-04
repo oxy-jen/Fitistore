@@ -425,7 +425,7 @@ def can_access_support_conversation(
         return False
     if admin.role in {"owner", "admin"}:
         return True
-    return admin.role == "support_agent"
+    return admin.role == "support_agent" and not admin.support_knowledge_only
 
 
 def conversation_room(conversation: SupportConversation) -> str:

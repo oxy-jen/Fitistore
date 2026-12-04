@@ -1518,7 +1518,7 @@ def test_support_agent_invitation_username_login_and_activation(support_app, mon
     assert agent_client.get("/support").headers["Location"] == "/support/login"
     login_page = agent_client.get("/support/login")
     assert login_page.status_code == 200
-    assert b"Support team sign in" in login_page.data
+    assert b"Support workspace sign in" in login_page.data
     assert b"site-header" not in login_page.data
     unsafe_next = agent_client.get("/support/login?next=https%3A%2F%2Fexample.com")
     assert b'name="next" value="/admin/support/"' in unsafe_next.data
@@ -1620,6 +1620,163 @@ def test_support_agent_invitation_username_login_and_activation(support_app, mon
         assert activated_agent.email_verified_at is not None
 
 
+def test_knowledge_trainer_invitation_and_restricted_workspace(support_app):
+    from app.models import EmailMessage, SupportAgentInvitation, SupportBotFAQ
+
+    manager = support_app.test_client()
+    _sign_in(manager, "1")
+    with support_app.app_context():
+        owner = db.session.get(AdminUser, 1)
+        owner.role = "owner"
+        owner.email = "owner@example.com"
+        db.session.commit()
+
+    invitation_response = manager.post(
+        "/admin/support/knowledge/trainers/invitations",
+        data={
+            "name": "Bot Trainer",
+            "username": "bot.trainer",
+            "email": "trainer@example.com",
+        },
+    )
+    assert invitation_response.status_code == 302
+    assert invitation_response.headers["Location"] == "/admin/support/knowledge"
+
+    with support_app.app_context():
+        trainer = AdminUser.query.filter_by(username="bot.trainer").one()
+        invitation = SupportAgentInvitation.query.filter_by(
+            admin_user_id=trainer.id
+        ).one()
+        email = EmailMessage.query.filter_by(
+            idempotency_key=f"support_agent_invitation:{invitation.id}"
+        ).one()
+        token = re.search(
+            r"/agent-invitations/([A-Za-z0-9_-]+)",
+            email.text_body,
+        ).group(1)
+        trainer_id = trainer.id
+        active_faq = SupportBotFAQ(
+            title="Existing delivery FAQ",
+            topic="delivery",
+            question="How long does delivery take?",
+            answer="Delivery timing depends on your location.",
+            status="active",
+            active=True,
+        )
+        db.session.add(active_faq)
+        db.session.commit()
+        active_faq_id = active_faq.id
+        assert trainer.support_knowledge_only is True
+        assert "knowledge workspace" in email.text_body
+        assert "cannot access customer conversations" in email.text_body
+
+    team_response = manager.get("/admin/support/api/agents")
+    assert team_response.status_code == 200
+    assert team_response.json["agents"] == []
+    assert team_response.json["invitations"] == []
+    knowledge_page = manager.get("/admin/support/knowledge")
+    assert knowledge_page.status_code == 200
+    assert b"Training access" in knowledge_page.data
+    assert b"bot.trainer" in knowledge_page.data
+
+    trainer_client = support_app.test_client()
+    activation_page = trainer_client.get(f"/support/agent-invitations/{token}")
+    assert activation_page.status_code == 200
+    assert b"knowledge-only trainer account" in activation_page.data
+    activated = trainer_client.post(
+        f"/support/agent-invitations/{token}",
+        data={
+            "password": "a-secure-trainer-password",
+            "password_confirmation": "a-secure-trainer-password",
+        },
+    )
+    assert activated.status_code == 302
+    login = trainer_client.post(
+        "/support/login",
+        data={
+            "username": "bot.trainer",
+            "password": "a-secure-trainer-password",
+        },
+    )
+    assert login.status_code == 302
+    assert login.headers["Location"] == "/admin/support/knowledge"
+
+    workspace = trainer_client.get("/admin/support/knowledge")
+    assert workspace.status_code == 200
+    assert workspace.headers["Cache-Control"] == "private, no-store"
+    assert b"Knowledge-only trainer access" in workspace.data
+    assert b"Conversation review" not in workspace.data
+    assert b"Retrieval settings" not in workspace.data
+    assert b"Back to inbox" not in workspace.data
+    assert b"Only administrators can change or publish approved knowledge." in workspace.data
+    assert trainer_client.get("/admin/support/").headers["Location"] == (
+        "/admin/support/knowledge"
+    )
+    assert trainer_client.get("/admin/support/team").status_code == 403
+    assert trainer_client.get("/admin/support/api/agents/available").status_code == 403
+    assert trainer_client.get("/admin/").status_code == 403
+    assert trainer_client.post(
+        "/admin/support/knowledge/settings",
+        data={
+            "confidence_threshold": "0.5",
+            "max_results": "5",
+            "generation_enabled": "1",
+        },
+    ).status_code == 403
+    assert trainer_client.post(
+        f"/admin/support/knowledge/faq/{active_faq_id}",
+        data={
+            "title": "Changed by trainer",
+            "topic": "delivery",
+            "question": "How long does delivery take?",
+            "answer": "A replacement response.",
+            "language": "en",
+            "priority": "0",
+            "status": "active",
+        },
+    ).status_code == 403
+    assert trainer_client.post(
+        "/admin/support/knowledge/relationships",
+        data={
+            "source_faq_id": active_faq_id,
+            "target_faq_id": active_faq_id + 1,
+            "relationship_type": "related",
+        },
+    ).status_code == 403
+
+    create_faq = trainer_client.post(
+        "/admin/support/knowledge/faq",
+        data={
+            "title": "Delivery timing",
+            "topic": "delivery",
+            "question": "When will my order arrive?",
+            "variations": "",
+            "keywords": "delivery, shipping",
+            "answer": "You can check the delivery estimate from your order details.",
+            "language": "en",
+            "priority": "0",
+            "status": "active",
+            "review_date": "",
+        },
+    )
+    assert create_faq.status_code == 302
+    with support_app.app_context():
+        faq = SupportBotFAQ.query.filter_by(title="Delivery timing").one()
+        assert faq.updated_by_admin_id == trainer_id
+        assert faq.status == "draft"
+
+    disabled = manager.post(
+        f"/admin/support/knowledge/trainers/{trainer_id}/active",
+        data={"active": "false"},
+    )
+    assert disabled.status_code == 302
+    with support_app.app_context():
+        assert db.session.get(AdminUser, trainer_id).active is False
+    blocked_after_disable = trainer_client.get("/admin/support/knowledge")
+    assert blocked_after_disable.status_code == 302
+    assert blocked_after_disable.headers["Location"].startswith("/admin/login")
+
+
 def test_removing_support_agent_releases_email_and_username(support_app):
     from app.models import (
         EmailMessage,
@@ -1712,7 +1869,7 @@ def test_removing_support_agent_releases_email_and_username(support_app):
         ).count() == 1
 
 
-def test_support_platform_migration_adds_agent_removal_timestamp(support_app):
+def test_support_platform_migration_adds_trainer_access_fields(support_app):
     from sqlalchemy import inspect, text
 
     with support_app.app_context():
@@ -1725,6 +1882,7 @@ def test_support_platform_migration_adds_agent_removal_timestamp(support_app):
         )
         db.session.commit()
         db.session.execute(text("ALTER TABLE admin_user DROP COLUMN deleted_at"))
+        db.session.execute(text("ALTER TABLE admin_user DROP COLUMN support_knowledge_only"))
         db.session.commit()
 
     result = support_app.test_cli_runner().invoke(
@@ -1738,9 +1896,10 @@ def test_support_platform_migration_adds_agent_removal_timestamp(support_app):
     )
     assert result.exit_code == 0, result.output
     with support_app.app_context():
-        assert "deleted_at" in {
+        columns = {
             column["name"] for column in inspect(db.engine).get_columns("admin_user")
         }
+        assert {"deleted_at", "support_knowledge_only"} <= columns
 
 
 def test_private_notes_and_transfer_stay_out_of_customer_transcript(support_app):

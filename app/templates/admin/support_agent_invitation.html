@@ -3,10 +3,16 @@
 {% block content %}
 <main class="support-invitation-page">
   <section class="support-invitation-card">
-    <p class="eyebrow">FITYSTORES SUPPORT</p>
+    <p class="eyebrow">{{ "FITYSTORES BOT TRAINING" if invitation and invitation.admin_user.support_knowledge_only else "FITYSTORES SUPPORT" }}</p>
     {% if invitation %}
+    {% if invitation.admin_user.support_knowledge_only %}
+    <h1>Join the bot training team</h1>
+    <p>Hello {{ invitation.admin_user.display_name }}. Your login username is <strong>{{ invitation.admin_user.username }}</strong>. Set a password to activate your knowledge-only trainer account.</p>
+    <p>This account can maintain support-bot knowledge, but cannot access customer conversations, team management, or store administration.</p>
+    {% else %}
     <h1>Join the support team</h1>
     <p>Hello {{ invitation.admin_user.display_name }}. Your admin-assigned login username is <strong>{{ invitation.admin_user.username }}</strong>. Set a password to activate your support-agent account.</p>
+    {% endif %}
     {% else %}
     <h1>Invitation unavailable</h1>
     <p>{{ error }}</p>
@@ -28,7 +34,7 @@
         <input type="password" name="password_confirmation" minlength="12" autocomplete="new-password" required>
       </label>
       {% if error %}<p class="support-invitation-error" role="alert">{{ error }}</p>{% endif %}
-      <button class="btn primary" type="submit">Activate support account</button>
+      <button class="btn primary" type="submit">{{ "Activate trainer account" if invitation.admin_user.support_knowledge_only else "Activate support account" }}</button>
     </form>
     {% endif %}
   </section>

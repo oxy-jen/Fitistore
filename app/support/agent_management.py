@@ -43,7 +43,11 @@ def prevent_support_team_caching(response):
 
 def _require_support_user() -> AdminUser:
     admin = current_admin()
-    if not admin or admin.role not in {"owner", "admin", "support_agent"}:
+    if (
+        not admin
+        or admin.role not in {"owner", "admin", "support_agent"}
+        or admin.support_knowledge_only
+    ):
         abort(403)
     return admin
 
@@ -126,19 +130,43 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
     base_url = (current_app.config.get("PUBLIC_BASE_URL") or "https://fitystore.top").rstrip("/")
     invitation_url = base_url + url_for("support_agents.accept_invitation", token=token)
     login_url = base_url + url_for("support_agents.agent_login")
-    dashboard_url = base_url + url_for("support_admin.dashboard")
+    knowledge_only = admin_user.support_knowledge_only
+    landing_url = base_url + url_for(
+        "support_admin.knowledge" if knowledge_only else "support_admin.dashboard"
+    )
     from html import escape
 
     safe_name = escape(admin_user.display_name or admin_user.username)
     safe_url = escape(invitation_url, quote=True)
     safe_login_url = escape(login_url, quote=True)
-    safe_dashboard_url = escape(dashboard_url, quote=True)
-    email = queue_email(
-        admin_user.email,
-        "You’re invited to join FityStores Support",
-        "support_agent_invitation",
-        f"support_agent_invitation:{invitation.id}",
-        html_body=(
+    safe_landing_url = escape(landing_url, quote=True)
+    if knowledge_only:
+        subject = "You’re invited to help train the FityStores support bot"
+        html_body = (
+            f"<p>Hello {safe_name},</p>"
+            "<p>You have been invited to help maintain and train the FityStores support bot.</p>"
+            f"<p>Your login username is <strong>{escape(admin_user.username)}</strong>.</p>"
+            f'<p><a href="{safe_url}">Accept your invitation and set your password</a></p>'
+            "<p>This single-use link expires in 48 hours.</p>"
+            "<p>Your account is limited to the support bot knowledge workspace. It cannot "
+            "access customer conversations, team management, or store administration.</p>"
+            f'<p>After activation, <a href="{safe_login_url}">sign in at /support</a>. '
+            f'You will be taken to the <a href="{safe_landing_url}">bot knowledge workspace</a>.</p>'
+        )
+        text_body = (
+            f"Hello {admin_user.display_name or admin_user.username},\n\n"
+            "You have been invited to help maintain and train the FityStores support bot.\n"
+            f"Your login username is: {admin_user.username}\n"
+            f"Accept your invitation and set your password: {invitation_url}\n\n"
+            "This single-use link expires in 48 hours.\n\n"
+            "Your account is limited to the support bot knowledge workspace. It cannot access "
+            "customer conversations, team management, or store administration.\n"
+            f"After activation, sign in at /support: {login_url}\n"
+            f"Bot knowledge workspace: {landing_url}\n"
+        )
+    else:
+        subject = "You’re invited to join FityStores Support"
+        html_body = (
             f"<p>Hello {safe_name},</p>"
             "<p>You have been invited to join the FityStores customer-support team.</p>"
             f"<p>Your login username is <strong>{escape(admin_user.username)}</strong>.</p>"
@@ -147,12 +175,12 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
             "<p>Your account is limited to a focused Support Inbox dashboard and cannot access "
             "store management or unrelated admin pages.</p>"
             f'<p>After activation, <a href="{safe_login_url}">sign in at /support with your username and password</a>. '
-            f'Your <a href="{safe_dashboard_url}">Support Inbox dashboard</a> shows all customer conversations. '
+            f'Your <a href="{safe_landing_url}">Support Inbox dashboard</a> shows all customer conversations. '
             "Chats assigned to another agent are read-only; claim a waiting chat before replying.</p>"
             "<p>Use Profile in your dashboard to upload a JPEG, PNG, or WEBP profile image "
             "(up to 2 MB), or request a display-name change for manager approval.</p>"
-        ),
-        text_body=(
+        )
+        text_body = (
             f"Hello {admin_user.display_name or admin_user.username},\n\n"
             "You have been invited to join the FityStores customer-support team.\n"
             f"Your login username is: {admin_user.username}\n"
@@ -161,12 +189,19 @@ def _new_invitation(admin_user: AdminUser, inviter: AdminUser):
             "Your account is limited to a focused Support Inbox dashboard. You cannot access "
             "store management or unrelated admin pages.\n"
             f"After activation, sign in at /support with your username and password: {login_url}\n"
-            f"Your Support Inbox dashboard: {dashboard_url}\n"
+            f"Your Support Inbox dashboard: {landing_url}\n"
             "The inbox shows all customer conversations. Chats assigned to another agent are "
             "read-only; claim a waiting chat before replying.\n\n"
             "Use Profile in your dashboard to upload a JPEG, PNG, or WEBP profile image "
             "(up to 2 MB), or request a display-name change for manager approval."
-        ),
+        )
+    email = queue_email(
+        admin_user.email,
+        subject,
+        "support_agent_invitation",
+        f"support_agent_invitation:{invitation.id}",
+        html_body=html_body,
+        text_body=text_body,
         commit=False,
     )
     return invitation, email
@@ -197,6 +232,8 @@ def agent_login():
     next_url = _safe_support_next((request.values.get("next") or "").strip())
     admin = current_admin()
     if admin and admin.role in {"owner", "admin", "support_agent"}:
+        if admin.support_knowledge_only:
+            return redirect(url_for("support_admin.knowledge"))
         return redirect(next_url)
 
     if request.method == "POST":
@@ -216,6 +253,8 @@ def agent_login():
             user.failed_logins = 0
             db.session.commit()
             login_user(user)
+            if user.support_knowledge_only:
+                return redirect(url_for("support_admin.knowledge"))
             return redirect(next_url)
         else:
             if user:
@@ -251,6 +290,7 @@ def list_agents():
         role="support_agent",
     ).filter(
         AdminUser.deleted_at.is_(None),
+        AdminUser.support_knowledge_only.is_(False),
     ).order_by(
         AdminUser.display_name.asc(),
         AdminUser.username.asc(),
@@ -288,6 +328,10 @@ def list_agents():
         selectinload(SupportAgentInvitation.admin_user)
     ).filter(
         SupportAgentInvitation.admin_user.has(AdminUser.deleted_at.is_(None)),
+        SupportAgentInvitation.admin_user.has(AdminUser.role == "support_agent"),
+        SupportAgentInvitation.admin_user.has(
+            AdminUser.support_knowledge_only.is_(False)
+        ),
         SupportAgentInvitation.accepted_at.is_(None),
         SupportAgentInvitation.revoked_at.is_(None),
         SupportAgentInvitation.expires_at > now,
@@ -296,6 +340,9 @@ def list_agents():
         selectinload(SupportAgentNameChangeRequest.admin_user)
     ).filter(
         SupportAgentNameChangeRequest.admin_user.has(AdminUser.deleted_at.is_(None)),
+        SupportAgentNameChangeRequest.admin_user.has(
+            AdminUser.support_knowledge_only.is_(False)
+        ),
         SupportAgentNameChangeRequest.status == "pending",
     ).order_by(
         SupportAgentNameChangeRequest.created_at.asc()
@@ -372,6 +419,10 @@ def invite_agent():
     ).first()
     if existing_email_account:
         if existing_email_account.role == "support_agent":
+            if existing_email_account.support_knowledge_only:
+                return jsonify(
+                    {"error": "A bot trainer already uses this email address."}
+                ), 409
             return jsonify(
                 {
                     "error": (
@@ -430,6 +481,279 @@ def invite_agent():
     ), 201
 
 
+@support_team_bp.post("/knowledge/trainers/invitations")
+@login_required
+def invite_knowledge_trainer():
+    inviter = _require_support_manager()
+    name = _normalized_name(request.form.get("name"))
+    username = str(request.form.get("username") or "").strip().lower()
+    raw_email = str(request.form.get("email") or "").strip()
+    if not name or not username or not raw_email:
+        flash("Enter the trainer’s name, login username, and email address.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,79}", username):
+        flash(
+            "Use a 3–80 character username with letters, numbers, dots, underscores, or hyphens.",
+            "error",
+        )
+        return redirect(url_for("support_admin.knowledge"))
+    if AdminUser.query.filter(func.lower(AdminUser.username) == username).first():
+        flash("That login username is already in use.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    try:
+        email = validate_email(raw_email, check_deliverability=False).normalized.lower()
+    except EmailNotValidError:
+        flash("Enter a valid email address.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if AdminUser.query.filter(
+        func.lower(AdminUser.email) == email,
+        AdminUser.deleted_at.is_(None),
+    ).first():
+        flash("An active account already uses that email address.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+
+    trainer = AdminUser(
+        username=username,
+        password_hash=generate_password_hash(token_urlsafe(32)),
+        email=email,
+        role="support_agent",
+        active=False,
+        support_knowledge_only=True,
+        display_name=name,
+    )
+    try:
+        db.session.add(trainer)
+        db.session.flush()
+        invitation, queued_email = _new_invitation(trainer, inviter)
+        _audit("knowledge_trainer_invited", actor=inviter, target=trainer)
+        db.session.commit()
+    except (SQLAlchemyError, ValueError):
+        db.session.rollback()
+        logger.exception("support_knowledge_trainer_invitation_failed")
+        flash("The trainer invitation could not be created. Please try again.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+
+    if queued_email.status == "queued":
+        try:
+            socketio.start_background_task(
+                _dispatch_invitation,
+                current_app._get_current_object(),
+                queued_email.id,
+            )
+        except Exception:
+            logger.exception(
+                "support_knowledge_trainer_invitation_dispatch_start_failed "
+                "invitation_id=%s",
+                invitation.id,
+            )
+        flash(
+            "Trainer invitation queued. The single-use activation link expires in 48 hours.",
+            "success",
+        )
+    else:
+        flash(
+            "The trainer account was created, but its invitation email was not queued. "
+            "Check email delivery before relying on activation.",
+            "error",
+        )
+    return redirect(url_for("support_admin.knowledge"))
+
+
+def _knowledge_trainer_or_404(trainer_id: int) -> AdminUser:
+    return AdminUser.query.filter_by(
+        id=trainer_id,
+        role="support_agent",
+        support_knowledge_only=True,
+    ).filter(
+        AdminUser.deleted_at.is_(None),
+    ).first_or_404()
+
+
+@support_team_bp.post("/knowledge/trainers/<int:trainer_id>/active")
+@login_required
+def set_knowledge_trainer_active(trainer_id: int):
+    actor = _require_support_manager()
+    trainer = _knowledge_trainer_or_404(trainer_id)
+    requested = request.form.get("active")
+    if requested not in {"true", "false"}:
+        flash("Choose whether the trainer account should be active.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    active = requested == "true"
+    if active and not trainer.email_verified_at:
+        flash("The trainer must accept the invitation and set a password first.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if trainer.active == active:
+        flash("The trainer account already has that status.", "info")
+        return redirect(url_for("support_admin.knowledge"))
+    try:
+        trainer.active = active
+        _audit(
+            "knowledge_trainer_activated" if active else "knowledge_trainer_deactivated",
+            actor=actor,
+            target=trainer,
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_knowledge_trainer_status_update_failed id=%s", trainer_id)
+        flash("The trainer account status could not be updated.", "error")
+    else:
+        flash(
+            "Trainer access enabled." if active else "Trainer access disabled.",
+            "success",
+        )
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_team_bp.post("/knowledge/trainers/<int:trainer_id>/resend")
+@login_required
+def resend_knowledge_trainer_invitation(trainer_id: int):
+    actor = _require_support_manager()
+    trainer = _knowledge_trainer_or_404(trainer_id)
+    if trainer.active or trainer.email_verified_at:
+        flash("This trainer has already activated their account.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    now = datetime.utcnow()
+    try:
+        for invitation in SupportAgentInvitation.query.filter_by(
+            admin_user_id=trainer.id,
+            accepted_at=None,
+            revoked_at=None,
+        ).with_for_update().all():
+            invitation.revoked_at = now
+        invitation, queued_email = _new_invitation(trainer, actor)
+        _audit("knowledge_trainer_invitation_resent", actor=actor, target=trainer)
+        db.session.commit()
+    except (SQLAlchemyError, ValueError):
+        db.session.rollback()
+        logger.exception(
+            "support_knowledge_trainer_invitation_resend_failed id=%s",
+            trainer_id,
+        )
+        flash("The trainer invitation could not be resent.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    if queued_email.status == "queued":
+        try:
+            socketio.start_background_task(
+                _dispatch_invitation,
+                current_app._get_current_object(),
+                queued_email.id,
+            )
+        except Exception:
+            logger.exception(
+                "support_knowledge_trainer_invitation_dispatch_start_failed "
+                "invitation_id=%s",
+                invitation.id,
+            )
+        flash("A new trainer invitation was queued for email delivery.", "success")
+    else:
+        flash("The invitation could not be queued for email delivery.", "error")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_team_bp.post("/knowledge/trainer-invitations/<int:invitation_id>/revoke")
+@login_required
+def revoke_knowledge_trainer_invitation(invitation_id: int):
+    actor = _require_support_manager()
+    invitation = SupportAgentInvitation.query.filter_by(
+        id=invitation_id,
+        accepted_at=None,
+        revoked_at=None,
+    ).with_for_update().first_or_404()
+    trainer = invitation.admin_user
+    if (
+        trainer.role != "support_agent"
+        or not trainer.support_knowledge_only
+        or trainer.deleted_at is not None
+    ):
+        abort(404)
+    now = datetime.utcnow()
+    invitation.revoked_at = now
+    trainer.active = False
+    trainer.support_knowledge_only = False
+    trainer.can_manage_support_agents = False
+    trainer.email = None
+    trainer.username = f"removed-trainer-{trainer.id}-{token_urlsafe(6).lower()}"
+    trainer.password_hash = generate_password_hash(token_urlsafe(32))
+    trainer.biography = ""
+    trainer.profile_image_url = ""
+    trainer.can_manage_support_agents = False
+    trainer.email_verified_at = None
+    trainer.deleted_at = now
+    trainer.failed_logins = 0
+    _audit("knowledge_trainer_invitation_revoked", actor=actor, target=trainer)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception(
+            "support_knowledge_trainer_invitation_revocation_failed id=%s",
+            invitation_id,
+        )
+        flash("The trainer invitation could not be revoked.", "error")
+    else:
+        flash("Trainer invitation revoked.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
+@support_team_bp.post("/knowledge/trainers/<int:trainer_id>/remove")
+@login_required
+def remove_knowledge_trainer(trainer_id: int):
+    actor = _require_support_manager()
+    trainer = AdminUser.query.with_for_update().filter_by(
+        id=trainer_id,
+        role="support_agent",
+        support_knowledge_only=True,
+    ).filter(AdminUser.deleted_at.is_(None)).first_or_404()
+    now = datetime.utcnow()
+    released_conversations = SupportConversation.query.filter_by(
+        assigned_admin_id=trainer.id,
+        status="assigned",
+    ).all()
+    try:
+        for invitation in SupportAgentInvitation.query.filter_by(
+            admin_user_id=trainer.id,
+            accepted_at=None,
+            revoked_at=None,
+        ).with_for_update().all():
+            invitation.revoked_at = now
+        for conversation in released_conversations:
+            conversation.assigned_admin_id = None
+            conversation.status = "waiting"
+            conversation.updated_at = now
+        _audit(
+            "knowledge_trainer_removed",
+            actor=actor,
+            target=trainer,
+            details="Trainer login and contact details were removed; existing records were retained.",
+        )
+        trainer.active = False
+        trainer.support_knowledge_only = False
+        trainer.email = None
+        trainer.username = f"removed-trainer-{trainer.id}-{token_urlsafe(6).lower()}"
+        trainer.password_hash = generate_password_hash(token_urlsafe(32))
+        trainer.biography = ""
+        trainer.profile_image_url = ""
+        trainer.email_verified_at = None
+        trainer.deleted_at = now
+        trainer.failed_logins = 0
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception("support_knowledge_trainer_removal_failed id=%s", trainer_id)
+        flash("The trainer account could not be removed.", "error")
+        return redirect(url_for("support_admin.knowledge"))
+    for conversation in released_conversations:
+        socketio.emit(
+            "queue_update",
+            {"conversation_id": conversation.public_id, "status": "waiting"},
+            to="support-agents",
+            namespace="/support",
+        )
+    flash("Trainer removed. Their email and username can be used again.", "success")
+    return redirect(url_for("support_admin.knowledge"))
+
+
 @support_agents_public_bp.route("/agent-invitations/<token>", methods=["GET", "POST"])
 def accept_invitation(token: str):
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -476,14 +800,22 @@ def accept_invitation(token: str):
             else:
                 logout_user()
                 flash(
-                    "Your support account is active. Sign in with your username and password.",
+                    (
+                        "Your bot trainer account is active. Sign in to open the knowledge workspace."
+                        if agent.support_knowledge_only
+                        else "Your support account is active. Sign in with your username and password."
+                    ),
                     "success",
                 )
                 return redirect(url_for("support_agents.agent_login"))
 
     return render_template(
         "admin/support_agent_invitation.html",
-        title="Join FityStores Support",
+        title=(
+            "Join the FityStores bot training team"
+            if invitation.admin_user.support_knowledge_only
+            else "Join FityStores Support"
+        ),
         invitation=invitation,
         error=error,
     )
@@ -496,7 +828,10 @@ def resend_agent_invitation(agent_id: int):
     agent = AdminUser.query.filter_by(
         id=agent_id,
         role="support_agent",
-    ).filter(AdminUser.deleted_at.is_(None)).first_or_404()
+    ).filter(
+        AdminUser.deleted_at.is_(None),
+        AdminUser.support_knowledge_only.is_(False),
+    ).first_or_404()
     if agent.active:
         return jsonify({"error": "This agent has already activated their account."}), 409
     if agent.email_verified_at:
@@ -537,7 +872,10 @@ def revoke_agent_invitation(invitation_id: int):
         accepted_at=None,
         revoked_at=None,
     ).first_or_404()
-    if invitation.admin_user.role != "support_agent":
+    if (
+        invitation.admin_user.role != "support_agent"
+        or invitation.admin_user.support_knowledge_only
+    ):
         abort(404)
     invitation.revoked_at = datetime.utcnow()
     _audit("agent_invitation_revoked", actor=actor, target=invitation.admin_user)
@@ -557,7 +895,10 @@ def set_agent_active(agent_id: int):
     agent = AdminUser.query.filter_by(
         id=agent_id,
         role="support_agent",
-    ).filter(AdminUser.deleted_at.is_(None)).first_or_404()
+    ).filter(
+        AdminUser.deleted_at.is_(None),
+        AdminUser.support_knowledge_only.is_(False),
+    ).first_or_404()
     payload = request.get_json(silent=True) or {}
     active = payload.get("active")
     if not isinstance(active, bool):
@@ -608,7 +949,10 @@ def remove_agent(agent_id: int):
     agent = AdminUser.query.with_for_update().filter_by(
         id=agent_id,
         role="support_agent",
-    ).filter(AdminUser.deleted_at.is_(None)).first_or_404()
+    ).filter(
+        AdminUser.deleted_at.is_(None),
+        AdminUser.support_knowledge_only.is_(False),
+    ).first_or_404()
     if agent.id == actor.id:
         return jsonify({"error": "You cannot remove your own account."}), 409
 

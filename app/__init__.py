@@ -908,7 +908,7 @@ def register_cli(app: Flask):
     @click.option("--confirmation", default="", help="Type APPLY SUPPORT PLATFORM MIGRATION.")
     @click.option("--backup-confirmation", default="", help="Type I HAVE A VERIFIED RESTORABLE BACKUP.")
     def migrate_support_platform_schema(confirmation, backup_confirmation):
-        """Add support roles, agent lifecycle, notes, ratings, and audit tables."""
+        """Add support roles, trainer access, agent lifecycle, and audit tables."""
         from sqlalchemy import inspect, text
         from sqlalchemy.exc import SQLAlchemyError
         from .models import (
@@ -999,6 +999,7 @@ def register_cli(app: Flask):
                                     "CHECK (role IN ('owner', 'admin', 'support_agent'))",
                             "active": "BOOLEAN NOT NULL DEFAULT 1",
                             "can_manage_support_agents": "BOOLEAN NOT NULL DEFAULT 0",
+                            "support_knowledge_only": "BOOLEAN NOT NULL DEFAULT 0",
                             "display_name": "VARCHAR(100) NOT NULL DEFAULT ''",
                             "biography": "VARCHAR(500) NOT NULL DEFAULT ''",
                             "profile_image_url": "VARCHAR(500) NOT NULL DEFAULT ''",
@@ -1043,8 +1044,16 @@ def register_cli(app: Flask):
                     column["name"]
                     for column in inspector.get_columns("support_conversation")
                 }
-                if not {"role", "email", "deleted_at"} <= user_columns:
-                    incomplete.append("admin_user (missing role/email/deleted_at)")
+                if not {
+                    "role",
+                    "email",
+                    "deleted_at",
+                    "support_knowledge_only",
+                } <= user_columns:
+                    incomplete.append(
+                        "admin_user (missing role/email/deleted_at/"
+                        "support_knowledge_only)"
+                    )
                 if "customer_rating" not in conversation_columns:
                     incomplete.append("support_conversation (missing customer_rating)")
                 if incomplete:

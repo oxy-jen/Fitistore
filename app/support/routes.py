@@ -43,6 +43,7 @@ from app.models import (
     Product,
     SupportAttachment,
     SupportAgentPresence,
+    SupportAgentInvitation,
     SupportAuditEvent,
     SupportConversation,
     SupportInternalNote,
@@ -1925,14 +1926,27 @@ def customer_rate_conversation(public_id: str):
 
 def _require_support_admin():
     admin = current_admin()
-    if not admin or admin.role not in {"owner", "admin", "support_agent"}:
+    if (
+        not admin
+        or admin.role not in {"owner", "admin", "support_agent"}
+        or (admin.role == "support_agent" and admin.support_knowledge_only)
+    ):
         abort(403)
     return admin
 
 
 def _require_support_manager():
-    admin = _require_support_admin()
-    if admin.role not in {"owner", "admin"}:
+    admin = current_admin()
+    is_knowledge_trainer = bool(
+        admin
+        and admin.role == "support_agent"
+        and admin.support_knowledge_only
+    )
+    if not is_knowledge_trainer:
+        admin = _require_support_admin()
+        if admin.role not in {"owner", "admin"}:
+            abort(403)
+    if not admin:
         abort(403)
     inspector = inspect(db.engine)
     required_tables = {
@@ -1967,6 +1981,13 @@ def _require_support_manager():
                     "backup-confirmed support bot migration before using this page."
                 ),
             )
+    return admin
+
+
+def _require_support_knowledge_admin():
+    admin = _require_support_manager()
+    if admin.role not in {"owner", "admin"}:
+        abort(403)
     return admin
 
 
@@ -2033,6 +2054,7 @@ def _release_stale_agent_conversations(now: datetime) -> None:
         AdminUser.id == SupportAgentPresence.admin_id,
     ).filter(
         AdminUser.role == "support_agent",
+        AdminUser.support_knowledge_only.is_(False),
         SupportAgentPresence.status.in_(("available", "busy")),
         SupportAgentPresence.heartbeat_at < now - PRESENCE_FRESHNESS,
     ).all()
@@ -2054,6 +2076,7 @@ def _dispatch_waiting_conversations(now: datetime) -> list[SupportConversation]:
         AdminUser.id == SupportAgentPresence.admin_id,
     ).filter(
         AdminUser.role == "support_agent",
+        AdminUser.support_knowledge_only.is_(False),
         AdminUser.active.is_(True),
         SupportAgentPresence.status == "available",
         SupportAgentPresence.heartbeat_at >= now - PRESENCE_FRESHNESS,
@@ -2106,6 +2129,8 @@ def dashboard():
         return redirect(
             url_for("support_agents.agent_login", next=request.full_path)
         )
+    if admin.support_knowledge_only:
+        return redirect(url_for("support_admin.knowledge"))
     availability_status = "away"
     initial_conversation = None
     dispatched = []
@@ -2150,6 +2175,15 @@ def dashboard():
 
 
 def _render_support_knowledge(faq_import_report=None):
+    admin = current_admin()
+    is_knowledge_trainer = bool(admin and admin.support_knowledge_only)
+    can_manage_trainers = bool(
+        admin
+        and (
+            admin.role == "owner"
+            or (admin.role == "admin" and admin.can_manage_support_agents)
+        )
+    )
     since = datetime.utcnow() - timedelta(days=30)
     recent_interactions = SupportBotInteraction.query.filter(
         SupportBotInteraction.created_at >= since
@@ -2158,9 +2192,39 @@ def _render_support_knowledge(faq_import_report=None):
     average_latency = recent_interactions.with_entities(
         func.avg(SupportBotInteraction.latency_ms)
     ).scalar()
-    return render_template(
+    trainers = []
+    trainer_invitations = []
+    if can_manage_trainers:
+        trainers = AdminUser.query.filter(
+            AdminUser.role == "support_agent",
+            AdminUser.support_knowledge_only.is_(True),
+            AdminUser.deleted_at.is_(None),
+            AdminUser.email_verified_at.is_not(None),
+        ).order_by(
+            AdminUser.display_name.asc(),
+            AdminUser.username.asc(),
+        ).all()
+        trainer_invitations = SupportAgentInvitation.query.options(
+            joinedload(SupportAgentInvitation.admin_user)
+        ).filter(
+            SupportAgentInvitation.admin_user.has(
+                AdminUser.role == "support_agent"
+            ),
+            SupportAgentInvitation.admin_user.has(
+                AdminUser.support_knowledge_only.is_(True)
+            ),
+            SupportAgentInvitation.admin_user.has(AdminUser.deleted_at.is_(None)),
+            SupportAgentInvitation.accepted_at.is_(None),
+            SupportAgentInvitation.revoked_at.is_(None),
+        ).order_by(SupportAgentInvitation.created_at.desc()).all()
+    rendered = render_template(
         "admin/support_knowledge.html",
         title="Support bot knowledge",
+        is_knowledge_trainer=is_knowledge_trainer,
+        can_manage_trainers=can_manage_trainers,
+        trainers=trainers,
+        trainer_invitations=trainer_invitations,
+        trainer_now=datetime.utcnow(),
         faqs=SupportBotFAQ.query.order_by(
             SupportBotFAQ.topic.asc(),
             SupportBotFAQ.question.asc(),
@@ -2180,17 +2244,25 @@ def _render_support_knowledge(faq_import_report=None):
             joinedload(SupportBotKnowledgeRelationship.source_faq),
             joinedload(SupportBotKnowledgeRelationship.target_faq),
         ).order_by(SupportBotKnowledgeRelationship.id.desc()).limit(100).all(),
-        interactions=SupportBotInteraction.query.options(
-            joinedload(SupportBotInteraction.customer_message),
-            joinedload(SupportBotInteraction.bot_message),
-            joinedload(SupportBotInteraction.conversation),
-        ).order_by(SupportBotInteraction.created_at.desc()).limit(100).all(),
-        feedback_by_message={
-            feedback.message_id: feedback
-            for feedback in SupportBotMessageFeedback.query.order_by(
-                SupportBotMessageFeedback.updated_at.desc()
-            ).limit(100).all()
-        },
+        interactions=(
+            []
+            if is_knowledge_trainer
+            else SupportBotInteraction.query.options(
+                joinedload(SupportBotInteraction.customer_message),
+                joinedload(SupportBotInteraction.bot_message),
+                joinedload(SupportBotInteraction.conversation),
+            ).order_by(SupportBotInteraction.created_at.desc()).limit(100).all()
+        ),
+        feedback_by_message=(
+            {}
+            if is_knowledge_trainer
+            else {
+                feedback.message_id: feedback
+                for feedback in SupportBotMessageFeedback.query.order_by(
+                    SupportBotMessageFeedback.updated_at.desc()
+                ).limit(100).all()
+            }
+        ),
         bot_metrics={
             "interactions": recent_interactions.count(),
             "fallbacks": recent_interactions.filter_by(
@@ -2214,6 +2286,9 @@ def _render_support_knowledge(faq_import_report=None):
         support_topics=SUPPORT_TOPICS,
         faq_import_report=faq_import_report,
     )
+    response = Response(rendered)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @support_admin_bp.get("/knowledge")
@@ -2676,6 +2751,9 @@ def create_support_bot_faq():
     if error:
         flash(error, "error")
         return redirect(url_for("support_admin.knowledge"))
+    if admin.support_knowledge_only:
+        values["status"] = "draft"
+        values["active"] = False
     faq = SupportBotFAQ(**values, updated_by_admin_id=admin.id)
     db.session.add(faq)
     try:
@@ -2695,10 +2773,15 @@ def create_support_bot_faq():
 def update_support_bot_faq(faq_id: int):
     admin = _require_support_manager()
     faq = SupportBotFAQ.query.get_or_404(faq_id)
+    if admin.support_knowledge_only and faq.status != "draft":
+        abort(403)
     values, error = _support_bot_faq_form_data()
     if error:
         flash(error, "error")
         return redirect(url_for("support_admin.knowledge"))
+    if admin.support_knowledge_only:
+        values["status"] = "draft"
+        values["active"] = False
     for key, value in values.items():
         setattr(faq, key, value)
     faq.updated_by_admin_id = admin.id
@@ -2857,7 +2940,7 @@ def merge_support_bot_unknown_question(unknown_id: int):
 @support_admin_bp.post("/knowledge/feedback/<int:message_id>")
 @login_required
 def label_support_bot_response(message_id: int):
-    admin = _require_support_manager()
+    admin = _require_support_knowledge_admin()
     interaction = SupportBotInteraction.query.filter_by(
         bot_message_id=message_id
     ).first_or_404()
@@ -2900,7 +2983,7 @@ def label_support_bot_response(message_id: int):
 @support_admin_bp.post("/knowledge/interaction/<int:interaction_id>/train")
 @login_required
 def train_support_bot_from_interaction(interaction_id: int):
-    admin = _require_support_manager()
+    admin = _require_support_knowledge_admin()
     interaction = SupportBotInteraction.query.options(
         joinedload(SupportBotInteraction.customer_message),
         joinedload(SupportBotInteraction.bot_message),
@@ -2950,7 +3033,7 @@ def train_support_bot_from_interaction(interaction_id: int):
 @support_admin_bp.post("/knowledge/relationships")
 @login_required
 def create_support_bot_relationship():
-    admin = _require_support_manager()
+    admin = _require_support_knowledge_admin()
     try:
         source_id = int(request.form.get("source_faq_id") or 0)
         target_id = int(request.form.get("target_faq_id") or 0)
@@ -2994,7 +3077,7 @@ def create_support_bot_relationship():
 @support_admin_bp.post("/knowledge/relationships/<int:relationship_id>/delete")
 @login_required
 def delete_support_bot_relationship(relationship_id: int):
-    _require_support_manager()
+    _require_support_knowledge_admin()
     relationship = SupportBotKnowledgeRelationship.query.get_or_404(relationship_id)
     db.session.delete(relationship)
     try:
@@ -3015,7 +3098,7 @@ def delete_support_bot_relationship(relationship_id: int):
 @support_admin_bp.post("/knowledge/settings")
 @login_required
 def update_support_bot_settings():
-    admin = _require_support_manager()
+    admin = _require_support_knowledge_admin()
     try:
         threshold = float(request.form.get("confidence_threshold") or "")
         max_results = int(request.form.get("max_results") or "")
@@ -3048,7 +3131,7 @@ def update_support_bot_settings():
 @support_admin_bp.post("/knowledge/reindex")
 @login_required
 def reindex_support_bot_knowledge():
-    _require_support_manager()
+    _require_support_knowledge_admin()
     try:
         indexed, failed = reindex_active_knowledge()
     except SupportBotProviderError as exc:
@@ -3299,6 +3382,7 @@ def available_agents():
         AdminUser.role.in_({"owner", "admin", "support_agent"}),
         AdminUser.active.is_(True),
         AdminUser.deleted_at.is_(None),
+        AdminUser.support_knowledge_only.is_(False),
     ).order_by(
         AdminUser.display_name.asc(),
         AdminUser.username.asc(),
@@ -3422,6 +3506,7 @@ def transfer_conversation(public_id: str):
     ).filter(
         AdminUser.role.in_({"owner", "admin", "support_agent"}),
         AdminUser.deleted_at.is_(None),
+        AdminUser.support_knowledge_only.is_(False),
     ).first()
     if not target:
         return jsonify({"error": "That support team member is unavailable."}), 409

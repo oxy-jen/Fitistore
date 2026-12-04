@@ -20,6 +20,9 @@ class AdminUser(UserMixin, TimestampMixin, db.Model):
     can_manage_support_agents = db.Column(
         db.Boolean, nullable=False, default=False, server_default=db.false()
     )
+    support_knowledge_only = db.Column(
+        db.Boolean, nullable=False, default=False, server_default=db.false()
+    )
     display_name = db.Column(db.String(100), nullable=False, default="", server_default="")
     biography = db.Column(db.String(500), nullable=False, default="", server_default="")
     profile_image_url = db.Column(db.String(500), nullable=False, default="", server_default="")

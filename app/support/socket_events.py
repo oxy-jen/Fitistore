@@ -33,6 +33,9 @@ def _valid_csrf(payload: dict | None) -> bool:
 
 @socketio.on("connect", namespace="/support")
 def support_connect(auth=None):
+    admin = current_admin()
+    if admin and admin.support_knowledge_only:
+        return False
     return True
 
 
@@ -54,7 +57,7 @@ def join_conversation(payload):
 @socketio.on("join_support_queue", namespace="/support")
 def join_support_queue(payload):
     admin = current_admin()
-    if not admin or not _valid_csrf(payload):
+    if not admin or admin.support_knowledge_only or not _valid_csrf(payload):
         return {"ok": False}
     join_room("support-agents")
     return {"ok": True}
@@ -70,6 +73,8 @@ def typing(payload):
         return {"ok": False}
     admin = current_admin()
     if admin:
+        if admin.support_knowledge_only:
+            return {"ok": False}
         if (
             admin.role == "support_agent"
             and conversation.assigned_admin_id != admin.id
@@ -108,7 +113,7 @@ def typing(payload):
 @socketio.on("agent_heartbeat", namespace="/support")
 def agent_heartbeat(payload):
     admin = current_admin()
-    if not admin or not _valid_csrf(payload):
+    if not admin or admin.support_knowledge_only or not _valid_csrf(payload):
         return {"ok": False}
     status = str((payload or {}).get("status") or "away").strip().lower()
     if status not in {"available", "busy", "away"}:

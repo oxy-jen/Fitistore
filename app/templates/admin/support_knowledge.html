@@ -6,9 +6,14 @@
     <div>
       <p class="eyebrow">CUSTOMER CARE</p>
       <h1>Support bot knowledge</h1>
-      <p>Manage approved answers and review questions the assistant could not answer.</p>
+      <p>{% if is_knowledge_trainer %}Review unanswered questions and improve the bot’s approved answers.{% else %}Manage the answers, training workflow, and access that keep customer support accurate.{% endif %}</p>
+      {% if is_knowledge_trainer %}
+      <span class="support-knowledge-badge">Knowledge-only trainer access</span>
+      {% endif %}
     </div>
+    {% if not is_knowledge_trainer %}
     <a class="support-knowledge-back" href="{{ url_for('support_admin.dashboard') }}">Back to inbox</a>
+    {% endif %}
   </header>
 
   {% with messages = get_flashed_messages(with_categories=true) %}
@@ -21,10 +26,105 @@
     {% endif %}
   {% endwith %}
 
-  <div class="support-knowledge-layout">
+  <nav class="support-knowledge-nav" aria-label="Support bot workspace">
+    {% if can_manage_trainers %}<a href="#support-knowledge-access">Training access</a>{% endif %}
+    <a href="#support-knowledge-faq-library">FAQ library</a>
+    <a href="#support-knowledge-unanswered">Unanswered questions</a>
+    <a href="#support-knowledge-performance">Performance</a>
+    {% if not is_knowledge_trainer %}<a href="#support-knowledge-relationships">Relationships</a>{% endif %}
+    {% if not is_knowledge_trainer %}<a href="#support-knowledge-review">Conversation review</a>{% endif %}
+    <a href="#support-knowledge-playground">Retrieval playground</a>
+    {% if not is_knowledge_trainer %}<a href="#support-knowledge-settings">Bot settings</a>{% endif %}
+  </nav>
+
+  {% if can_manage_trainers %}
+  <section class="support-knowledge-card support-knowledge-access" id="support-knowledge-access" aria-labelledby="support-knowledge-access-title">
+    <div class="support-knowledge-section-heading">
+      <div>
+        <h2 id="support-knowledge-access-title">Training access</h2>
+        <p>Invite people to maintain bot knowledge. Trainers set their own password from a single-use link that expires after 48 hours; they cannot access customer conversations, team management, or store administration.</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('support_team.invite_knowledge_trainer') }}" class="support-knowledge-form support-knowledge-trainer-invite">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label><span>Trainer name</span><input name="name" maxlength="100" autocomplete="name" required></label>
+      <label><span>Login username</span><input name="username" minlength="3" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,79}" autocapitalize="none" spellcheck="false" required></label>
+      <label><span>Email address</span><input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+      <button class="support-knowledge-primary" type="submit">Invite bot trainer</button>
+    </form>
+
+    <h3>Active and disabled trainers</h3>
+    {% if trainers %}
+    <div class="support-knowledge-table-wrap">
+      <table class="support-knowledge-table">
+        <thead><tr><th>Trainer</th><th>Login username</th><th>Email</th><th>Status</th><th>Access controls</th></tr></thead>
+        <tbody>
+          {% for trainer in trainers %}
+          <tr>
+            <td>{{ trainer.display_name or trainer.username }}</td>
+            <td>{{ trainer.username }}</td>
+            <td>{{ trainer.email }}</td>
+            <td><span class="support-knowledge-status {{ 'is-reviewed' if trainer.active else 'is-new' }}">{{ "Active" if trainer.active else "Disabled" }}</span></td>
+            <td class="support-knowledge-access-actions">
+              <form method="post" action="{{ url_for('support_team.set_knowledge_trainer_active', trainer_id=trainer.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="active" value="{{ 'false' if trainer.active else 'true' }}">
+                <button type="submit">{{ "Disable access" if trainer.active else "Enable access" }}</button>
+              </form>
+              <form method="post" action="{{ url_for('support_team.remove_knowledge_trainer', trainer_id=trainer.id) }}" data-confirm="Remove this trainer? Their access will end immediately, and their email and username will be available for a new invitation.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">Remove trainer</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="support-knowledge-empty">No trainers have activated their accounts yet.</p>
+    {% endif %}
+
+    <h3>Pending invitations</h3>
+    {% if trainer_invitations %}
+    <div class="support-knowledge-table-wrap">
+      <table class="support-knowledge-table">
+        <thead><tr><th>Trainer</th><th>Login username</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for invitation in trainer_invitations %}
+          <tr>
+            <td>{{ invitation.admin_user.display_name or invitation.admin_user.username }}</td>
+            <td>{{ invitation.admin_user.username }}</td>
+            <td>{{ invitation.admin_user.email }}</td>
+            <td>
+              <span class="support-knowledge-status {{ 'is-new' if invitation.expires_at <= trainer_now else 'is-reviewed' }}">{{ "Expired" if invitation.expires_at <= trainer_now else "Pending" }}</span>
+              <span>{{ invitation.expires_at.strftime("%Y-%m-%d %H:%M UTC") }}</span>
+            </td>
+            <td class="support-knowledge-access-actions">
+              <form method="post" action="{{ url_for('support_team.resend_knowledge_trainer_invitation', trainer_id=invitation.admin_user.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">Resend link</button>
+              </form>
+              <form method="post" action="{{ url_for('support_team.revoke_knowledge_trainer_invitation', invitation_id=invitation.id) }}" data-confirm="Revoke this invitation? The link will stop working and the trainer account will be removed.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">Revoke</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="support-knowledge-empty">No pending trainer invitations.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="support-knowledge-layout" id="support-knowledge-faq-library">
     <section class="support-knowledge-card" aria-labelledby="support-faq-create-title">
-      <h2 id="support-faq-create-title">Add an approved FAQ</h2>
-      <p>Draft entries stay out of customer replies until approved and activated.</p>
+      <h2 id="support-faq-create-title">{{ "Create an FAQ draft" if is_knowledge_trainer else "Add an approved FAQ" }}</h2>
+      <p>{{ "Trainer entries are always saved as drafts and must be approved by an administrator before appearing in customer replies." if is_knowledge_trainer else "Draft entries stay out of customer replies until approved and activated." }}</p>
       <form method="post" action="{{ url_for('support_admin.create_support_bot_faq') }}" class="support-knowledge-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>
@@ -52,7 +152,7 @@
           <input name="keywords" maxlength="1000" placeholder="delivery, shipping, parcel">
         </label>
         <label>
-          <span>Approved answer</span>
+          <span>Answer</span>
           <textarea name="answer" maxlength="2000" rows="5" required></textarea>
         </label>
         <label>
@@ -74,21 +174,22 @@
           <input type="date" name="review_date">
         </label>
         <label>
-          <span>Lifecycle status</span>
+          {% if not is_knowledge_trainer %}<span>Lifecycle status</span>
           <select name="status">
             <option value="draft" selected>Draft — not used in replies</option>
             <option value="active">Active — approved for replies</option>
             <option value="archived">Archived — retained, not used</option>
           </select>
+          {% else %}<span>Lifecycle status</span><input value="Draft — administrator approval required" readonly>{% endif %}
         </label>
-        <button class="support-knowledge-primary" type="submit">Save knowledge entry</button>
+        <button class="support-knowledge-primary" type="submit">{{ "Save draft" if is_knowledge_trainer else "Save knowledge entry" }}</button>
       </form>
     </section>
 
     <section class="support-knowledge-card support-knowledge-faqs" aria-labelledby="support-faq-list-title">
       <div class="support-knowledge-section-heading">
         <div>
-          <h2 id="support-faq-list-title">Approved FAQs</h2>
+          <h2 id="support-faq-list-title">FAQ library</h2>
           <p>{{ faqs|length }} entries · only active entries are used in customer replies</p>
         </div>
       </div>
@@ -100,6 +201,13 @@
             <span class="support-knowledge-badge">{{ support_topics.get(faq.topic, faq.topic) }}</span>
             <span class="support-knowledge-disabled">{{ faq.status|title }}</span>
           </summary>
+          {% if is_knowledge_trainer and faq.status != "draft" %}
+          <div class="support-knowledge-form">
+            <p><strong>{{ "Approved answer" if faq.active else "Archived answer" }}</strong></p>
+            <p>{{ faq.answer }}</p>
+            <p class="support-knowledge-note">Only administrators can change or publish approved knowledge. Ask an administrator to review an update.</p>
+          </div>
+          {% else %}
           <form method="post" action="{{ url_for('support_admin.update_support_bot_faq', faq_id=faq.id) }}" class="support-knowledge-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>
@@ -127,7 +235,7 @@
               <input name="keywords" maxlength="1000" value="{{ faq.keywords }}">
             </label>
             <label>
-              <span>Approved answer</span>
+              <span>Answer</span>
               <textarea name="answer" maxlength="2000" rows="5" required>{{ faq.answer }}</textarea>
             </label>
             <label>
@@ -149,15 +257,17 @@
               <input type="date" name="review_date" value="{{ faq.review_date.isoformat() if faq.review_date else '' }}">
             </label>
             <label>
-              <span>Lifecycle status</span>
+              {% if not is_knowledge_trainer %}<span>Lifecycle status</span>
               <select name="status">
                 <option value="draft" {% if faq.status == "draft" %}selected{% endif %}>Draft — not used in replies</option>
                 <option value="active" {% if faq.status == "active" %}selected{% endif %}>Active — approved for replies</option>
                 <option value="archived" {% if faq.status == "archived" %}selected{% endif %}>Archived — retained, not used</option>
               </select>
+              {% else %}<span>Lifecycle status</span><input value="Draft — administrator approval required" readonly>{% endif %}
             </label>
-            <button class="support-knowledge-primary" type="submit">Save changes</button>
+            <button class="support-knowledge-primary" type="submit">{{ "Save draft" if is_knowledge_trainer else "Save changes" }}</button>
           </form>
+          {% endif %}
         </details>
         {% endfor %}
       {% else %}
@@ -166,7 +276,7 @@
     </section>
   </div>
 
-  <section class="support-knowledge-card support-knowledge-importer" aria-labelledby="support-faq-import-title">
+  <section class="support-knowledge-card support-knowledge-importer" id="support-knowledge-import" aria-labelledby="support-faq-import-title">
     <div class="support-knowledge-section-heading support-knowledge-import-heading">
       <div>
         <h2 id="support-faq-import-title">Bulk import FAQs</h2>
@@ -236,7 +346,7 @@
     {% endif %}
   </section>
 
-  <section class="support-knowledge-card support-knowledge-unknown" aria-labelledby="support-unknown-title">
+  <section class="support-knowledge-card support-knowledge-unknown" id="support-knowledge-unanswered" aria-labelledby="support-unknown-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-unknown-title">Questions needing review</h2>
@@ -254,7 +364,7 @@
           <tr>
             <td>
               <p>{{ unknown.question }}</p>
-              {% if unknown.last_conversation %}
+              {% if unknown.last_conversation and not is_knowledge_trainer %}
               <a href="{{ url_for('support_admin.dashboard', conversation=unknown.last_conversation.public_id) }}">Open conversation</a>
               {% endif %}
               {% if unknown.admin_notes %}<p class="support-knowledge-note">{{ unknown.admin_notes }}</p>{% endif %}
@@ -320,7 +430,7 @@
     {% endif %}
   </section>
 
-  <section class="support-knowledge-card support-knowledge-analytics" aria-labelledby="support-analytics-title">
+  <section class="support-knowledge-card support-knowledge-analytics" id="support-knowledge-performance" aria-labelledby="support-analytics-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-analytics-title">Bot performance · last 30 days</h2>
@@ -338,7 +448,8 @@
     </dl>
   </section>
 
-  <section class="support-knowledge-card" aria-labelledby="support-relationship-title">
+  {% if not is_knowledge_trainer %}
+  <section class="support-knowledge-card" id="support-knowledge-relationships" aria-labelledby="support-relationship-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-relationship-title">Knowledge relationships</h2>
@@ -374,8 +485,10 @@
     </div>
     {% else %}<p class="support-knowledge-empty">No knowledge relationships yet.</p>{% endif %}
   </section>
+  {% endif %}
 
-  <section class="support-knowledge-card" aria-labelledby="support-conversation-training-title">
+  {% if not is_knowledge_trainer %}
+  <section class="support-knowledge-card" id="support-knowledge-review" aria-labelledby="support-conversation-training-title">
     <div class="support-knowledge-section-heading">
       <div>
         <h2 id="support-conversation-training-title">Conversation review &amp; training</h2>
@@ -426,8 +539,9 @@
     </div>
     {% else %}<p class="support-knowledge-empty">No bot interactions have been recorded yet.</p>{% endif %}
   </section>
+  {% endif %}
 
-  <section class="support-knowledge-card" aria-labelledby="support-playground-title">
+  <section class="support-knowledge-card" id="support-knowledge-playground" aria-labelledby="support-playground-title">
     <h2 id="support-playground-title">Retrieval playground</h2>
     <p>Try a question against approved knowledge and inspect its matches. This preview does not read live customer orders.</p>
     <form data-support-knowledge-playground data-endpoint="{{ url_for('support_admin.run_support_bot_playground') }}" class="support-knowledge-form">
@@ -439,7 +553,8 @@
     <div data-support-knowledge-playground-result class="support-knowledge-playground-result" role="status" aria-live="polite"></div>
   </section>
 
-  <section class="support-knowledge-card" aria-labelledby="support-settings-title">
+  {% if not is_knowledge_trainer %}
+  <section class="support-knowledge-card" id="support-knowledge-settings" aria-labelledby="support-settings-title">
     <h2 id="support-settings-title">Retrieval settings</h2>
     <p>External model providers are optional and configured only through server environment variables.</p>
     <ul class="support-knowledge-provider-status">
@@ -459,5 +574,6 @@
       <span>Requires a configured embedding provider; no provider call occurs unless requested here or by a customer query.</span>
     </form>
   </section>
+  {% endif %}
 </main>
 {% endblock %}
