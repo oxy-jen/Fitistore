@@ -2843,6 +2843,11 @@ def test_product_detail(client):
         rb"\.product-page \.product-detail-actions \.btn\{[^}]*border-radius:4px",
         design_system.data,
     )
+    assert re.search(
+        rb"\.product-page \.product-detail-description\.product-option-hint\{[^}]*background:#effaf3;color:#17633b",
+        design_system.data,
+    )
+    assert b".product-detail-description.product-option-hint>.icon{color:inherit}" in design_system.data
     assert b"Comfortable" in rv.data
     assert b"Soft and comfortable." in rv.data
     assert b"This review is awaiting approval." not in rv.data

@@ -832,6 +832,8 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
 .product-page .detail-discount-amount{color:#59616d;font-size:.74rem;font-weight:750}
 .product-page .product-detail-description{display:flex;align-items:flex-start;gap:.45rem;padding:.52rem .65rem;border:0;border-left:3px solid #e52335;border-radius:8px;background:#fff0f2;font-size:.83rem;line-height:1.4}
 .product-page .product-detail-description>.icon{flex:none;width:16px;height:16px;margin-top:.04rem;color:#c91e30}
+.product-page .product-detail-description.product-option-hint{border-left-color:#168046;background:#effaf3;color:#17633b}
+.product-page .product-detail-description.product-option-hint>.icon{color:inherit}
 .product-page .product-variant-picker{gap:.55rem}
 .product-page .product-option-picker{gap:.32rem}
 .product-page .product-option-picker>strong{font-size:.82rem}
