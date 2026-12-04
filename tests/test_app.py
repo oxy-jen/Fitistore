@@ -2837,6 +2837,8 @@ def test_product_detail(client):
     assert b'data-product-like-status' in rv.data
     assert b'Collect<br>in person' in rv.data
     assert b'js/product-detail-interactions.js' in rv.data
+    assert b'class="product-share-icon product-share-icon--copy" data-share-copy' in rv.data
+    assert rv.data.count(b'class="product-copy-icon__sheet ') == 2
     design_system = client.get("/static/css/design-system.css")
     assert design_system.status_code == 200
     assert re.search(
@@ -2848,6 +2850,9 @@ def test_product_detail(client):
         design_system.data,
     )
     assert b".product-detail-description.product-option-hint>.icon{color:inherit}" in design_system.data
+    assert b"From Uiverse.io by Codecite - https://uiverse.io/Codecite/evil-ape-86" in design_system.data
+    assert b"@keyframes product-copy-press" in design_system.data
+    assert b"@keyframes product-copy-bounce" in design_system.data
     assert b"Comfortable" in rv.data
     assert b"Soft and comfortable." in rv.data
     assert b"This review is awaiting approval." not in rv.data

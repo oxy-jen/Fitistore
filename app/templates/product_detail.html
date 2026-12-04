@@ -60,7 +60,18 @@
           <span>Share</span>
           <button type="button" class="product-share-icon" data-share-facebook aria-label="Share {{ product.name }} on Facebook" title="Share on Facebook">f</button>
           <a class="product-share-icon whatsapp" href="{{ whatsapp_share_url }}" target="_blank" rel="noopener" aria-label="Share {{ product.name }} on WhatsApp" title="WhatsApp a friend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 3.8A11.2 11.2 0 0 0 2.6 17.3L1 23l5.9-1.5a11.2 11.2 0 0 0 5.3 1.3h.1A11.2 11.2 0 0 0 20.2 3.8ZM12.3 20.9a9.3 9.3 0 0 1-4.7-1.3l-.3-.2-3.5.9.9-3.4-.2-.4a9.3 9.3 0 1 1 7.8 4.4Zm5.1-7c-.3-.1-1.6-.8-1.9-.9s-.4-.1-.6.2-.7.9-.9 1.1-.3.2-.6.1a7.7 7.7 0 0 1-2.3-1.4 8.5 8.5 0 0 1-1.6-2c-.2-.3 0-.4.1-.6l.4-.5.3-.5c.1-.2 0-.4 0-.5s-.6-1.5-.9-2c-.2-.5-.5-.4-.6-.4h-.5c-.2 0-.5.1-.7.3s-.9.9-.9 2.2.9 2.5 1 2.7a10.4 10.4 0 0 0 4 3.6c.5.2.9.4 1.2.5.5.2 1 .2 1.3.1.4-.1 1.6-.7 1.8-1.3s.2-1.1.2-1.2-.2-.3-.5-.4Z"/></svg><span class="sr-only">WhatsApp a friend</span></a>
-          <button type="button" class="product-share-icon" data-share-copy aria-label="Copy product link" title="Copy link"><svg class="icon" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+          <button type="button" class="product-share-icon product-share-icon--copy" data-share-copy aria-label="Copy product link" title="Copy link">
+            <svg class="product-copy-icon__sheet product-copy-icon__sheet--back" viewBox="0 0 19 21" aria-hidden="true" focusable="false">
+              <path d="M3.4 4h8.1L16 8.25V17.6a3.4 3.4 0 0 1-3.4 3.4H3.4A3.4 3.4 0 0 1 0 17.6V7.4A3.4 3.4 0 0 1 3.4 4Z" fill="#C4FFE4"/>
+              <path d="M6.4 0H12l7 6.5v8.1a3.4 3.4 0 0 1-3.4 3.4H6.4A3.4 3.4 0 0 1 3 14.6V3.4A3.4 3.4 0 0 1 6.4 0Z" fill="#85EBBC"/>
+              <path d="M12 0v5.5A1 1 0 0 0 13 6.5h6L12 0Z" fill="#64B18D"/>
+            </svg>
+            <svg class="product-copy-icon__sheet product-copy-icon__sheet--front" viewBox="0 0 19 21" aria-hidden="true" focusable="false">
+              <path d="M3.4 4h8.1L16 8.25V17.6a3.4 3.4 0 0 1-3.4 3.4H3.4A3.4 3.4 0 0 1 0 17.6V7.4A3.4 3.4 0 0 1 3.4 4Z" fill="#C4FFE4"/>
+              <path d="M6.4 0H12l7 6.5v8.1a3.4 3.4 0 0 1-3.4 3.4H6.4A3.4 3.4 0 0 1 3 14.6V3.4A3.4 3.4 0 0 1 6.4 0Z" fill="#85EBBC"/>
+              <path d="M12 0v5.5A1 1 0 0 0 13 6.5h6L12 0Z" fill="#64B18D"/>
+            </svg>
+          </button>
           <button type="button" class="product-share-native" data-share-native>More</button>
           <span class="share-status" data-share-status role="status" aria-live="polite"></span>
         </div>

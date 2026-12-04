@@ -838,6 +838,16 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
 .product-page .product-option-picker{gap:.32rem}
 .product-page .product-option-picker>strong{font-size:.82rem}
 .product-page .product-option-chips{gap:.38rem}
+/* From Uiverse.io by Codecite - https://uiverse.io/Codecite/evil-ape-86
+   MIT License, Copyright (c) , Codecite ( Codecite) */
+.product-page .product-share-icon--copy{position:relative;display:inline-grid;width:36px;min-width:36px;height:36px;place-items:center;padding:0;border:1px solid #e2e4e9;border-radius:10px;background:#fff;color:#303540;box-shadow:4px 4px 8px rgba(171,171,171,.3);cursor:pointer}
+.product-page .product-share-icon--copy:hover{border-color:#85ebbc;background:#fff;color:#303540;box-shadow:5px 5px 10px rgba(100,177,141,.22)}
+.product-page .product-copy-icon__sheet{position:absolute;top:50%;left:50%;display:block;width:19px;height:21px;transform:translate(-50%,-50%)}
+.product-page .product-share-icon--copy:active{animation:product-copy-press .2s 1 linear}
+.product-page .product-share-icon--copy:active .product-copy-icon__sheet--front{animation:product-copy-bounce .2s 1 linear}
+@keyframes product-copy-press{0%,to{transform:scale(1)}50%{transform:scale(.92)}}
+@keyframes product-copy-bounce{50%{transform:translate(-50%,-50%) rotate(5deg) translate(7px,-16px)}to{transform:translate(-50%,-50%) scale(.9) rotate(10deg) translate(18px,-26px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.product-page .product-share-icon--copy:active,.product-page .product-share-icon--copy:active .product-copy-icon__sheet--front{animation:none}}
 .product-page .product-option-chip{min-height:34px;padding:.42rem .68rem;border-radius:999px;font-size:.76rem}
 .product-page .product-option-chip[aria-pressed=true]{border-color:#e52335;background:#fff3f4;color:#bd172b;box-shadow:0 0 0 1px rgba(229,35,53,.1)}
 .product-page .product-quantity-row{gap:.75rem}
