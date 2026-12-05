@@ -513,7 +513,7 @@ def segment_customer_message(message: str) -> tuple[str, ...]:
     if len(segments) > 1:
         clarification = normalized_text(segments[-1])
         if re.fullmatch(
-            r"(?:what(?:s| is)? wrong|what happened|what went wrong|"
+            r"(?:what(?:s| is)? wrong|what wrong|what happened|what went wrong|"
             r"what is happening|what is going on|what is the problem|why)",
             clarification,
         ):
