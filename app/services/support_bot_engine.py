@@ -469,10 +469,10 @@ def segment_customer_message(message: str) -> tuple[str, ...]:
                 if leading_joiner:
                     next_start += leading_joiner.end()
         elif joiner:
-            should_split = (
-                joiner.casefold() == "but"
-                or _is_message_request_start(right)
-            )
+            # A contrast word such as "but" does not automatically start a
+            # second intent. Keep clauses like "I paid but haven't received it"
+            # together; split only when the next clause is a new request.
+            should_split = _is_message_request_start(right)
         else:
             left_normalized = normalized_text(left)
             embedded_question = bool(
@@ -506,6 +506,20 @@ def segment_customer_message(message: str) -> tuple[str, ...]:
     tail = text[start:].strip(" ,;")
     if tail:
         segments.append(tail)
+
+    # Short trailing questions often clarify the issue immediately before
+    # them ("...haven't received them, what's wrong?"). They are not a new
+    # support request and should stay attached to the main problem.
+    if len(segments) > 1:
+        clarification = normalized_text(segments[-1])
+        if re.fullmatch(
+            r"(?:what(?:s| is)? wrong|what happened|what went wrong|"
+            r"what is happening|what is going on|what is the problem|why)",
+            clarification,
+        ):
+            segments[-2] = f"{segments[-2].rstrip(' ?')} {segments[-1]}"
+            segments.pop()
+
     if len(segments) <= 1:
         return (original,)
     return tuple(segment for segment in segments if segment)
