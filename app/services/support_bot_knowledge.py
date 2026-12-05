@@ -661,7 +661,7 @@ def support_human_handover_cancel_requested(question: str) -> bool:
     # collection of exact sentences. Keep this scoped to human handover so
     # ordinary negative answers do not cancel unrelated workflows.
     refusal_of_handover = re.search(
-        r"\b(?:i do not|i dont|do not|dont|no longer|not anymore|never)\b"
+        r"\b(?:i do not|i don t|don t|i dont|do not|dont|no longer|not anymore|never)\b"
         r".{0,55}\b(?:want|need|speak|talk|connect|connecting|connected|"
         r"connection|send|call|calling|human|agent|person|someone|anyone|"
         r"customer care|support|handover|queue)\b",
