@@ -653,7 +653,43 @@ def support_human_handover_requested(
 
 
 def support_human_handover_cancel_requested(question: str) -> bool:
-    return _has_any(_normalize(question), _HANDOVER_CANCEL_TERMS)
+    normalized = _normalize(question)
+    if _has_any(normalized, _HANDOVER_CANCEL_TERMS):
+        return True
+
+    # Interpret natural-language refusals and reversals, not just a fixed
+    # collection of exact sentences. Keep this scoped to human handover so
+    # ordinary negative answers do not cancel unrelated workflows.
+    refusal_of_handover = re.search(
+        r"\\b(?:i do not|i dont|do not|dont|no longer|not anymore|never)\\b"
+        r".{0,55}\\b(?:want|need|speak|talk|connect|connecting|connected|"
+        r"connection|send|call|calling|human|agent|person|someone|anyone|"
+        r"customer care|support|handover|queue)\\b",
+        normalized,
+    )
+    stop_handover = re.search(
+        r"\\b(?:stop|cancel|withdraw|end)\\b.{0,55}\\b"
+        r"(?:connect|connecting|connected|connection|search|looking|finding|"
+        r"send|calling|call|agent|human|person|someone|anyone|customer care|"
+        r"support|handover|queue)\\b",
+        normalized,
+    )
+    prefer_self_service = re.search(
+        r"\\b(?:continue|carry on|handle it|do it)\\b.{0,30}\\b"
+        r"(?:myself|on my own|with you|here)\\b",
+        normalized,
+    )
+    changed_mind = re.search(
+        r"\\b(?:changed my mind|never mind|nevermind)\\b.{0,45}\\b"
+        r"(?:myself|on my own|with you|here|instead)\\b",
+        normalized,
+    )
+    return bool(
+        refusal_of_handover
+        or stop_handover
+        or prefer_self_service
+        or changed_mind
+    )
 
 
 def support_waiting_frustration_requested(question: str) -> bool:
