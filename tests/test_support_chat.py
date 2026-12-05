@@ -4989,3 +4989,67 @@ def test_single_intent_knowledge_answer_does_not_join_unrelated_faq_answers(supp
         )
 
     assert answer == "Enter the voucher code at checkout."
+
+
+def test_support_bot_multi_intent_delivery_question_does_not_create_and_segment(support_app):
+    from app.models import Category, Product, ShopSettings, SupportBotInteraction
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    with support_app.app_context():
+        category = Category(name="Hair", slug="hair")
+        db.session.add(category)
+        db.session.flush()
+        db.session.add(
+            Product(
+                name="Satin Hair Bonnet",
+                slug="satin-hair-bonnet",
+                category_id=category.id,
+                price_cents=12000,
+                stock_quantity=208,
+            )
+        )
+        settings = ShopSettings.query.first()
+        settings.delivery_area = (
+            "Nearby delivery can be discussed on WhatsApp or by calling [phone] "
+            "before payment."
+        )
+        settings.delivery_fee_cents = 1000
+        db.session.commit()
+
+    started = _start_chat(
+        client,
+        topic="general",
+        body="Do you sell bonnets, how much are they, and can you deliver to Thika?",
+    )
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert "Satin Hair Bonnet" in answer
+    assert "KSh 120" in answer
+    assert "Delivery area:" in answer
+    assert "couldn’t confirm this part yet" not in answer
+    assert "[phone]" not in answer.lower()
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        segments = interaction.resolution_details["items"]
+        assert all(item["text"].strip().casefold() != "and" for item in segments)
+        assert all(not item["unresolved"] for item in segments)
+
+
+def test_delivery_answer_removes_unconfigured_phone_placeholder(support_app):
+    from app.models import ShopSettings
+    from app.services.support_bot_knowledge import _delivery_answer
+
+    with support_app.app_context():
+        settings = ShopSettings.query.first()
+        settings.delivery_area = (
+            "Nearby delivery can be discussed on WhatsApp or by calling [phone] "
+            "before payment."
+        )
+        settings.delivery_fee_cents = 1000
+        db.session.commit()
+        answer, _ = _delivery_answer("Do you deliver to Thika?")
+
+    assert "[phone]" not in answer.lower()
+    assert "WhatsApp" in answer
