@@ -462,7 +462,7 @@ def segment_customer_message(message: str) -> tuple[str, ...]:
             if should_split:
                 left = text[start:boundary.start()].strip() + comma_boundary
                 leading_joiner = re.match(
-                    r"^(?:and|but|also|plus|then|na)\\b[ ,\\s]*",
+                    r"^(?:and|but|also|plus|then|na)\b[,\s]*",
                     right,
                     re.I,
                 )
