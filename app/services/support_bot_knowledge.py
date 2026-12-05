@@ -1752,13 +1752,13 @@ def _delivery_answer(question: str):
     if settings.delivery_area:
         delivery_area = settings.delivery_area.strip()
         delivery_area = re.sub(
-            r"\\s*(?:or\\s+)?(?:by\\s+)?(?:calling|call)\\s+\\[phone\\]",
+            r"\s*(?:or\s+)?(?:by\s+)?(?:calling|call)\s+\[phone\]",
             "",
             delivery_area,
             flags=re.I,
         )
-        delivery_area = re.sub(r"\\[phone\\]", "", delivery_area, flags=re.I)
-        delivery_area = re.sub(r"\\s{2,}", " ", delivery_area).strip(" ,;.")
+        delivery_area = re.sub(r"\[phone\]", "", delivery_area, flags=re.I)
+        delivery_area = re.sub(r"\s{2,}", " ", delivery_area).strip(" ,;.")
         if delivery_area:
             details.append("Delivery area: " + delivery_area)
     if settings.delivery_fee_cents is not None:
