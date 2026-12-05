@@ -294,6 +294,10 @@ _CONVERSATIONAL_RESPONSES = {
         "I'm the FityStores virtual assistant. I can help with products, prices, "
         "orders and customer support."
     ),
+    _normalize("What is your name?"): "I'm the FityStores virtual assistant.",
+    _normalize("Who am I speaking to?"): (
+        "You're chatting with the FityStores virtual assistant."
+    ),
     _normalize("Are you a bot?"): (
         "Yes! I'm FityStores' automated assistant. I can help you find information quickly."
     ),
@@ -711,6 +715,37 @@ def _has_previous_assistant_reply(
     if current_message_id is not None:
         history = history.filter(SupportMessage.id < current_message_id)
     return history.first() is not None
+
+
+def _customer_name_introduction(question: str) -> str | None:
+    introduction = re.match(
+        r"^\\s*(?:my name is|call me)\\s+(.+?)\\s*$",
+        " ".join((question or "").split()),
+        re.I,
+    )
+    if not introduction:
+        return None
+    name_text = introduction.group(1).strip()
+    asks_assistant_name = re.search(
+        r"\\s*,?\\s*(?:and\\s+)?(?:what(?:\\s+is|['’]s)|who(?:\\s+is|['’]s))"
+        r"\\s+your\\s+name\\s*[?.!]*$",
+        name_text,
+        re.I,
+    )
+    if asks_assistant_name:
+        name_text = name_text[:asks_assistant_name.start()]
+    name = " ".join(name_text.strip(" ,.!?").split())
+    if not re.fullmatch(
+        r"[A-Za-z][A-Za-z'’\\-]*(?:\\s+[A-Za-z][A-Za-z'’\\-]*){0,2}",
+        name,
+    ):
+        return None
+    if asks_assistant_name:
+        return (
+            f"Nice to meet you, {name}! I’m the FityStores virtual assistant. "
+            "How can I help you today?"
+        )
+    return f"Nice to meet you, {name}! How can I help you today?"
 
 
 def _conversational_answer(
@@ -2203,6 +2238,10 @@ def _answer_support_question(
         )
     if _is_broad_help_request(question):
         return _HELP_MENU_ANSWER, list(_HELP_MENU_REPLIES)
+
+    name_introduction = _customer_name_introduction(question)
+    if name_introduction:
+        return name_introduction, list(_TOPIC_REPLIES)
 
     if _allow_multi_intent:
         segments = segment_customer_message(question)
