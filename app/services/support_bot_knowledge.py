@@ -76,6 +76,15 @@ _PRODUCT_INTENT_TERMS = {
     "stock", "variant", "variants", "black", "white", "red", "blue", "ones",
     "more than one", "what do you have", "how much", "how many", "quantity",
 }
+_ORDER_CONTEXT_TERMS = (
+    "order", "orders", "ordered", "ordering",
+)
+_ORDER_ISSUE_TERMS = (
+    "not delivered", "delivered", "not received", "haven t received",
+    "have not received", "not arrived", "hasn t arrived", "has not arrived",
+    "still waiting", "not happy", "unhappy", "disappointed", "wrong",
+    "problem", "issue", "what wrong", "what went wrong", "missing",
+)
 _ORDER_STATUS_TERMS = {
     "arrive", "cancel", "cancellation", "change", "confirm", "confirmation",
     "delayed", "delivery status", "order status", "receipt", "received",
@@ -852,6 +861,11 @@ def _topic_for_question(topic: str, text: str) -> str:
         ("payment", "paid", "mpesa", "m pesa", "pay", "transaction", "cash"),
     ):
         return "payments"
+    # An order complaint must take priority over generic delivery/product
+    # classification. Customers commonly say "ordered", "not delivered",
+    # "not happy", or "still waiting" rather than "order status".
+    if _has_any(text, _ORDER_CONTEXT_TERMS) and _has_any(text, _ORDER_ISSUE_TERMS):
+        return "orders"
     if _has_any(text, _DELIVERY_TERMS):
         return "delivery"
     if _has_any(
@@ -865,8 +879,9 @@ def _topic_for_question(topic: str, text: str) -> str:
     if _has_any(
         text,
         (
-            "order", "tracking", "track", "checkout", "cart", "cancel",
-            "cancellation", "change my order", "order number", "order status",
+            "order", "orders", "ordered", "ordering", "tracking", "track",
+            "checkout", "cart", "cancel", "cancellation", "change my order",
+            "order number", "order status",
             "how to order", "place an order", "buy something", "add to cart",
         ),
     ):
@@ -2377,7 +2392,13 @@ def _answer_support_question(
         trace["language"] = detect_language(question)
     order_status_question = (
         resolved_topic == "orders"
-        and _has_any(normalized, _ORDER_STATUS_TERMS)
+        and (
+            _has_any(normalized, _ORDER_STATUS_TERMS)
+            or (
+                _has_any(normalized, _ORDER_CONTEXT_TERMS)
+                and _has_any(normalized, _ORDER_ISSUE_TERMS)
+            )
+        )
         and not _has_any(
             normalized,
             (
