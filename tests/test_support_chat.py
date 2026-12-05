@@ -3717,14 +3717,13 @@ def test_paid_but_not_received_message_stays_one_order_issue(support_app):
 
     customer = support_app.test_client()
     _sign_in_customer(customer, support_app)
-    started = _start_chat(
-        customer,
-        topic="general",
-        body=message,
-    )
-
+    started = _start_chat(customer, topic="general", body="Hi")
     assert started.status_code == 201
-    answer = started.json["bot_message"]["body"]
+    conversation_id = started.json["conversation"]["id"]
+
+    replied = _reply_to_chat(customer, conversation_id, message)
+    assert replied.status_code == 201
+    answer = replied.json["bot_message"]["body"]
     assert "verify the order" in answer.lower()
     assert "Please enter your order reference" in answer
     assert "couldn’t confirm this part yet" not in answer
