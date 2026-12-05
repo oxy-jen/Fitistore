@@ -355,17 +355,9 @@ def _begin_code_challenge(
         ):
             return redirect(url_for("customer.verify_code"))
         return redirect(url_for("customer.login", next=_safe_customer_next(next_url)))
-    result = _start_email_code(account, purpose)
-    if not result or result.status not in {"sent", "queued"}:
-        session.pop("pending_customer_id", None)
-        session.pop("pending_customer_purpose", None)
-        session.pop("pending_customer_next", None)
-        session.pop("pending_customer_terms_version", None)
-        session.pop("pending_customer_marketing_opt_in", None)
-        session.pop("pending_customer_new", None)
-        flash(_delivery_message(result, "verification code"), "warning")
-        return redirect(url_for("customer.login", next=_safe_customer_next(next_url)))
-
+    # Keep the verification context even if the mail provider is temporarily
+    # unavailable. A failed delivery must not lose the new-customer consent
+    # state needed when the customer retries.
     session["pending_customer_id"] = account.id
     session["pending_customer_purpose"] = purpose
     session["pending_customer_next"] = _safe_customer_next(next_url)
@@ -378,6 +370,16 @@ def _begin_code_challenge(
         session.pop("pending_customer_marketing_opt_in", None)
         session.pop("pending_customer_new", None)
     session.permanent = True
+
+    result = _start_email_code(account, purpose)
+    if not result or result.status not in {"sent", "queued"}:
+        # The cooldown is for successfully issued challenges, not failed
+        # deliveries. Let the customer retry immediately after a provider error.
+        cooldown_key = _rate_key("email_code_send_cooldown", str(account.id))
+        AuthRateLimit.query.filter_by(key=cooldown_key).delete(synchronize_session=False)
+        db.session.commit()
+        flash(_delivery_message(result, "verification code"), "warning")
+        return redirect(url_for("customer.login", next=_safe_customer_next(next_url)))
     flash(_delivery_message(result, "verification code"), "success")
     return redirect(url_for("customer.verify_code"))
 
