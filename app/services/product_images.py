@@ -146,7 +146,13 @@ def valid_product_image(image) -> bool:
         if cloudinary_image_url(image):
             return True
     image_path = legacy_local_image_path(image)
-    return bool(image_path and image_path.is_file())
+    if not image_path:
+        return False
+    # Sample catalogue artwork is shipped as a static asset, not necessarily
+    # copied into the writable upload directory used by every environment.
+    if Path(getattr(image, "filename", "")).name.startswith(SAMPLE_IMAGE_PREFIX):
+        return True
+    return image_path.is_file()
 
 
 def product_image_url(image) -> str:
@@ -155,7 +161,10 @@ def product_image_url(image) -> str:
         if url:
             return url
     image_path = legacy_local_image_path(image)
-    if image_path and image_path.is_file():
+    if image_path and (
+        image_path.is_file()
+        or Path(getattr(image, "filename", "")).name.startswith(SAMPLE_IMAGE_PREFIX)
+    ):
         return url_for("static", filename="uploads/" + image.filename)
     return url_for("static", filename="images/mainLogo-160.png")
 
