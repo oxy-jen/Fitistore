@@ -719,7 +719,7 @@ def _has_previous_assistant_reply(
 
 def _customer_name_introduction(question: str) -> str | None:
     introduction = re.match(
-        r"^\\s*(?:my name is|call me)\\s+(.+?)\\s*$",
+        r"^\s*(?:my name is|call me)\s+(.+?)\s*$",
         " ".join((question or "").split()),
         re.I,
     )
@@ -727,8 +727,8 @@ def _customer_name_introduction(question: str) -> str | None:
         return None
     name_text = introduction.group(1).strip()
     asks_assistant_name = re.search(
-        r"\\s*,?\\s*(?:and\\s+)?(?:what(?:\\s+is|['’]s)|who(?:\\s+is|['’]s))"
-        r"\\s+your\\s+name\\s*[?.!]*$",
+        r"\s*,?\s*(?:and\s+)?(?:what(?:\s+is|['’]s)|who(?:\s+is|['’]s))"
+        r"\s+your\s+name\s*[?.!]*$",
         name_text,
         re.I,
     )
@@ -736,7 +736,7 @@ def _customer_name_introduction(question: str) -> str | None:
         name_text = name_text[:asks_assistant_name.start()]
     name = " ".join(name_text.strip(" ,.!?").split())
     if not re.fullmatch(
-        r"[A-Za-z][A-Za-z'’\\-]*(?:\\s+[A-Za-z][A-Za-z'’\\-]*){0,2}",
+        r"[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*){0,2}",
         name,
     ):
         return None
