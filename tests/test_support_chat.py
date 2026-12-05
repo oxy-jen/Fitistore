@@ -4912,3 +4912,144 @@ def test_support_schema_migration_requires_both_confirmations(support_app):
         } <= {
             column["name"] for column in inspector.get_columns("support_conversation")
         }
+
+
+def test_support_bot_message_segmentation_does_not_leave_joiner_as_unknown_segment():
+    from app.services.support_bot_engine import segment_customer_message
+
+    assert segment_customer_message(
+        "Do you sell bonnets, how much are they, and can you deliver to Thika?"
+    ) == (
+        "Do you sell bonnets,",
+        "how much are they,",
+        "can you deliver to Thika?",
+    )
+
+
+def test_support_bot_handles_customer_name_introduction_and_assistant_identity(support_app):
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    started = _start_chat(client, topic="general", body="Hello")
+    conversation_id = started.json["conversation"]["id"]
+
+    introduced = _reply_to_chat(
+        client,
+        conversation_id,
+        "My name is Kevin, what is your name?",
+    )
+
+    assert introduced.status_code == 201
+    answer = introduced.json["bot_message"]["body"]
+    assert "Nice to meet you, Kevin!" in answer
+    assert "FityStores virtual assistant" in answer
+    assert "order confirmation" not in answer.lower()
+    assert "order reference" not in answer.lower()
+
+
+def test_single_intent_knowledge_answer_does_not_join_unrelated_faq_answers(support_app):
+    from app.services.support_bot_engine import (
+        KnowledgeMatch,
+        KnowledgeRetrieval,
+        compose_knowledge_answer,
+    )
+
+    retrieval = KnowledgeRetrieval(
+        matches=(
+            KnowledgeMatch(
+                faq_id=1,
+                title="Voucher redemption",
+                topic="general",
+                question="How do I redeem a gift voucher?",
+                answer="Enter the voucher code at checkout.",
+                language="en",
+                priority=0,
+                score=0.74,
+                match_method="token",
+            ),
+            KnowledgeMatch(
+                faq_id=2,
+                title="Order tracking",
+                topic="orders",
+                question="How do I track an existing order?",
+                answer="Open your account and check Orders.",
+                language="en",
+                priority=0,
+                score=0.63,
+                match_method="token",
+            ),
+        ),
+        conflicts=(),
+        threshold=0.58,
+    )
+
+    with support_app.app_context():
+        answer = compose_knowledge_answer(
+            "How do I redeem a gift voucher?",
+            retrieval,
+        )
+
+    assert answer == "Enter the voucher code at checkout."
+
+
+def test_support_bot_multi_intent_delivery_question_does_not_create_and_segment(support_app):
+    from app.models import Category, Product, ShopSettings, SupportBotInteraction
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    with support_app.app_context():
+        category = Category(name="Hair", slug="hair")
+        db.session.add(category)
+        db.session.flush()
+        db.session.add(
+            Product(
+                name="Satin Hair Bonnet",
+                slug="satin-hair-bonnet",
+                category_id=category.id,
+                price_cents=12000,
+                stock_quantity=208,
+            )
+        )
+        settings = ShopSettings.query.first()
+        settings.delivery_area = (
+            "Nearby delivery can be discussed on WhatsApp or by calling [phone] "
+            "before payment."
+        )
+        settings.delivery_fee_cents = 1000
+        db.session.commit()
+
+    started = _start_chat(
+        client,
+        topic="general",
+        body="Do you sell bonnets, how much are they, and can you deliver to Thika?",
+    )
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert "Satin Hair Bonnet" in answer
+    assert "KSh 120" in answer
+    assert "Delivery area:" in answer
+    assert "couldn’t confirm this part yet" not in answer
+    assert "[phone]" not in answer.lower()
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.one()
+        segments = interaction.resolution_details["items"]
+        assert all(item["text"].strip().casefold() != "and" for item in segments)
+        assert all(not item["unresolved"] for item in segments)
+
+
+def test_delivery_answer_removes_unconfigured_phone_placeholder(support_app):
+    from app.models import ShopSettings
+    from app.services.support_bot_knowledge import _delivery_answer
+
+    with support_app.app_context():
+        settings = ShopSettings.query.first()
+        settings.delivery_area = (
+            "Nearby delivery can be discussed on WhatsApp or by calling [phone] "
+            "before payment."
+        )
+        settings.delivery_fee_cents = 1000
+        db.session.commit()
+        answer, _ = _delivery_answer("Do you deliver to Thika?")
+
+    assert "[phone]" not in answer.lower()
+    assert "WhatsApp" in answer

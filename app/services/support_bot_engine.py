@@ -461,6 +461,13 @@ def segment_customer_message(message: str) -> tuple[str, ...]:
             should_split = _is_message_request_start(right)
             if should_split:
                 left = text[start:boundary.start()].strip() + comma_boundary
+                leading_joiner = re.match(
+                    r"^(?:and|but|also|plus|then|na)\b[,\s]*",
+                    right,
+                    re.I,
+                )
+                if leading_joiner:
+                    next_start += leading_joiner.end()
         elif joiner:
             should_split = (
                 joiner.casefold() == "but"
@@ -1106,9 +1113,17 @@ def compose_knowledge_answer(
         )
     if not retrieval.matches:
         return None
+    matches = retrieval.matches
+    if not _is_multi_intent_question(question) and len(matches) > 1:
+        explicitly_related = tuple(
+            match
+            for match in matches[1:]
+            if match.relationship_type in {"related", "depends_on", "follow_up"}
+        )
+        matches = (matches[0], *explicitly_related)
     answers = []
     seen = set()
-    for match in retrieval.matches:
+    for match in matches:
         normalized_answer = normalized_text(match.answer)
         if normalized_answer and normalized_answer not in seen:
             seen.add(normalized_answer)
@@ -1135,7 +1150,7 @@ def compose_knowledge_answer(
         return template_answer
     approved_answers = {
         " ".join(match.answer.strip().split())
-        for match in retrieval.matches
+        for match in matches
         if match.answer.strip()
     }
     try:
@@ -1143,7 +1158,7 @@ def compose_knowledge_answer(
             safe_provider_text(question),
             [
                 {"title": match.title, "question": match.question, "answer": match.answer}
-                for match in retrieval.matches
+                for match in matches
             ],
         )
     except SupportBotProviderError:
