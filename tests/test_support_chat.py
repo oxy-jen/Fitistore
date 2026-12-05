@@ -5010,12 +5010,31 @@ def test_support_bot_multi_intent_delivery_question_does_not_create_and_segment(
             )
         )
         settings = ShopSettings.query.first()
+        settings.whatsapp_number = "254791305329"
         settings.delivery_area = (
             "Nearby delivery can be discussed on WhatsApp or by calling [phone] "
             "before payment."
         )
         settings.delivery_fee_cents = 1000
         db.session.commit()
+
+    _seed_active_support_faqs(
+        support_app,
+        [
+            {
+                "title": "Nearby delivery coverage",
+                "topic": "delivery",
+                "question": "Can you deliver to Thika?",
+                "answer": "Delivery coverage is confirmed after checking the address.",
+            },
+            {
+                "title": "Delivery arrangements",
+                "topic": "delivery",
+                "question": "Can you deliver to Thika?",
+                "answer": "Please contact the store to discuss delivery arrangements.",
+            },
+        ],
+    )
 
     started = _start_chat(
         client,
@@ -5028,6 +5047,9 @@ def test_support_bot_multi_intent_delivery_question_does_not_create_and_segment(
     assert "Satin Hair Bonnet" in answer
     assert "KSh 120" in answer
     assert "Delivery area:" in answer
+    assert "0791305329" in answer
+    assert "https://wa.me/254791305329" in answer
+    assert "I found a couple of possible topics" not in answer
     assert "couldn’t confirm this part yet" not in answer
     assert "[phone]" not in answer.lower()
     with support_app.app_context():
@@ -5043,6 +5065,7 @@ def test_delivery_answer_removes_unconfigured_phone_placeholder(support_app):
 
     with support_app.app_context():
         settings = ShopSettings.query.first()
+        settings.whatsapp_number = ""
         settings.delivery_area = (
             "Nearby delivery can be discussed on WhatsApp or by calling [phone] "
             "before payment."

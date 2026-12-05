@@ -1099,10 +1099,18 @@ def _matched_faq_response(
             trace["response_source"] = "fallback"
         return None
     _record_retrieval_trace(retrieval)
+    trace = _ACTIVE_TRACE.get()
+    # Live catalogue, stock and delivery settings are authoritative for the
+    # question already being answered. An unrelated near-tied FAQ must not
+    # replace that useful answer with a topic-selection prompt.
+    if retrieval.ambiguous_matches and trace is not None and trace.get("live_data_sources"):
+        trace["fallback_reason"] = ""
+        trace["clarification_candidates"] = []
+        trace["needs_clarification"] = False
+        return None
     answer = compose_knowledge_answer(question, retrieval)
     if not answer:
         return None
-    trace = _ACTIVE_TRACE.get()
     if (
         trace is not None
         and not retrieval.conflicts
@@ -1230,6 +1238,48 @@ def redact_support_text(value: str, limit: int = 2000) -> str:
     safe_text = _PII_PHONE_RE.sub("[phone]", safe_text)
     return " ".join(safe_text.split())[:limit]
 
+
+def _normalise_public_phone(value: str | None) -> str:
+    digits = re.sub(r"\D", "", value or "")
+    if len(digits) == 10 and digits.startswith("0"):
+        digits = "254" + digits[1:]
+    if digits.startswith("254") and len(digits) == 12:
+        return digits
+    return digits if 8 <= len(digits) <= 15 else ""
+
+
+def _display_public_phone(value: str | None) -> str:
+    digits = re.sub(r"\D", "", value or "")
+    if digits.startswith("254") and len(digits) == 12:
+        return "0" + digits[3:]
+    return (value or "").strip()
+
+
+def _redact_support_answer(value: str, limit: int = 2000) -> str:
+    """Redact customer PII while retaining explicitly configured public store contacts."""
+    settings = _current_store_settings()
+    public_numbers = []
+    if settings:
+        for source in (settings.whatsapp_number, settings.delivery_area):
+            public_numbers.extend(
+                match.group(0)
+                for match in _PII_PHONE_RE.finditer(source or "")
+            )
+        display_number = _display_public_phone(settings.whatsapp_number)
+        if display_number and _PII_PHONE_RE.search(display_number):
+            public_numbers.append(display_number)
+
+    safe_text = value or ""
+    protected = []
+    for index, number in enumerate(dict.fromkeys(public_numbers)):
+        token = f"FITYPUBLICCONTACTTOKEN{index}END"
+        if number in safe_text:
+            safe_text = safe_text.replace(number, token)
+            protected.append((token, number))
+    safe_text = redact_support_text(safe_text, limit)
+    for token, number in protected:
+        safe_text = safe_text.replace(token, number)
+    return safe_text
 
 def _current_store_settings() -> ShopSettings | None:
     return ShopSettings.query.order_by(ShopSettings.id.asc()).first()
@@ -1751,13 +1801,26 @@ def _delivery_answer(question: str):
     details = []
     if settings.delivery_area:
         delivery_area = settings.delivery_area.strip()
-        delivery_area = re.sub(
-            r"\s*(?:or\s+)?(?:by\s+)?(?:calling|call)\s+\[phone\]",
-            "",
-            delivery_area,
-            flags=re.I,
-        )
-        delivery_area = re.sub(r"\[phone\]", "", delivery_area, flags=re.I)
+        display_phone = _display_public_phone(settings.whatsapp_number)
+        if display_phone:
+            delivery_area = re.sub(r"\[phone\]", display_phone, delivery_area, flags=re.I)
+        else:
+            delivery_area = re.sub(
+                r"\s*(?:or\s+)?(?:by\s+)?(?:calling|call)\s+\[phone\]",
+                "",
+                delivery_area,
+                flags=re.I,
+            )
+            delivery_area = re.sub(r"\[phone\]", "", delivery_area, flags=re.I)
+        whatsapp_digits = _normalise_public_phone(settings.whatsapp_number)
+        if whatsapp_digits and re.search(r"\bwhatsapp\b", delivery_area, re.I):
+            delivery_area = re.sub(
+                r"\bwhatsapp\b",
+                f"WhatsApp (https://wa.me/{whatsapp_digits})",
+                delivery_area,
+                count=1,
+                flags=re.I,
+            )
         delivery_area = re.sub(r"\s{2,}", " ", delivery_area).strip(" ,;.")
         if delivery_area:
             details.append("Delivery area: " + delivery_area)
@@ -2533,7 +2596,7 @@ def _answer_multi_intent_message(
             float(segment_trace.get("confidence") or 0)
         )
 
-        answer_text = redact_support_text(answer, 4000)
+        answer_text = _redact_support_answer(answer, 4000)
         detail = {
             "text": redacted_segment,
             "resolved_intents": [
