@@ -1240,7 +1240,7 @@ def redact_support_text(value: str, limit: int = 2000) -> str:
 
 
 def _normalise_public_phone(value: str | None) -> str:
-    digits = re.sub(r"\\D", "", value or "")
+    digits = re.sub(r"\D", "", value or "")
     if len(digits) == 10 and digits.startswith("0"):
         digits = "254" + digits[1:]
     if digits.startswith("254") and len(digits) == 12:
@@ -1249,7 +1249,7 @@ def _normalise_public_phone(value: str | None) -> str:
 
 
 def _display_public_phone(value: str | None) -> str:
-    digits = re.sub(r"\\D", "", value or "")
+    digits = re.sub(r"\D", "", value or "")
     if digits.startswith("254") and len(digits) == 12:
         return "0" + digits[3:]
     return (value or "").strip()
@@ -1280,7 +1280,6 @@ def _redact_support_answer(value: str, limit: int = 2000) -> str:
     for token, number in protected:
         safe_text = safe_text.replace(token, number)
     return safe_text
-
 
 def _current_store_settings() -> ShopSettings | None:
     return ShopSettings.query.order_by(ShopSettings.id.asc()).first()
@@ -1804,25 +1803,25 @@ def _delivery_answer(question: str):
         delivery_area = settings.delivery_area.strip()
         display_phone = _display_public_phone(settings.whatsapp_number)
         if display_phone:
-            delivery_area = re.sub(r"\\[phone\\]", display_phone, delivery_area, flags=re.I)
+            delivery_area = re.sub(r"\[phone\]", display_phone, delivery_area, flags=re.I)
         else:
             delivery_area = re.sub(
-                r"\\s*(?:or\\s+)?(?:by\\s+)?(?:calling|call)\\s+\\[phone\\]",
+                r"\s*(?:or\s+)?(?:by\s+)?(?:calling|call)\s+\[phone\]",
                 "",
                 delivery_area,
                 flags=re.I,
             )
-            delivery_area = re.sub(r"\\[phone\\]", "", delivery_area, flags=re.I)
+            delivery_area = re.sub(r"\[phone\]", "", delivery_area, flags=re.I)
         whatsapp_digits = _normalise_public_phone(settings.whatsapp_number)
-        if whatsapp_digits and re.search(r"\\bwhatsapp\\b", delivery_area, re.I):
+        if whatsapp_digits and re.search(r"\bwhatsapp\b", delivery_area, re.I):
             delivery_area = re.sub(
-                r"\\bwhatsapp\\b",
+                r"\bwhatsapp\b",
                 f"WhatsApp (https://wa.me/{whatsapp_digits})",
                 delivery_area,
                 count=1,
                 flags=re.I,
             )
-        delivery_area = re.sub(r"\\s{2,}", " ", delivery_area).strip(" ,;.")
+        delivery_area = re.sub(r"\s{2,}", " ", delivery_area).strip(" ,;.")
         if delivery_area:
             details.append("Delivery area: " + delivery_area)
     if settings.delivery_fee_cents is not None:
