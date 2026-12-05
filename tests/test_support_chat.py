@@ -5109,3 +5109,27 @@ def test_delivery_answer_removes_unconfigured_phone_placeholder(support_app):
 
     assert "[phone]" not in answer.lower()
     assert "WhatsApp" in answer
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I ordered items and am not happy what wrong",
+        "I ordered products and still not delivered whats wrong",
+        "I placed an order but it hasn't arrived yet",
+    ],
+)
+def test_order_complaints_are_routed_to_private_order_verification(
+    support_app, message
+):
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+
+    started = _start_chat(customer, topic="general", body=message)
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert "verify the order" in answer.lower()
+    assert "Please enter your order reference" in answer
+    assert "Product availability" not in answer
+    assert "Finding products" not in answer
