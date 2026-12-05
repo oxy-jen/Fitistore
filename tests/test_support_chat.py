@@ -279,7 +279,15 @@ def test_customer_declining_human_handover_does_not_escalate(support_app):
 
 @pytest.mark.parametrize(
     "cancellation",
-    ("I don't need a human", "Stop looking for a human"),
+    (
+        "I don't need a human",
+        "Stop looking for a human",
+        "Stop connecting me",
+        "I don't want to speak to anyone",
+        "Don't send anyone",
+        "I would rather continue with you",
+        "I changed my mind, let me handle this myself",
+    ),
 )
 def test_customer_can_cancel_pending_agent_search_by_message(support_app, cancellation):
     import app.support.routes as support_routes
@@ -3696,6 +3704,31 @@ def test_multi_intent_order_lookup_keeps_existing_verification_gate(support_app)
     assert "Enter the voucher code at checkout." in answer
     assert "Order Reference:" not in answer
     assert "Private Tracking Code:" not in answer
+
+
+def test_paid_but_not_received_message_stays_one_order_issue(support_app):
+    from app.services.support_bot_engine import segment_customer_message
+
+    message = (
+        "Bro I paid for products but ive not received them what wrong"
+    )
+    assert segment_customer_message(message) == (message,)
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(customer, topic="general", body="Hi")
+    assert started.status_code == 201
+    conversation_id = started.json["conversation"]["id"]
+
+    replied = _reply_to_chat(customer, conversation_id, message)
+    assert replied.status_code == 201
+    answer = replied.json["bot_message"]["body"]
+    assert "verify the order" in answer.lower()
+    assert "Please enter your order reference" in answer
+    assert "couldn’t confirm this part yet" not in answer
+    assert "what wrong" not in answer.lower()
+    # This is a single order-lookup intent, so multi-intent diagnostics
+    # are intentionally not required for this interaction.
 
 
 def test_multi_intent_conflict_is_limited_to_its_segment(support_app):
