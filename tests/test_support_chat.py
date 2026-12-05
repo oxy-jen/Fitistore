@@ -279,7 +279,15 @@ def test_customer_declining_human_handover_does_not_escalate(support_app):
 
 @pytest.mark.parametrize(
     "cancellation",
-    ("I don't need a human", "Stop looking for a human"),
+    (
+        "I don't need a human",
+        "Stop looking for a human",
+        "Stop connecting me",
+        "I don't want to speak to anyone",
+        "Don't send anyone",
+        "I would rather continue with you",
+        "I changed my mind, let me handle this myself",
+    ),
 )
 def test_customer_can_cancel_pending_agent_search_by_message(support_app, cancellation):
     import app.support.routes as support_routes
@@ -3696,6 +3704,37 @@ def test_multi_intent_order_lookup_keeps_existing_verification_gate(support_app)
     assert "Enter the voucher code at checkout." in answer
     assert "Order Reference:" not in answer
     assert "Private Tracking Code:" not in answer
+
+
+def test_paid_but_not_received_message_stays_one_order_issue(support_app):
+    from app.models import SupportBotInteraction
+    from app.services.support_bot_engine import segment_customer_message
+
+    message = (
+        "Bro I paid for products but ive not received them what wrong"
+    )
+    assert segment_customer_message(message) == (message,)
+
+    customer = support_app.test_client()
+    _sign_in_customer(customer, support_app)
+    started = _start_chat(
+        customer,
+        topic="general",
+        body=message,
+    )
+
+    assert started.status_code == 201
+    answer = started.json["bot_message"]["body"]
+    assert "verify the order" in answer.lower()
+    assert "Please enter your order reference" in answer
+    assert "couldn’t confirm this part yet" not in answer
+    assert "what wrong" not in answer.lower()
+    with support_app.app_context():
+        interaction = SupportBotInteraction.query.order_by(
+            SupportBotInteraction.id.desc()
+        ).first()
+        assert len(interaction.resolution_details["items"]) == 1
+        assert interaction.resolution_details["items"][0]["unresolved"] is False
 
 
 def test_multi_intent_conflict_is_limited_to_its_segment(support_app):
