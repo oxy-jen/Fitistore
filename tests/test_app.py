@@ -1249,11 +1249,18 @@ def test_homepage_groups_request_and_fulfillment_options(client):
     assert b'id="mamba-suggestions"' not in response.data
     assert b"Send a stock request" not in response.data
     assert b'id="home-fulfillment-title"' in response.data
-    assert b'class="delivery-motorbike"' in response.data
+    assert b'class="fity-bike-loader delivery-bike-loader"' in response.data
     assert b'class="answer-motion pickup-motion"' in response.data
     assert b'class="pickup-ripple pickup-ripple--delayed"' in response.data
     assert b"walker-motion" not in response.data
     assert b"payment-motion" in response.data
+
+
+def test_order_tracking_uses_shared_bike_loader(client):
+    response = client.get("/track")
+    assert response.status_code == 200
+    assert b'class="fity-bike-loader tr-delivery-bike"' in response.data
+    assert b"delivery_bike-removebg-preview.png" not in response.data
 
 
 def test_homepage_offers_scroll_copy_with_discounted_products(client, app):

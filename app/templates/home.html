@@ -257,15 +257,7 @@
           <circle class="car-wheel" cx="25" cy="45" r="6"/><circle class="car-wheel" cx="72" cy="45" r="6"/>
           <path class="vehicle-speedline" d="M1 27h8M3 32h5"/>
         </svg>
-        <svg class="delivery-motorbike" viewBox="0 0 100 60">
-          <circle class="bike-wheel" cx="22" cy="46" r="9"/><circle class="bike-wheel" cx="78" cy="46" r="9"/>
-          <path class="motorbike-frame" d="M22 46h18l8-16h18l12 16H57l-9-16"/>
-          <path class="motorbike-body" d="m39 31 9-9h16l12 9-5 8H48l-9-8Z"/>
-          <path class="motorbike-detail" d="m67 24 6-7h9m-29 5 5-8h8"/>
-          <circle class="bike-rider-head" cx="54" cy="9" r="6"/>
-          <path class="bike-rider" d="m50 17-7 10 12 4 9-8m-18 4-7 11m19-12 9 8"/>
-          <path class="vehicle-speedline" d="M1 26h8M3 31h5"/>
-        </svg>
+        {% with bike_loader_class="delivery-bike-loader" %}{% include "partials/bike_loader.html" %}{% endwith %}
       </div>
       <div class="delivery-copy"><h3>Can you deliver?</h3><p>{{ settings.delivery_area or "Ask us about nearby delivery." }}</p></div>
     </article>

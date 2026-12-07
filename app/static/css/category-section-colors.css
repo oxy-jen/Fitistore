@@ -1992,8 +1992,96 @@
   line-height: 1.45;
 }
 
+/* From Uiverse.io by fanishah - https://uiverse.io/fanishah/calm-dingo-24
+MIT License, Copyright (c) fanishah (fattah) */
+.fity-bike-loader {
+  display: block;
+  width: 150px;
+  height: auto;
+  overflow: visible;
+  color: currentColor;
+}
+
+.fity-bike-loader__body,
+.fity-bike-loader__front,
+.fity-bike-loader__handlebars,
+.fity-bike-loader__pedals,
+.fity-bike-loader__pedals-spin,
+.fity-bike-loader__seat,
+.fity-bike-loader__spokes,
+.fity-bike-loader__spokes-spin,
+.fity-bike-loader__tire {
+  animation: fity-bike-loader-body 3s ease-in-out infinite;
+  stroke: currentColor;
+  transition: stroke .2s;
+}
+
+.fity-bike-loader__front { animation-name: fity-bike-loader-front; }
+.fity-bike-loader__handlebars { animation-name: fity-bike-loader-handlebars; }
+.fity-bike-loader__pedals { animation-name: fity-bike-loader-pedals; }
+.fity-bike-loader__pedals-spin { animation-name: fity-bike-loader-pedals-spin; }
+.fity-bike-loader__seat { animation-name: fity-bike-loader-seat; }
+.fity-bike-loader__spokes,
+.fity-bike-loader__tire { stroke: currentColor; }
+.fity-bike-loader__spokes { animation-name: fity-bike-loader-spokes; }
+.fity-bike-loader__spokes-spin { animation-name: fity-bike-loader-spokes-spin; }
+.fity-bike-loader__tire { animation-name: fity-bike-loader-tire; }
+
+@keyframes fity-bike-loader-body {
+  from { stroke-dashoffset: 79; }
+  33%, 67% { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -79; }
+}
+
+@keyframes fity-bike-loader-front {
+  from { stroke-dashoffset: 19; }
+  33%, 67% { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -19; }
+}
+
+@keyframes fity-bike-loader-handlebars {
+  from { stroke-dashoffset: 10; }
+  33%, 67% { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -10; }
+}
+
+@keyframes fity-bike-loader-pedals {
+  from { animation-timing-function: ease-in; stroke-dashoffset: -25.133; }
+  33%, 67% { animation-timing-function: ease-out; stroke-dashoffset: -21.991; }
+  to { stroke-dashoffset: -25.133; }
+}
+
+@keyframes fity-bike-loader-pedals-spin {
+  from { transform: rotate(.1875turn); }
+  to { transform: rotate(3.1875turn); }
+}
+
+@keyframes fity-bike-loader-seat {
+  from { stroke-dashoffset: 5; }
+  33%, 67% { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -5; }
+}
+
+@keyframes fity-bike-loader-spokes {
+  from { animation-timing-function: ease-in; stroke-dashoffset: -31.416; }
+  33%, 67% { animation-timing-function: ease-out; stroke-dashoffset: -23.562; }
+  to { stroke-dashoffset: -31.416; }
+}
+
+@keyframes fity-bike-loader-spokes-spin {
+  from { transform: rotate(0); }
+  to { transform: rotate(3turn); }
+}
+
+@keyframes fity-bike-loader-tire {
+  from { animation-timing-function: ease-in; stroke-dashoffset: 56.549; transform: rotate(0); }
+  33% { stroke-dashoffset: 0; transform: rotate(.33turn); }
+  67% { animation-timing-function: ease-out; stroke-dashoffset: 0; transform: rotate(.67turn); }
+  to { stroke-dashoffset: -56.549; transform: rotate(1turn); }
+}
+
 .home-market .delivery-car,
-.home-market .delivery-motorbike {
+.home-market .delivery-bike-loader {
   position: absolute;
   bottom: .7rem;
   left: -120px;
@@ -2022,8 +2110,7 @@
   stroke: #fff;
 }
 
-.home-market .delivery-car .car-wheel,
-.home-market .delivery-motorbike .bike-wheel {
+.home-market .delivery-car .car-wheel {
   transform-box: fill-box;
   transform-origin: center;
   animation: wheel-roll .48s linear infinite;
@@ -2035,53 +2122,16 @@
   stroke-width: 2;
 }
 
-.home-market .delivery-motorbike {
+.home-market .delivery-bike-loader {
   width: 108px;
-  height: 66px;
+  height: auto;
   fill: none;
   stroke: #fff;
+  color: #fff;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 3;
   opacity: 0;
-  animation: motorbike-drive 12s cubic-bezier(.3, .05, .2, 1) infinite;
-}
-
-.home-market .delivery-motorbike .bike-wheel {
-  fill: #202228;
-  stroke: #fff;
-  stroke-width: 3;
-}
-
-.home-market .delivery-motorbike .motorbike-frame,
-.home-market .delivery-motorbike .bike-rider {
-  fill: none;
-  stroke: #fff;
-}
-
-.home-market .delivery-motorbike .motorbike-body {
-  fill: #e52335;
-  stroke: #ff7582;
-  stroke-width: 2;
-}
-
-.home-market .delivery-motorbike .motorbike-detail {
-  fill: none;
-  stroke: #ffbd55;
-  stroke-width: 2.5;
-}
-
-.home-market .delivery-motorbike .bike-rider-head {
-  fill: #ffbd55;
-  stroke: #fff;
-  stroke-width: 2;
-}
-
-.home-market .delivery-motorbike .bike-rider {
-  stroke-width: 4;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: motorbike-rider .42s ease-in-out infinite alternate;
+  animation: home-bike-loader-travel 12s cubic-bezier(.3, .05, .2, 1) infinite;
 }
 
 .home-market .vehicle-speedline {
@@ -2105,15 +2155,11 @@
   51%, 100% { left: calc(100% - 108px); opacity: 0; transform: translateY(0); }
 }
 
-@keyframes motorbike-drive {
+@keyframes home-bike-loader-travel {
   0%, 53% { left: -120px; opacity: 0; transform: translateY(2px); }
   56% { opacity: 1; }
   94% { left: calc(100% - 108px); opacity: 1; transform: translateY(-2px); }
   100% { left: calc(100% - 108px); opacity: 0; transform: translateY(0); }
-}
-
-@keyframes motorbike-rider {
-  to { transform: translateY(-2px) rotate(-2deg); }
 }
 
 @keyframes car-bounce {
@@ -2227,11 +2273,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .home-market .delivery-car,
-  .home-market .delivery-motorbike,
+  .home-market .delivery-bike-loader,
+  .home-market .delivery-bike-loader *,
   .home-market .delivery-car .car-shell,
   .home-market .delivery-car .car-wheel,
-  .home-market .delivery-motorbike .bike-wheel,
-  .home-market .delivery-motorbike .bike-rider,
   .home-market .pickup-motion::before,
   .home-market .pickup-ripple,
   .home-market .pickup-pin,
@@ -2244,10 +2289,15 @@
     opacity: 1;
   }
 
-  .home-market .delivery-motorbike {
+  .home-market .delivery-bike-loader {
     right: 1rem;
     left: auto;
     opacity: 1;
+    color: #e52335;
+  }
+
+  .home-market .delivery-bike-loader * {
+    stroke-dashoffset: 0;
   }
 }
 

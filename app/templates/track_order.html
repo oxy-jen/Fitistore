@@ -818,19 +818,19 @@
 .tr-car-message{clip-path:inset(0 100% 0 0);animation:tr-car-reveal 20s linear infinite}
 .tr-route-stops{position:absolute;z-index:1;left:7%;right:7%;bottom:17px;display:flex;align-items:center;gap:12px;color:#c8c5ca;font-size:clamp(10px,1.1vw,12px);font-weight:750;letter-spacing:.035em}
 .tr-route-stops span{white-space:nowrap}.tr-route-stops i{height:1px;flex:1;background:rgba(255,255,255,.24)}
-.tr-delivery-bike{position:absolute;z-index:3;top:-70px;left:calc(100% - 65px);width:330px;height:330px;max-width:none;object-fit:contain;animation:tr-bike-travel 20s linear infinite;filter:drop-shadow(0 10px 8px rgba(0,0,0,.34));will-change:left,opacity}
+.tr-delivery-bike{position:absolute;z-index:3;top:46px;left:calc(100% - 48px);width:190px;height:auto;max-width:none;color:#fff;animation:tr-bike-travel 20s linear infinite;filter:drop-shadow(0 5px 5px rgba(0,0,0,.34));will-change:left,opacity}
 .tr-delivery-car{position:absolute;z-index:3;top:-45px;left:-440px;width:420px;height:255px;max-width:none;object-fit:contain;animation:tr-car-travel 20s linear infinite;filter:drop-shadow(0 8px 7px rgba(0,0,0,.22));will-change:left,opacity}
-.tr-route-banner:hover .tr-delivery-bike,.tr-route-banner:hover .tr-delivery-car,.tr-route-banner:hover .tr-route-message{animation-play-state:paused}
+.tr-route-banner:hover .tr-delivery-bike,.tr-route-banner:hover .tr-delivery-bike *,.tr-route-banner:hover .tr-delivery-car,.tr-route-banner:hover .tr-route-message{animation-play-state:paused}
 .tr-trust-item{transition:transform .2s,box-shadow .2s}.tr-trust-item:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(20,20,20,.08)}
 .tr-trust-icon{transition:transform .2s,background .2s}.tr-trust-item:hover .tr-trust-icon{transform:translateY(-2px);background:#ffe4e7}.tr-lock-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-@keyframes tr-bike-travel{0%{left:calc(100% - 65px);opacity:0}2%{opacity:1}40%{left:-240px;opacity:1}44%,100%{left:-240px;opacity:0}}
+@keyframes tr-bike-travel{0%{left:calc(100% - 48px);opacity:0}2%{opacity:1}40%{left:-190px;opacity:1}44%,100%{left:-190px;opacity:0}}
 @keyframes tr-car-travel{0%,47%{left:-440px;opacity:0}49%{opacity:1}88%{left:calc(100% - 48px);opacity:1}92%,100%{left:calc(100% - 48px);opacity:0}}
 @keyframes tr-bike-reveal{0%,2%{clip-path:inset(0 0 0 100%)}40%,49%{clip-path:inset(0)}88%,100%{clip-path:inset(0 0 0 100%)}}
 @keyframes tr-car-reveal{0%,2%{clip-path:inset(0)}40%,49%{clip-path:inset(0 100% 0 0)}88%,100%{clip-path:inset(0)}}
-@media(max-width:900px){.tr-route-banner{height:190px}.tr-delivery-bike{top:-65px;width:300px;height:300px}.tr-delivery-car{top:-28px;width:360px;height:220px}}
-@media(max-width:720px){.tr-hero{padding:20px 0 24px}.tr-hero-inner{align-items:flex-start;gap:14px}.tr-hero h1{font-size:clamp(23px,6vw,31px)}.tr-hero-copy>p{max-width:460px;font-size:13px}.tr-hero-inner>.tr-btn{padding:10px 13px;font-size:12px}.tr-route-banner{height:176px;margin-top:17px;border-radius:16px}.tr-route-message{top:25px;left:6%;right:6%;font-size:clamp(16px,4.8vw,22px)}.tr-route-stops{left:6%;right:6%;bottom:13px;gap:7px;font-size:9px}.tr-delivery-bike{top:-57px;width:260px;height:260px}.tr-delivery-car{top:0;width:300px;height:183px}}
+@media(max-width:900px){.tr-route-banner{height:190px}.tr-delivery-bike{top:35px;width:175px}.tr-delivery-car{top:-28px;width:360px;height:220px}}
+@media(max-width:720px){.tr-hero{padding:20px 0 24px}.tr-hero-inner{align-items:flex-start;gap:14px}.tr-hero h1{font-size:clamp(23px,6vw,31px)}.tr-hero-copy>p{max-width:460px;font-size:13px}.tr-hero-inner>.tr-btn{padding:10px 13px;font-size:12px}.tr-route-banner{height:176px;margin-top:17px;border-radius:16px}.tr-route-message{top:25px;left:6%;right:6%;font-size:clamp(16px,4.8vw,22px)}.tr-route-stops{left:6%;right:6%;bottom:13px;gap:7px;font-size:9px}.tr-delivery-bike{top:39px;width:145px}.tr-delivery-car{top:0;width:300px;height:183px}}
 @media(max-width:420px){.tr-hero-inner{display:block}.tr-hero-inner>.tr-btn{display:inline-flex;margin-top:12px}.tr-route-stops{font-size:8px;gap:5px}}
-@media(prefers-reduced-motion:reduce){.tr-delivery-bike,.tr-delivery-car,.tr-route-message{animation:none!important}.tr-delivery-bike{left:calc(100% - 220px);opacity:1}.tr-delivery-car,.tr-car-message{opacity:0;clip-path:inset(0 100% 0 0)}.tr-bike-message{clip-path:none}}
+@media(prefers-reduced-motion:reduce){.tr-delivery-bike,.tr-delivery-bike *,.tr-delivery-car,.tr-route-message{animation:none!important}.tr-delivery-bike{left:calc(100% - 220px);opacity:1}.tr-delivery-bike *{stroke-dashoffset:0}.tr-delivery-car,.tr-car-message{opacity:0;clip-path:inset(0 100% 0 0)}.tr-bike-message{clip-path:none}}
 .tr-trust-strip{background:#fff}
 .tr-trust-grid{padding:5px 0}
 .tr-track-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:24px;align-items:start}
@@ -908,7 +908,7 @@
             <div class="tr-route-stops" aria-hidden="true">
                 <span>Order received</span><i></i><span>Being prepared</span><i></i><span>Collection or delivery</span>
             </div>
-            <img class="tr-delivery-bike" src="{{ url_for('static', filename='images/shop-hero/delivery_bike-removebg-preview.png') }}" alt="" width="330" height="330" fetchpriority="high">
+            {% with bike_loader_class="tr-delivery-bike" %}{% include "partials/bike_loader.html" %}{% endwith %}
             <img class="tr-delivery-car" src="{{ url_for('static', filename='images/shop-hero/car_delivery-removebg-preview.png') }}" alt="" width="420" height="255" fetchpriority="high">
         </div>
     </section>
