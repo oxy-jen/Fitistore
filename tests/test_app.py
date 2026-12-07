@@ -104,7 +104,7 @@ def test_homepage_renders(client):
     assert b'<button class="header-shop-search-submit" type="submit"' in home_header
     assert b'class="header-shop-link" href="/shop"' in home_header
     assert b'<form class="market-search"' not in rv.data
-    assert b"storefront-header.css?v=storefront-shop-utility-20261207-v1" in rv.data
+    assert b"storefront-header.css?v=storefront-shop-utility-20261207-v2" in rv.data
     assert b"fonts.googleapis.com/css2?family=Poppins" in rv.data
     assert b'class="has-fixed-site-header"' in rv.data
     assert b"Shop Smart." in rv.data
@@ -164,6 +164,10 @@ def test_storefront_header_uses_fity_brand_colors(client):
     )
     assert b'.header-context-item[aria-label="Store currency"]' in styles
     assert b'.header-context-item[lang="en"]' in styles
+    assert re.search(
+        rb"\.site-header\.storefront-header \.header-utility-links a\.header-shop-link:hover\s*\{[^}]*color:\s*#c8152a;",
+        styles,
+    )
     assert b"#5b2ee8" not in styles
     assert b"#5127d8" not in styles
 

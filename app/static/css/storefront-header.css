@@ -174,6 +174,7 @@ body.has-fixed-site-header > main {
 }
 
 .site-header.storefront-header .header-utility-links a.header-shop-link:hover {
+  color: #c8152a;
   opacity: .88;
 }
 
