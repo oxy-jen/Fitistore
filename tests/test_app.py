@@ -97,7 +97,9 @@ def test_homepage_renders(client):
     search_start = rv.data.index(b'<form class="header-shop-search header-store-search"', header_start)
     header_end = rv.data.index(b"</header>", search_start)
     home_header = rv.data[header_start:header_end]
-    assert home_header.rindex(b"</nav>") < search_start - header_start
+    category_nav_start = home_header.index(b'<nav id="nav"')
+    category_nav_end = home_header.index(b"</nav>", category_nav_start)
+    assert category_nav_end < search_start - header_start
     assert b'action="/shop"' in home_header
     assert b'name="q" type="search"' in home_header
     assert b'name="category_group"' in home_header
@@ -201,6 +203,22 @@ def test_global_ui_uses_flat_two_pixel_radius(client):
     assert b"css/flat-ui.css?v=flat-ui-2px-v1" in response.data
     assert b"border-radius: 2px !important" in styles
     assert b"box-shadow: none !important" in styles
+
+
+def test_category_mega_menu_renders_all_and_group_panels(client):
+    response = client.get("/")
+    styles = client.get("/static/css/category-mega-menu.css")
+    scripts = client.get("/static/js/category-mega-menu.js")
+
+    assert response.status_code == 200
+    assert b'data-category-menu-trigger' in response.data
+    assert b'aria-controls="category-mega-menu"' in response.data
+    assert b'data-category-menu-panel="all"' in response.data
+    assert b'data-category-menu-panel="beauty-accessories"' in response.data
+    assert b'data-category-menu-select="shoes-footwear"' in response.data
+    assert b'category-mega-product' in response.data
+    assert styles.status_code == 200
+    assert scripts.status_code == 200
 
 
 def test_shared_header_search_preserves_shop_filters_and_sort(client):

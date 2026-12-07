@@ -160,6 +160,46 @@ def helpers():
         for index in range(0, min(len(footer_products), 18), 3)
         if len(footer_products[index:index + 3]) == 3
     ]
+    menu_categories = (
+        Category.query.join(Product, Product.category_id == Category.id)
+        .filter(Product.active.is_(True))
+        .group_by(Category.id)
+        .order_by(Category.name)
+        .all()
+    )
+    header_category_menu = []
+    for group in SHOP_CATEGORY_GROUPS:
+        group_categories = [
+            category for category in menu_categories
+            if (category_group_key(category.name) or OTHER_SHOP_CATEGORY_GROUP["key"]) == group["key"]
+        ]
+        category_ids = [category.id for category in group_categories]
+        group_products = (
+            product_list_options(
+                Product.query.filter(
+                    Product.active.is_(True),
+                    Product.category_id.in_(category_ids),
+                )
+            )
+            .order_by(Product.featured.desc(), Product.updated_at.desc(), Product.id.desc())
+            .limit(6)
+            .all()
+            if category_ids else []
+        )
+        header_category_menu.append({
+            "group": group,
+            "categories": group_categories,
+            "products": group_products,
+        })
+    header_category_featured_products = []
+    for rank in range(6):
+        for section in header_category_menu:
+            if rank < len(section["products"]):
+                header_category_featured_products.append(section["products"][rank])
+                if len(header_category_featured_products) == 6:
+                    break
+        if len(header_category_featured_products) == 6:
+            break
     storefront_designs = {"storefront_banner": [], "storefront_section": []}
     from app.services.design_studio import product_api_data
     if has_request_context():
@@ -171,7 +211,7 @@ def helpers():
         if endpoint.startswith("public.") and not private_path and not excluded_endpoint and not request.path.startswith("/checkout"):
             from app.services.design_studio import active_designs
             storefront_designs = active_designs()
-    return {"settings": current_settings(), "money": money, "split_options": split_options, "product_display_image": product_display_image, "product_gallery_images": product_gallery_images, "product_image_url": product_image_url, "product_image_alt": product_image_alt, "product_image_crop_settings": product_image_crop_settings, "valid_product_image": valid_product_image, "product_whatsapp_link": product_whatsapp_link, "whatsapp_text_link": whatsapp_text_link, "build_general_message": build_general_message, "local_contact_number": LOCAL_CONTACT_NUMBER, "category_group_key": category_group_key, "header_category_groups": SHOP_CATEGORY_GROUPS, "customer_unread_notification_count": customer_unread_notification_count(), "footer_products": footer_products[:3], "footer_product_groups": footer_product_groups, "design_studio_designs": storefront_designs, "product_api_data": product_api_data, "current_year": datetime.now().year, **storefront_banner_context(storefront_banner_page_for_request())}
+    return {"settings": current_settings(), "money": money, "split_options": split_options, "product_display_image": product_display_image, "product_gallery_images": product_gallery_images, "product_image_url": product_image_url, "product_image_alt": product_image_alt, "product_image_crop_settings": product_image_crop_settings, "valid_product_image": valid_product_image, "product_whatsapp_link": product_whatsapp_link, "whatsapp_text_link": whatsapp_text_link, "build_general_message": build_general_message, "local_contact_number": LOCAL_CONTACT_NUMBER, "category_group_key": category_group_key, "header_category_groups": SHOP_CATEGORY_GROUPS, "header_category_menu": header_category_menu, "header_category_featured_products": header_category_featured_products, "customer_unread_notification_count": customer_unread_notification_count(), "footer_products": footer_products[:3], "footer_product_groups": footer_product_groups, "design_studio_designs": storefront_designs, "product_api_data": product_api_data, "current_year": datetime.now().year, **storefront_banner_context(storefront_banner_page_for_request())}
 
 def product_query(category_group_override=None, sort_override=None):
     q = request.args.get("q", "").strip()

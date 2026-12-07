@@ -64,6 +64,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=horizontal-carousel-dots-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=utility-bar-only-fixed-v1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-mega-menu.css') }}?v=category-mega-menu-v1">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-showcase-compact-glass-v1">{% endif %}
   {% if request.endpoint == 'public.contact' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/contact-page.css') }}?v=contact-uiverse-chat-v3"><link rel="stylesheet" href="{{ url_for('static', filename='css/contact-live-chat-card.css') }}?v=contact-uiverse-chat-v1">{% endif %}
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio.css') }}?v=20261127-live-catalogue-v3">{% endif %}
@@ -84,6 +85,7 @@
   <script defer src="{{ url_for('static', filename='js/auto-dismiss-alerts.js') }}?v=popup-alerts-5s-v2"></script>
   <script defer src="{{ url_for('static', filename='js/cart.js') }}?v=cart-toast-five-second-v1"></script>
   <script defer src="{{ url_for('static', filename='js/nav-overflow.js') }}?v=utility-bar-only-fixed-v1"></script>
+  <script defer src="{{ url_for('static', filename='js/category-mega-menu.js') }}?v=category-mega-menu-v3"></script>
   <script defer src="{{ url_for('static', filename='js/app.js') }}?v=media-error-five-second-v1"></script>
   <script defer src="{{ url_for('static', filename='js/cookie-notice.js') }}?v=cookie-notice-20261127-v1"></script>
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
@@ -266,8 +268,11 @@
       'other-products': 'Other'
     } %}
     <nav id="nav" class="nav" aria-label="Product categories and store pages">
+      <a class="nav-item nav-all-categories-trigger" data-category-menu-trigger href="{{ url_for('public.shop') }}" aria-controls="category-mega-menu" aria-expanded="false" aria-haspopup="true">
+        <svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg><span>All Categories</span>
+      </a>
       {% for group in header_category_groups %}
-        <a class="nav-item nav-category-link" data-nav-overflow-item data-nav-priority="{{ 90 - loop.index0 * 5 }}" href="{{ url_for('public.shop', category_group=group.key) }}" {% if request.args.get('category_group', '') == group.key %}aria-current="page"{% endif %}><span>{{ header_category_labels.get(group.key, group.name) }}</span></a>
+        <a class="nav-item nav-category-link" data-nav-overflow-item data-nav-priority="{{ 90 - loop.index0 * 5 }}" data-category-menu-group="{{ group.key }}" href="{{ url_for('public.shop', category_group=group.key) }}" aria-controls="category-mega-menu" aria-expanded="false" aria-haspopup="true" {% if request.args.get('category_group', '') == group.key %}aria-current="page"{% endif %}><span>{{ header_category_labels.get(group.key, group.name) }}</span></a>
       {% endfor %}
       <a class="nav-upcoming-link nav-item{% if request.endpoint == 'public.cart' %} nav-cart-page-upcoming{% endif %}" data-nav-overflow-item data-nav-priority="45" href="{{ url_for('public.upcoming') }}" {% if request.endpoint == 'public.upcoming' %}aria-current="page"{% endif %}><span>Upcoming</span></a>
       <a class="nav-item" data-nav-overflow-item data-nav-priority="25" href="{{ url_for('public.reviews') }}"><span>Reviews</span></a>
@@ -304,7 +309,95 @@
       <span data-cart-label>Cart</span><span data-cart-count aria-hidden="true">0</span>
     </a>
   </div>
+
+  <section class="category-mega-menu" id="category-mega-menu" data-category-mega-menu aria-label="Browse FityStores categories" hidden>
+    <nav class="category-mega-sidebar" aria-label="All product categories">
+      <p class="category-mega-sidebar-title">Browse categories</p>
+      <button class="category-mega-sidebar-item" type="button" data-category-menu-select="all" aria-pressed="true">
+        <span>All Categories</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
+      </button>
+      {% for section in header_category_menu %}
+        <button class="category-mega-sidebar-item" type="button" data-category-menu-select="{{ section.group.key }}" aria-pressed="false">
+          <span>{{ header_category_labels.get(section.group.key, section.group.name) }}</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
+        </button>
+      {% endfor %}
+    </nav>
+
+    <div class="category-mega-content">
+      <section class="category-mega-panel" data-category-menu-panel="all">
+        <header class="category-mega-heading">
+          <div><p class="category-mega-eyebrow">FityStores catalogue</p><h2>Find your next everyday essential</h2><p>Browse categories, see what is in stock, and explore picks from our current collection.</p></div>
+          <a class="category-mega-view-all" href="{{ url_for('public.shop') }}">Shop all products <span aria-hidden="true">→</span></a>
+        </header>
+
+        {% if header_category_featured_products %}
+          <section class="category-mega-section" aria-labelledby="category-mega-all-recommended">
+            <div class="category-mega-section-heading"><h3 id="category-mega-all-recommended">Recommended</h3><span>Popular picks across the catalogue</span></div>
+            <div class="category-mega-products">
+              {% for product in header_category_featured_products %}
+                {% include "partials/category_mega_product.html" %}
+              {% endfor %}
+            </div>
+          </section>
+        {% endif %}
+
+        <section class="category-mega-section" aria-labelledby="category-mega-browse-all">
+          <div class="category-mega-section-heading"><h3 id="category-mega-browse-all">Shop by category</h3><span>Choose an aisle to see its recommendations</span></div>
+          <div class="category-mega-groups">
+            {% for section in header_category_menu %}
+              {% if section.categories %}
+                <article class="category-mega-group-card">
+                  <h4><a href="{{ url_for('public.shop', category_group=section.group.key) }}">{{ header_category_labels.get(section.group.key, section.group.name) }}</a></h4>
+                  <p>{{ section.group.description }}</p>
+                  <div class="category-mega-subcategory-list">
+                    {% for category in section.categories[:4] %}
+                      <a href="{{ url_for('public.shop', category=category.slug) }}">{{ category.name }}</a>
+                    {% endfor %}
+                  </div>
+                  <a class="category-mega-group-link" href="{{ url_for('public.shop', category_group=section.group.key) }}">Explore {{ header_category_labels.get(section.group.key, section.group.name) }} <span aria-hidden="true">→</span></a>
+                </article>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </section>
+      </section>
+
+      {% for section in header_category_menu %}
+        <section class="category-mega-panel" data-category-menu-panel="{{ section.group.key }}" hidden>
+          <header class="category-mega-heading">
+            <div><p class="category-mega-eyebrow">Explore FityStores</p><h2>{{ header_category_labels.get(section.group.key, section.group.name) }}</h2><p>{{ section.group.description }}</p></div>
+            <a class="category-mega-view-all" href="{{ url_for('public.shop', category_group=section.group.key) }}">Shop this category <span aria-hidden="true">→</span></a>
+          </header>
+
+          {% if section.categories %}
+            <section class="category-mega-section" aria-label="Shop {{ section.group.name }} by category">
+              <div class="category-mega-section-heading"><h3>Browse by type</h3><span>{{ section.categories|length }} categories</span></div>
+              <div class="category-mega-subcategory-grid">
+                {% for category in section.categories %}
+                  <a href="{{ url_for('public.shop', category=category.slug) }}"><span>{{ category.name }}</span><span aria-hidden="true">→</span></a>
+                {% endfor %}
+              </div>
+            </section>
+          {% endif %}
+
+          <section class="category-mega-section" aria-label="Recommended products in {{ section.group.name }}">
+            <div class="category-mega-section-heading"><h3>Recommended</h3><a href="{{ url_for('public.shop', category_group=section.group.key) }}">View all <span aria-hidden="true">→</span></a></div>
+            {% if section.products %}
+              <div class="category-mega-products">
+                {% for product in section.products %}
+                  {% include "partials/category_mega_product.html" %}
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="category-mega-empty">No active products in this category yet.</p>
+            {% endif %}
+          </section>
+        </section>
+      {% endfor %}
+    </div>
+  </section>
 </header>
+<button class="category-mega-backdrop" type="button" data-category-menu-backdrop aria-label="Close category menu" hidden></button>
 {% endif %}
 <main id="main-content" tabindex="-1">
   {% with messages = get_flashed_messages(with_categories=true) %}

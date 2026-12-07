@@ -1,0 +1,7 @@
+{% set image = product_display_image(product) %}
+<a class="category-mega-product" href="{{ url_for('public.product_detail', slug=product.slug) }}">
+  <span class="category-mega-product-image"><img src="{{ product_image_url(image) }}" alt="{{ product_image_alt(image, product.name) }}" loading="lazy" width="160" height="160"></span>
+  <span class="category-mega-product-name">{{ product.name }}</span>
+  <span class="category-mega-product-price">{% if product.price_cents is not none %}{{ money(product.price_cents, settings.currency) }}{% else %}Ask for price{% endif %}</span>
+  <span class="category-mega-product-stock">{% if product.display_stock_quantity > 0 %}{{ product.display_stock_quantity }} in stock{% else %}Currently unavailable{% endif %}</span>
+</a>
