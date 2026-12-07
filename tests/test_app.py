@@ -2592,7 +2592,7 @@ def test_sponsor_logo_schema_migrates_existing_scale_to_free_zoom():
         engine.dispose()
 
 
-def test_product_cards_use_floating_cart_add_icon_on_home_and_shop(client, app):
+def test_product_cards_show_floating_cart_action_without_duplicate_text_actions(client, app):
     with app.app_context():
         category = Category.query.one()
         featured_product = Product(
@@ -2659,10 +2659,17 @@ def test_product_cards_use_floating_cart_add_icon_on_home_and_shop(client, app):
     assert b'<a class="home-card-quick-add product-image-quick-add" href="/product/featured-options-home-test-product" aria-label="Choose options for Featured options home test product"' in home.data
     assert b"<span>Choose options</span>" not in featured_section
 
+    most_added_start = home.data.index(b'<section class="deal-strip top-added-showcase" id="most-added"')
+    most_added_end = home.data.index(b"</section>", most_added_start)
+    assert b"product-image-quick-add" not in home.data[most_added_start:most_added_end]
+    category_picks_start = home.data.index(b'<section class="category-pick-showcase" id="category-picks"')
+    category_picks_end = home.data.index(b"</section>", category_picks_start)
+    assert b"product-image-quick-add" not in home.data[category_picks_start:category_picks_end]
+
     shop_card = _shop_product_card(client, product_id)
     assert b"Add to Cart" in shop_card
-    assert b'class="home-card-quick-add product-image-quick-add add-cart"' in shop_card
-    assert b"data-compact-add" in shop_card
+    assert b"product-image-quick-add" not in shop_card
+    assert b"data-compact-add" not in shop_card
 
 
 def test_homepage_most_added_ranks_likes_before_cart_counts(client, app):
