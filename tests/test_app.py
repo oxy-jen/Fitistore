@@ -102,8 +102,9 @@ def test_homepage_renders(client):
     assert b'name="q" type="search"' in home_header
     assert b'name="category_group"' in home_header
     assert b'<button class="header-shop-search-submit" type="submit"' in home_header
+    assert b'class="header-shop-link" href="/shop"' in home_header
     assert b'<form class="market-search"' not in rv.data
-    assert b"storefront-header.css?v=storefront-fixed-poppins-red-20261207-v1" in rv.data
+    assert b"storefront-header.css?v=storefront-shop-utility-20261207-v1" in rv.data
     assert b"fonts.googleapis.com/css2?family=Poppins" in rv.data
     assert b'class="has-fixed-site-header"' in rv.data
     assert b"Shop Smart." in rv.data

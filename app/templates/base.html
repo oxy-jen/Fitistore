@@ -62,7 +62,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=media-popup-clean-20261207-v2">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=horizontal-carousel-dots-v1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=storefront-fixed-poppins-red-20261207-v1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=storefront-shop-utility-20261207-v1">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-showcase-compact-glass-v1">{% endif %}
   {% if request.endpoint == 'public.contact' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/contact-page.css') }}?v=contact-uiverse-chat-v3"><link rel="stylesheet" href="{{ url_for('static', filename='css/contact-live-chat-card.css') }}?v=contact-uiverse-chat-v1">{% endif %}
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio.css') }}?v=20261127-live-catalogue-v3">{% endif %}
@@ -182,6 +182,7 @@
       <a href="{{ url_for('public.about') }}">About</a>
       <a href="{{ url_for('public.contact') }}">Help</a>
       <a href="{{ url_for('public.contact') }}">Contact</a>
+      <a class="header-shop-link" href="{{ url_for('public.shop') }}" {% if request.endpoint == 'public.shop' %}aria-current="page"{% endif %}>Shop</a>
       <a class="header-contact-phone" href="tel:{{ local_contact_number }}" aria-label="Call FityStores at {{ local_contact_number }}">
         <svg class="icon" aria-hidden="true"><use href="#icon-phone"></use></svg>
         <span>{{ local_contact_number[:4] }} {{ local_contact_number[4:7] }} {{ local_contact_number[7:] }}</span>

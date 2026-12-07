@@ -164,6 +164,19 @@ body.has-fixed-site-header > main {
   white-space: nowrap;
 }
 
+.site-header.storefront-header .header-utility-links a.header-shop-link {
+  min-height: 25px;
+  padding: .2rem .65rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #e52335;
+  font-weight: 800;
+}
+
+.site-header.storefront-header .header-utility-links a.header-shop-link:hover {
+  opacity: .88;
+}
+
 .site-header.storefront-header .header-utility-links a:hover {
   color: #fff;
   opacity: .8;
