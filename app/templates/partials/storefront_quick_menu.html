@@ -1,0 +1,23 @@
+<nav class="storefront-quick-menu" aria-label="Quick links">
+  <a class="storefront-quick-menu-link cart-link" href="{{ url_for('public.cart') }}" aria-label="Shopping cart, empty" title="Cart">
+    <svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg>
+    <span class="storefront-quick-menu-label">Cart</span>
+    <span class="storefront-quick-menu-count" data-cart-count aria-hidden="true">0</span>
+  </a>
+  <a class="storefront-quick-menu-link" href="{{ url_for('public.contact') }}" data-quick-support aria-label="Open customer support messages" title="Messages">
+    <svg class="icon" aria-hidden="true"><use href="#icon-message"></use></svg>
+    <span class="storefront-quick-menu-label">Messages</span>
+  </a>
+  <a class="storefront-quick-menu-link" href="{{ url_for('public.shop', sort='price-low') }}" aria-label="Browse offers and lower-priced products" title="Offers">
+    <svg class="icon" aria-hidden="true"><use href="#icon-gift"></use></svg>
+    <span class="storefront-quick-menu-label">Offers</span>
+  </a>
+  <a class="storefront-quick-menu-link" href="{{ url_for('public.contact') }}" aria-label="Send feedback to FityStores" title="Feedback">
+    <svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg>
+    <span class="storefront-quick-menu-label">Feedback</span>
+  </a>
+  <a class="storefront-quick-menu-link" href="#fity-site" aria-label="Back to top" title="Back to top">
+    <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up"></use></svg>
+    <span class="storefront-quick-menu-label">Top</span>
+  </a>
+</nav>

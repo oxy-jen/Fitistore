@@ -376,6 +376,14 @@ def home():
         if len(category_pick_products) == 48:
             break
 
+    home_shelf_popular = (top_added or featured)[:8]
+    home_shelf_popular_ids = {product.id for product in home_shelf_popular}
+    home_shelf_secondary_is_offers = bool(discounted)
+    home_shelf_secondary = discounted[:8] if discounted else [
+        product for product in category_pick_products
+        if product.id not in home_shelf_popular_ids
+    ][:8]
+
     categories = Category.query.join(Product).filter(Product.active.is_(True)).group_by(Category.id).order_by(Category.name).all()
     home_category_cards = get_home_category_cards(categories)
     category_sections = []
@@ -445,6 +453,9 @@ def home():
         seo_description=section_description, canonical_url=home_canonical, og_image=home_og_image,
         og_image_width=1200, og_image_height=630, og_image_type="image/png", og_image_alt=section_title + " at FityStores",
         featured=featured, top_added=top_added, discounted=discounted,
+        home_shelf_popular=home_shelf_popular,
+        home_shelf_secondary=home_shelf_secondary,
+        home_shelf_secondary_is_offers=home_shelf_secondary_is_offers,
         category_pick_products=category_pick_products,
         cart_add_counts=cart_add_counts, product_like_counts=product_like_counts,
         liked_product_ids=liked_product_ids, product_likes_enabled=likes_enabled,

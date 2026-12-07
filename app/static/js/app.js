@@ -411,6 +411,15 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   window.addEventListener('resize',()=>carouselStates.forEach(state=>state.update()),{passive:true});
 
+  document.querySelectorAll('[data-quick-support]').forEach(link=>{
+    link.addEventListener('click',event=>{
+      const launcher=document.querySelector('[data-support-widget] [data-support-launcher]');
+      if(!launcher)return;
+      event.preventDefault();
+      launcher.click();
+    });
+  });
+
   document.querySelectorAll('[data-home-scroll-rail]').forEach(root=>{
     const track=root.matches('[data-home-scroll-track],.department-scroll')?root:root.querySelector('[data-home-scroll-track]')||root.querySelector('.department-scroll');
     const dots=root.querySelector('[data-home-scroll-dots]');

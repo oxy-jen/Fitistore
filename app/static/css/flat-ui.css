@@ -1,10 +1,10 @@
 body#fity-site {
-  --neu-radius-sm: 2px;
-  --neu-radius-md: 2px;
-  --neu-radius-lg: 2px;
-  --radius: 2px;
-  --radius-card: 2px;
-  --radius-control: 2px;
+  --neu-radius-sm: 5px;
+  --neu-radius-md: 5px;
+  --neu-radius-lg: 5px;
+  --radius: 5px;
+  --radius-card: 5px;
+  --radius-control: 5px;
   --neu-raised-shadow: none;
   --neu-raised-shadow-sm: none;
   --neu-inset-shadow: none;
@@ -31,7 +31,7 @@ body#fity-site::after,
 body#fity-site *,
 body#fity-site *::before,
 body#fity-site *::after {
-  border-radius: 2px !important;
+  border-radius: 5px !important;
   box-shadow: none !important;
 }
 

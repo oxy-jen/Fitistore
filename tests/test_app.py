@@ -106,7 +106,7 @@ def test_homepage_renders(client):
     assert b'<button class="header-shop-search-submit" type="submit"' in home_header
     assert b'class="header-shop-link" href="/shop"' in home_header
     assert b'<form class="market-search"' not in rv.data
-    assert b"storefront-header.css?v=storefront-shop-utility-20261207-v2" in rv.data
+    assert b"storefront-header.css?v=utility-bar-only-fixed-v1" in rv.data
     assert b"fonts.googleapis.com/css2?family=Poppins" in rv.data
     assert b'class="has-fixed-site-header"' in rv.data
     assert b"Shop Smart." in rv.data
@@ -128,6 +128,9 @@ def test_homepage_renders(client):
     assert b"Manage products" not in rv.data
     assert b"Manage featured products" not in rv.data
     assert b"Manage category images" not in rv.data
+    assert b'class="storefront-quick-menu" aria-label="Quick links"' in rv.data
+    assert b'data-quick-support aria-label="Open customer support messages"' in rv.data
+    assert b'href="/shop?sort=price-low"' in rv.data
     assert rv.data.index(b'id="upcoming-strip"') < rv.data.index(b'id="mamba-collection"')
     category_start = rv.data.index(
         b'<section class="category-showcase" id="category-showcase" data-home-scroll-rail="shop categories">'
@@ -195,13 +198,15 @@ def test_storefront_header_uses_fity_brand_colors(client):
     assert b"#5127d8" not in styles
 
 
-def test_global_ui_uses_flat_two_pixel_radius(client):
+def test_global_ui_uses_flat_five_pixel_radius(client):
     response = client.get("/")
     styles = client.get("/static/css/flat-ui.css").data
 
     assert response.status_code == 200
-    assert b"css/flat-ui.css?v=flat-ui-2px-v1" in response.data
-    assert b"border-radius: 2px !important" in styles
+    assert b"css/flat-ui.css?v=flat-ui-5px-v1" in response.data
+    assert b"--radius-card: 5px" in styles
+    assert b"--radius-control: 5px" in styles
+    assert b"border-radius: 5px !important" in styles
     assert b"box-shadow: none !important" in styles
 
 
@@ -1320,7 +1325,9 @@ def test_homepage_keeps_fresh_offers_and_sorts_by_highest_discount(client, app):
     assert offers.index(b"Variant Deal") < offers.index(b"Middle Deal")
     assert offers.index(b"Middle Deal") < offers.index(b"Plain Socks")
     assert b'class="offers-product-card home-quick-add-card"' in offers
-    assert b'class="home-card-quick-add" href="/product/biggest-deal"' in offers
+    assert b'class="home-card-quick-add add-cart" type="button" data-compact-add' in offers
+    assert b'<use href="#icon-cart"></use></svg></button>' in offers
+    assert b'aria-label="Choose options for Variant Deal"' in offers
 
 
 def test_admin_homepage_has_no_management_links_or_share_controls(client, app):
@@ -2612,6 +2619,8 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
         )
         db.session.add(featured_product)
         db.session.add(options_product)
+        db.session.flush()
+        db.session.add(CartAddCount(product_id=featured_product.id, add_count=3))
         db.session.add_all([
             Product(
                 name=f"New home test product {index}",
@@ -2640,6 +2649,13 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
     assert b'class="home-card-quick-add add-cart"' in home.data
     assert b'data-compact-add' in home.data
     assert b'aria-label="Add Featured home test product to cart"' in home.data
+    assert b'class="home-shopping-shelves"' in home.data
+    shelf_start = home.data.index(b'class="home-product-shelf home-product-shelf--popular"')
+    shelf_end = home.data.index(b"</section>", shelf_start)
+    popular_shelf = home.data[shelf_start:shelf_end]
+    assert b"Featured home test product" in popular_shelf
+    assert b'class="home-product-shelf-card home-quick-add-card"' in popular_shelf
+    assert b'<use href="#icon-cart"></use>' in popular_shelf
     assert b'<a class="home-card-quick-add" href="/product/featured-options-home-test-product" aria-label="Choose options for Featured options home test product"' in home.data
     assert b"<span>Choose options</span>" not in featured_section
 

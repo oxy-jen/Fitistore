@@ -243,8 +243,8 @@
 .ds-campaign .offers-product-pedestal-top{position:absolute;z-index:1;top:0;right:0;left:0;height:13px;border:1px solid rgba(255,255,255,.92);border-radius:50%;background:linear-gradient(180deg,#fff 0%,#f5f0ff 62%,#ddd0f8 100%);box-shadow:inset 0 2px 2px rgba(255,255,255,.95),0 1px 2px rgba(31,16,54,.3)}
 .ds-campaign .offers-product-image-link{position:relative;z-index:2;display:grid;width:100%;height:100%;place-items:end center;padding-bottom:10px}
 .ds-campaign .offers-product-image img{position:relative;z-index:3;display:block;width:100%;height:clamp(118px,15vw,190px);object-fit:contain;filter:drop-shadow(0 5px 4px rgba(0,0,0,.24))}
-.ds-campaign .home-quick-add-card .home-card-quick-add{position:absolute;z-index:5;top:.35rem;right:.35rem;display:grid;width:36px;height:36px;place-items:center;border:0;border-radius:50%;background:#252525;color:#fff;box-shadow:0 2px 7px rgba(0,0,0,.3);font-size:26px;font-weight:600;line-height:1;text-decoration:none}
-.ds-campaign .home-card-quick-add>span{display:block;line-height:1;transform:translateY(-1px)}
+.ds-campaign .home-quick-add-card .home-card-quick-add{position:absolute;z-index:5;top:.35rem;right:.35rem;display:grid;width:36px;height:36px;place-items:center;border:0;border-radius:5px;background:#252525;color:#fff;box-shadow:0 2px 7px rgba(0,0,0,.3);font-size:0;line-height:1;text-decoration:none}
+.ds-campaign .home-card-quick-add>.icon{width:19px;height:19px}
 .ds-campaign .offers-price-group{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.14rem .34rem}
 .ds-campaign .offers-current-price{display:inline-flex;min-height:27px;align-items:center;justify-content:center;padding:.3rem .6rem;border-radius:999px;background:#fff;color:#17121e;font-size:clamp(.62rem,.95vw,.82rem);font-weight:900;line-height:1;text-decoration:none;white-space:nowrap}
 .ds-campaign .offers-original-price{color:#e6e1ea;font-size:clamp(.56rem,.78vw,.69rem);line-height:1.1}

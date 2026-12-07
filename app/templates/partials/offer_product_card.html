@@ -2,6 +2,11 @@
 {% set offer_crop = product_image_crop_settings(offer_image, 'offers') %}
 {% set offer_url = url_for('public.product_detail', slug=product.slug) %}
 {% set discounted_variants = product.active_variants|selectattr('has_discount')|list %}
+{% set offer_variant_count = product.active_variants|length %}
+{% set offer_size_count = split_options(product.size_options)|length %}
+{% set offer_color_count = split_options(product.color_options)|length %}
+{% set offer_requires_options = offer_variant_count > 0 or offer_size_count > 1 or offer_color_count > 1 %}
+{% set offer_can_quick_add = product.display_stock_quantity > 0 and product.price_cents is not none and not offer_requires_options %}
 <article class="offers-product-card home-quick-add-card" data-product-card="{{ product.id }}">
   <div class="offers-product-copy">
     <p class="offers-product-category">{{ product.category.name }}</p>
@@ -16,7 +21,13 @@
       <img data-studio-card-part="image" src="{{ product_image_url(offer_image) }}" alt="{{ product_image_alt(offer_image, product.name) }}" loading="lazy" width="540" height="540"{% if crop_preview_image is defined %} data-crop-preview-image{% endif %} style="object-fit: {{ offer_crop.fit }}; object-position: {{ offer_crop.x }}% {{ offer_crop.y }}%; translate: {{ offer_crop.pan_x }}% {{ offer_crop.pan_y }}%; scale: {{ offer_crop.zoom / 100 }}; transform-origin: {{ offer_crop.x }}% {{ offer_crop.y }}%; clip-path: inset({{ offer_crop.top }}% {{ offer_crop.right }}% {{ offer_crop.bottom }}% {{ offer_crop.left }}%);">
     </a>
     {% if crop_preview_image is defined %}<span class="product-image-crop-overlay" aria-hidden="true"><span class="product-image-crop-frame" data-crop-frame><span class="product-image-crop-handle is-top" data-crop-edge="top"></span><span class="product-image-crop-handle is-right" data-crop-edge="right"></span><span class="product-image-crop-handle is-bottom" data-crop-edge="bottom"></span><span class="product-image-crop-handle is-left" data-crop-edge="left"></span></span></span>{% endif %}
-    <a class="home-card-quick-add" href="{{ offer_url }}" aria-label="View offer details for {{ product.name }}" title="View offer details for {{ product.name }}"><span aria-hidden="true">+</span></a>
+    {% if offer_can_quick_add %}
+      <button class="home-card-quick-add add-cart" type="button" data-compact-add data-product-id="{{ product.id }}" data-name="{{ product.name }}" aria-label="Add {{ product.name }} to cart" title="Add {{ product.name }} to cart"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></button>
+    {% elif product.display_stock_quantity > 0 %}
+      <a class="home-card-quick-add" href="{{ offer_url }}" aria-label="{{ 'Choose options for' if offer_requires_options else 'View offer details for' }} {{ product.name }}" title="{{ 'Choose options for' if offer_requires_options else 'View offer details for' }} {{ product.name }}"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></a>
+    {% else %}
+      <button class="home-card-quick-add" type="button" disabled aria-label="{{ product.name }} is out of stock" title="Out of stock"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></button>
+    {% endif %}
   </div>
   <div class="offers-price-group">
     {% if discounted_variants %}

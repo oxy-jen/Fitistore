@@ -1,0 +1,75 @@
+<section class="home-product-shelf home-product-shelf--{{ shelf_kind }}" aria-labelledby="{{ shelf_id }}-title">
+  <header class="home-product-shelf-heading">
+    <div>
+      <p class="eyebrow">{{ shelf_eyebrow }}</p>
+      <h2 id="{{ shelf_id }}-title">{{ shelf_title }}</h2>
+    </div>
+    <a href="{{ shelf_link }}">See all</a>
+  </header>
+  <div class="home-product-shelf-carousel" data-carousel>
+    <button class="home-product-shelf-arrow" type="button" data-carousel-direction="-1" aria-label="Scroll {{ shelf_title }} left">
+      <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
+    </button>
+    <div class="home-product-shelf-track" data-carousel-track tabindex="0" aria-label="{{ shelf_title }} products">
+      {% for shelf_product in shelf_products %}
+        {% set shelf_image = product_display_image(shelf_product) %}
+        {% set shelf_crop = product_image_crop_settings(shelf_image, 'featured') %}
+        {% set shelf_variant_count = shelf_product.active_variants|length %}
+        {% set shelf_discounted_variants = shelf_product.active_variants|selectattr('has_discount')|list %}
+        {% set shelf_size_count = split_options(shelf_product.size_options)|length %}
+        {% set shelf_color_count = split_options(shelf_product.color_options)|length %}
+        {% set shelf_requires_options = shelf_variant_count > 0 or shelf_size_count > 1 or shelf_color_count > 1 %}
+        {% set shelf_stock = shelf_product.display_stock_quantity %}
+        {% set shelf_can_quick_add = shelf_stock > 0 and shelf_product.price_cents is not none and not shelf_requires_options %}
+        {% set shelf_added_count = (cart_add_counts|default({})).get(shelf_product.id, 0) %}
+        <article class="home-product-shelf-card home-quick-add-card" data-product-card="{{ shelf_product.id }}">
+          <a class="home-product-shelf-image" href="{{ url_for('public.product_detail', slug=shelf_product.slug) }}" aria-label="View {{ shelf_product.name }}">
+            <img src="{{ product_image_url(shelf_image) }}" alt="{{ product_image_alt(shelf_image, shelf_product.name) }}" loading="lazy" width="540" height="540" style="object-fit: {{ shelf_crop.fit }}; object-position: {{ shelf_crop.x }}% {{ shelf_crop.y }}%; translate: {{ shelf_crop.pan_x }}% {{ shelf_crop.pan_y }}%; scale: {{ shelf_crop.zoom / 100 }}; transform-origin: {{ shelf_crop.x }}% {{ shelf_crop.y }}%; clip-path: inset({{ shelf_crop.top }}% {{ shelf_crop.right }}% {{ shelf_crop.bottom }}% {{ shelf_crop.left }}%);">
+            {% if shelf_kind == 'offers' and shelf_discounted_variants %}
+              {% set shelf_discount_percents = shelf_discounted_variants|map(attribute='discount_percent')|list %}
+              <span class="home-product-shelf-badge">{{ shelf_discount_percents|max }}% off</span>
+            {% elif shelf_kind == 'offers' and shelf_product.has_discount and not shelf_variant_count %}
+              <span class="home-product-shelf-badge">{{ ((shelf_product.previous_price_cents - shelf_product.price_cents) * 100 // shelf_product.previous_price_cents) }}% off</span>
+            {% endif %}
+          </a>
+          {% if shelf_can_quick_add %}
+            <button class="home-card-quick-add add-cart" type="button" data-compact-add data-product-id="{{ shelf_product.id }}" data-name="{{ shelf_product.name }}" aria-label="Add {{ shelf_product.name }} to cart" title="Add {{ shelf_product.name }} to cart"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></button>
+          {% elif shelf_stock > 0 %}
+            <a class="home-card-quick-add" href="{{ url_for('public.product_detail', slug=shelf_product.slug) }}" aria-label="{{ 'Choose options for' if shelf_requires_options else 'View details for' }} {{ shelf_product.name }}" title="{{ 'Choose options for' if shelf_requires_options else 'View details for' }} {{ shelf_product.name }}"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></a>
+          {% else %}
+            <button class="home-card-quick-add" type="button" disabled aria-label="{{ shelf_product.name }} is out of stock" title="Out of stock"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></button>
+          {% endif %}
+          <div class="home-product-shelf-copy">
+            <p class="home-product-shelf-category">{{ shelf_product.category.name }}</p>
+            <h3><a href="{{ url_for('public.product_detail', slug=shelf_product.slug) }}">{{ shelf_product.name }}</a></h3>
+            <div class="home-product-shelf-prices">
+              {% if shelf_discounted_variants %}
+                {% set shelf_sale_prices = shelf_discounted_variants|map(attribute='effective_price_cents')|list %}
+                {% set shelf_previous_prices = shelf_discounted_variants|map(attribute='previous_price_cents')|list %}
+                <strong>{% if shelf_sale_prices|min == shelf_sale_prices|max %}{{ money(shelf_sale_prices|min, settings.currency) }}{% else %}From {{ money(shelf_sale_prices|min, settings.currency) }}{% endif %}</strong>
+                <s>{% if shelf_previous_prices|min == shelf_previous_prices|max %}{{ money(shelf_previous_prices|min, settings.currency) }}{% else %}{{ money(shelf_previous_prices|min, settings.currency) }} – {{ money(shelf_previous_prices|max, settings.currency) }}{% endif %}</s>
+              {% elif shelf_product.has_discount and not shelf_variant_count %}
+                <strong>{{ money(shelf_product.price_cents, settings.currency) }}</strong>
+                <s>{{ money(shelf_product.previous_price_cents, settings.currency) }}</s>
+              {% elif shelf_variant_count and shelf_product.min_variant_price_cents is not none %}
+                <strong>From {{ money(shelf_product.min_variant_price_cents, settings.currency) }}</strong>
+              {% elif shelf_product.price_cents is not none %}
+                <strong>{{ money(shelf_product.price_cents, settings.currency) }}</strong>
+              {% else %}
+                <strong>Price to be confirmed</strong>
+              {% endif %}
+            </div>
+            <p class="home-product-shelf-stock">
+              {% if shelf_kind == 'popular' and shelf_added_count > 0 %}{{ shelf_added_count }} added to carts
+              {% elif shelf_stock > 0 %}{{ shelf_stock }} in stock
+              {% else %}Currently unavailable{% endif %}
+            </p>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+    <button class="home-product-shelf-arrow" type="button" data-carousel-direction="1" aria-label="Scroll {{ shelf_title }} right">
+      <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
+    </button>
+  </div>
+</section>

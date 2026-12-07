@@ -64,6 +64,26 @@
   </section>
 
   {% for showcase_group in media_showcases.home_after_hero %}{% include "partials/media_showcase_group.html" %}{% endfor %}
+  {% if home_shelf_popular or home_shelf_secondary %}
+  <section class="home-shopping-shelves" aria-label="Popular picks and more to explore">
+    {% if home_shelf_popular %}
+      {% with shelf_products=home_shelf_popular, shelf_title="Popular now", shelf_eyebrow="Shopper favourites", shelf_id="home-popular-shelf", shelf_kind="popular", shelf_link=url_for('public.shop') %}
+        {% include "partials/home_product_shelf.html" %}
+      {% endwith %}
+    {% endif %}
+    {% if home_shelf_secondary %}
+      {% if home_shelf_secondary_is_offers %}
+        {% with shelf_products=home_shelf_secondary, shelf_title="Current offers", shelf_eyebrow="Limited-time prices", shelf_id="home-offers-shelf", shelf_kind="offers", shelf_link=url_for('public.shop', sort='price-low') %}
+          {% include "partials/home_product_shelf.html" %}
+        {% endwith %}
+      {% else %}
+        {% with shelf_products=home_shelf_secondary, shelf_title="More to explore", shelf_eyebrow="Find your next favourite", shelf_id="home-discovery-shelf", shelf_kind="discover", shelf_link=url_for('public.shop') %}
+          {% include "partials/home_product_shelf.html" %}
+        {% endwith %}
+      {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
   {% if featured %}
   <section class="deal-strip featured-showcase" id="featured-picks">
     <div class="section-title">

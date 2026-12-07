@@ -62,7 +62,7 @@
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=media-popup-clean-20261207-v2">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=horizontal-carousel-dots-v1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=home-shopping-shelves-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=utility-bar-only-fixed-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/category-mega-menu.css') }}?v=category-mega-menu-v2">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-showcase-compact-glass-v1">{% endif %}
@@ -73,7 +73,7 @@
   {% if request.endpoint == 'admin.email_studio_messages' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email-studio-messages.css') }}?v=studio-messages-full-width-20261201-v1">{% endif %}
   {% if request.endpoint == 'admin.products' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-products.css') }}?v=admin-products-table-20261201-v1">{% endif %}
   {% if request.endpoint in ['admin.storefront_banners', 'admin.storefront_banner_new', 'admin.storefront_banner_edit'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-storefront-banners.css') }}?v=draggable-banner-actions-v1">{% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/flat-ui.css') }}?v=flat-ui-2px-v1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/flat-ui.css') }}?v=flat-ui-5px-v1">
   <script type="application/ld+json">
   {{ {"@context": "https://schema.org", "@type": "Organization", "name": settings.shop_name, "url": "https://fitystore.top/", "logo": url_for('static', filename='images/mainLogo-160.png', _external=True), "owner": {"@type": "Organization", "name": "Oxy-Jen Tech"}, "sameAs": ["https://www.facebook.com/oxy.jen.975729", "https://www.tiktok.com/@official_fitystore"]}|tojson }}
   </script>
@@ -86,7 +86,7 @@
   <script defer src="{{ url_for('static', filename='js/cart.js') }}?v=cart-toast-five-second-v1"></script>
   <script defer src="{{ url_for('static', filename='js/nav-overflow.js') }}?v=utility-bar-only-fixed-v1"></script>
   <script defer src="{{ url_for('static', filename='js/category-mega-menu.js') }}?v=category-mega-menu-v3"></script>
-  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=media-error-five-second-v1"></script>
+  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=home-shelves-quick-menu-v1"></script>
   <script defer src="{{ url_for('static', filename='js/cookie-notice.js') }}?v=cookie-notice-20261127-v1"></script>
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
   {% if request.endpoint == 'admin.sponsor_logos' %}<script defer src="{{ url_for('static', filename='js/sponsor-logo-admin.js') }}?v=sponsor-logo-admin-v3"></script>{% endif %}
@@ -101,7 +101,7 @@
   <script defer src="{{ url_for('static', filename='js/support-chat.js') }}?v=support-bot-linkified-messages-v23"></script>
   {% endif %}
   {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<script defer src="{{ url_for('static', filename='js/verification-code-loader.js') }}?v=otp-code-ui-20261127-v1"></script>{% endif %}
-  {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261201-quick-add-visibility-v1"></script>{% endif %}
+  {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=quick-add-cart-icon-v2"></script>{% endif %}
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<script defer src="{{ url_for('static', filename='js/design-studio-storefront.js') }}?v=20261126"></script>{% endif %}
 </head>
 <body id="fity-site" class="{% if request.endpoint == 'public.upcoming' %}upcoming-page-body {% elif request.endpoint == 'customer.dashboard' %}customer-account-body {% endif %}{% if focused_support_agent %}focused-support-agent{% else %}has-fixed-site-header{% endif %}">
@@ -160,6 +160,7 @@
   <symbol id="icon-location" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
   <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.6.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-1.9l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.6-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.6.9l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 1.9Z"/></symbol>
   <symbol id="icon-cart" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 6H6"/></symbol>
+  <symbol id="icon-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
   <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
@@ -463,6 +464,7 @@
 </dialog>
 {% endif %}
 {% if not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin') %}
+{% include "partials/storefront_quick_menu.html" %}
 {% include "partials/support_widget.html" %}
 {% endif %}
 </body>
