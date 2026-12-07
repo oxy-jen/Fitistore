@@ -666,7 +666,7 @@
     transferButton.disabled = true;
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = 'Choose an available teammate';
+    placeholder.textContent = 'Choose a teammate or admin';
     transferAgent.append(placeholder);
     if (!selected?.escalation_requested || selected.status === 'closed') return;
     const conversationId = selected.id;
@@ -677,7 +677,8 @@
         const option = document.createElement('option');
         option.value = agent.id;
         const role = agent.role === 'support_agent' ? 'Support agent' : 'Admin';
-        option.textContent = `${agent.name} (${role}, available)`;
+        const status = agent.availability || 'offline';
+        option.textContent = `${agent.name} (${role}, ${status})`;
         transferAgent.append(option);
       });
       transferButton.disabled = transferAgent.options.length <= 1;
@@ -688,7 +689,7 @@
 
   async function transferConversation() {
     if (!selected || !transferAgent.value) {
-      showNotice('Choose an available teammate to receive this conversation.');
+      showNotice('Choose a teammate or admin to receive this conversation.');
       return;
     }
     transferButton.disabled = true;

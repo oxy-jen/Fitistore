@@ -4231,21 +4231,35 @@ def available_agents():
     eligible = []
     for target in targets:
         presence = db.session.get(SupportAgentPresence, target.id)
-        if (
-            presence
-            and presence.status == "available"
-            and presence_is_fresh(presence.heartbeat_at)
-            and active_counts.get(target.id, 0) == 0
-            and target.id != actor.id
-        ):
-            eligible.append(
-                {
-                    "id": target.id,
-                    "name": target.display_name or target.username,
-                    "role": target.role,
-                    "active_conversations": active_counts.get(target.id, 0),
-                }
+        active_conversations = active_counts.get(target.id, 0)
+        presence_is_online = bool(
+            presence and presence_is_fresh(presence.heartbeat_at)
+        )
+        availability = (
+            presence.status
+            if presence is not None and presence_is_online
+            else "offline"
+        )
+        is_admin = target.role in {"owner", "admin"}
+        if target.id == actor.id or (
+            not is_admin
+            and (
+                not presence_is_online
+                or presence is None
+                or presence.status != "available"
+                or active_conversations
             )
+        ):
+            continue
+        eligible.append(
+            {
+                "id": target.id,
+                "name": target.display_name or target.username,
+                "role": target.role,
+                "availability": availability,
+                "active_conversations": active_conversations,
+            }
+        )
     return jsonify({"agents": eligible})
 
 
@@ -4344,7 +4358,7 @@ def transfer_conversation(public_id: str):
     if not target:
         return jsonify({"error": "That support team member is unavailable."}), 409
     presence = SupportAgentPresence.query.filter_by(admin_id=target.id).with_for_update().first()
-    if (
+    if target.role == "support_agent" and (
         not presence
         or presence.status != "available"
         or not presence_is_fresh(presence.heartbeat_at)
@@ -4370,7 +4384,7 @@ def transfer_conversation(public_id: str):
         assigned_admin_id=target.id,
         status="assigned",
     ).count()
-    if active_conversations:
+    if target.role == "support_agent" and active_conversations:
         return jsonify({"error": "That team member is already handling a conversation."}), 409
 
     previous_admin_id = conversation.assigned_admin_id
@@ -4378,8 +4392,9 @@ def transfer_conversation(public_id: str):
     conversation.assigned_admin_id = target.id
     conversation.status = "assigned"
     conversation.updated_at = now
-    presence.status = "busy"
-    presence.heartbeat_at = now
+    if target.role == "support_agent":
+        presence.status = "busy"
+        presence.heartbeat_at = now
     previous_agent_status = None
     next_conversation = None
     previous_admin = db.session.get(AdminUser, previous_admin_id) if previous_admin_id else None

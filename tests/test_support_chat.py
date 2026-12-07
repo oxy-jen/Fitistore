@@ -2283,7 +2283,7 @@ def test_agent_can_end_chat_and_customer_review_updates_agent_stats(support_app)
     assert rating_agent["average_rating"] == 5.0
 
 
-def test_support_agent_can_transfer_chat_to_available_admin_with_context(support_app):
+def test_support_agent_can_transfer_chat_to_offline_admin_with_context(support_app):
     from app.models import SupportAuditEvent, SupportAgentPresence, SupportConversation
 
     customer = support_app.test_client()
@@ -2308,7 +2308,6 @@ def test_support_agent_can_transfer_chat_to_available_admin_with_context(support
         now = datetime.utcnow()
         db.session.add_all(
             [
-                SupportAgentPresence(admin_id=owner.id, status="available", heartbeat_at=now),
                 SupportAgentPresence(admin_id=agent_id, status="available", heartbeat_at=now),
             ]
         )
@@ -2328,6 +2327,7 @@ def test_support_agent_can_transfer_chat_to_available_admin_with_context(support
     assert available.status_code == 200
     owner_option = next(item for item in available.json["agents"] if item["id"] == 1)
     assert owner_option["role"] == "admin"
+    assert owner_option["availability"] == "offline"
     transferred = agent_client.post(
         f"/admin/support/api/conversations/{conversation_id}/transfer",
         json={"agent_id": 1},
@@ -2352,6 +2352,11 @@ def test_support_agent_can_transfer_chat_to_available_admin_with_context(support
 
     owner_client = support_app.test_client()
     _sign_in(owner_client, "1")
+    inbox = owner_client.get("/admin/support/api/conversations")
+    assert inbox.status_code == 200
+    assert any(
+        item["id"] == conversation_id for item in inbox.json["conversations"]
+    )
     history = owner_client.get(
         f"/admin/support/api/conversations/{conversation_id}/messages"
     )
@@ -2365,6 +2370,8 @@ def test_support_agent_can_transfer_chat_to_available_admin_with_context(support
     )
     assert notes.status_code == 200
     assert notes.json["notes"][0]["body"] == "Customer needs help checking an order."
+    with support_app.app_context():
+        assert db.session.get(SupportAgentPresence, 1) is None
 
     ended = owner_client.post(
         f"/admin/support/api/conversations/{conversation_id}/close"
