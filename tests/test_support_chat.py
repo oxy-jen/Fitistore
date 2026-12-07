@@ -2589,6 +2589,70 @@ def test_support_bot_uses_live_product_inventory_and_remembers_product_context(s
     assert "KSh 50" in cheaper.json["bot_message"]["body"]
 
 
+def test_support_bot_answers_product_availability_before_listing_catalogue_matches(support_app):
+    from app.models import Category, Product
+
+    client = support_app.test_client()
+    _sign_in_customer(client, support_app)
+    with support_app.app_context():
+        hair_category = Category(name="Hair bonnets", slug="hair-bonnets")
+        shoe_category = Category(name="Shoes", slug="shoes")
+        db.session.add_all([hair_category, shoe_category])
+        db.session.flush()
+        db.session.add_all([
+            Product(
+                name="Satin Hair Bonnet",
+                slug="satin-hair-bonnet",
+                category_id=hair_category.id,
+                price_cents=12000,
+                stock_quantity=208,
+            ),
+            Product(
+                name="Black Sneakers",
+                slug="black-sneakers",
+                category_id=shoe_category.id,
+                price_cents=55000,
+                stock_quantity=10,
+            ),
+            Product(
+                name="Confort Shoes",
+                slug="confort-shoes",
+                category_id=shoe_category.id,
+                price_cents=45000,
+                stock_quantity=12,
+            ),
+        ])
+        db.session.commit()
+
+    bonnet_response = _start_chat(
+        client,
+        topic="general",
+        body="Do you sell hair bonnets?",
+    )
+    assert bonnet_response.status_code == 201
+    bonnet_answer = bonnet_response.json["bot_message"]["body"]
+    assert "Yes, we do! Satin Hair Bonnet is currently in stock." in bonnet_answer
+    assert "KSh 120" in bonnet_answer
+    assert "In stock (208)" in bonnet_answer
+    assert "Matching products from the current catalogue" not in bonnet_answer
+
+    shoe_response = _start_chat(
+        client,
+        topic="general",
+        body="Do you sell shoes?",
+    )
+    assert shoe_response.status_code == 201
+    shoe_answer = shoe_response.json["bot_message"]["body"]
+    assert "Yes, we do! Here are our current options for shoes;" in shoe_answer
+    assert "Black Sneakers" in shoe_answer
+    assert "KSh 550" in shoe_answer
+    assert "In stock (10)" in shoe_answer
+    assert "Confort Shoes" in shoe_answer
+    assert "KSh 450" in shoe_answer
+    assert "In stock (12)" in shoe_answer
+    assert "Matching products from the current catalogue" not in shoe_answer
+
+
 def test_support_bot_uses_delivery_settings_and_verifies_payment_status(support_app):
     client = support_app.test_client()
     _sign_in_customer(client, support_app)

@@ -973,6 +973,56 @@ def _bounded_list(title: str, products: list[Product], currency: str, *, include
     return "\n".join(lines)
 
 
+def _product_listing_intro(
+    question: str,
+    aliases: list[str],
+    products: list[Product],
+) -> str:
+    normalized = _normalize(question)
+    labels = {
+        "bonnets": "hair bonnets",
+        "hair bands": "hair bands",
+        "shoes": "shoes",
+        "shower caps": "shower caps",
+        "socks": "socks",
+        "panties": "panties",
+        "boxers": "boxers",
+        "vests": "vests",
+    }
+    category_label = " and ".join(labels.get(alias, alias) for alias in aliases)
+    is_price_question = _has_any(
+        normalized,
+        ("how much", "price", "prices", "cost", "costs", "what does it cost"),
+    )
+    has_stock = any(_product_inventory(product) > 0 for product in products)
+
+    if is_price_question:
+        subject = products[0].name if len(products) == 1 else category_label or "these products"
+        return f"Here is the current price and stock information for {subject}:"
+    if not has_stock and len(products) == 1:
+        return (
+            f"We do list {products[0].name}, but it is currently out of stock. "
+            "Here is its current listing:"
+        )
+    if not has_stock:
+        subject = category_label or "these products"
+        return (
+            f"We do list {subject}, but none are currently in stock. "
+            "Here are the current listings:"
+        )
+    if len(products) == 1:
+        return (
+            f"Yes, we do! {products[0].name} is currently in stock. "
+            "Here are the details:"
+        )
+    if category_label:
+        return (
+            f"Yes, we do! Here are our current options for {category_label}; "
+            "stock is shown for each:"
+        )
+    return "Here are the matching products we currently have; stock is shown for each:"
+
+
 def _products_in_question(text: str, products: list[Product]) -> list[Product]:
     named = [
         product
@@ -1711,8 +1761,9 @@ def _product_answer(
                 list(_TOPIC_REPLIES),
             )
         return (
-            _product_line(
-                product,
+            _bounded_list(
+                _product_listing_intro(question, aliases, [product]),
+                [product],
                 currency,
                 include_image=_has_any(
                     normalized,
@@ -1734,7 +1785,7 @@ def _product_answer(
             )
             return (
                 _bounded_list(
-                    "Matching products from the current catalogue:",
+                    _product_listing_intro(question, aliases, candidates),
                     candidates,
                     settings.currency if settings else "KSh",
                     include_image=include_image,
