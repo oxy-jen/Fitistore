@@ -12636,6 +12636,8 @@ def test_customer_notification_inbox_is_account_scoped_and_marks_items_read(clie
     assert b"A message for this customer." in response.data
     assert b"This belongs to another customer." not in response.data
     assert b"1 unread" in response.data
+    assert b'class="header-notifications-link has-unread"' in response.data
+    assert b'class="header-notifications-point"' in response.data
     forbidden = client.post(
         f"/account/notifications/{other_notification_id}/open",
         follow_redirects=False,
@@ -12647,7 +12649,10 @@ def test_customer_notification_inbox_is_account_scoped_and_marks_items_read(clie
     )
     assert opened.status_code == 302
     assert opened.headers["Location"].endswith("/terms")
-    assert b"1 unread" not in client.get("/account/notifications").data
+    read_response = client.get("/account/notifications")
+    assert b"1 unread" not in read_response.data
+    assert b'class="header-notifications-link has-unread"' not in read_response.data
+    assert b'class="header-notifications-point"' not in read_response.data
     with app.app_context():
         notification = db.session.get(CustomerNotification, own_notification_id)
         assert notification.read_at is not None
