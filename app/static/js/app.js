@@ -974,7 +974,6 @@ const showcasePlayer=showcasePlayers[0]||null;
 showcasePlayers.slice(1).forEach(player=>player.remove());
 if(showcasePlayer)document.body.append(showcasePlayer);
 const showcasePlayerContent=showcasePlayer?.querySelector('[data-media-player-content]');
-const showcasePlayerTitle=showcasePlayer?.querySelector('[data-media-player-title]');
 const showcasePopupDismissedKey='fity.media-showcase-auto-popup-dismissed.v1';
 let showcasePopupDismissed=false;
 if(showcasePlayer){
@@ -1177,7 +1176,6 @@ function openShowcasePlayer(opener,automatic){
   const showControls=opener.dataset.mediaControls==='1';
   const shouldAutoplay=kind==='video'&&opener.dataset.mediaAutoplay==='1'&&!showcaseReducedMotion.matches;
   clearShowcasePlayerContent();
-  if(showcasePlayerTitle)showcasePlayerTitle.textContent=title;
   showcasePlayerContent.hidden=false;
   const ratio=(opener.dataset.mediaAspectRatio||'').match(/^([\d.]+):([\d.]+)$/);
   if(ratio&&Number(ratio[1])>0&&Number(ratio[2])>0&&Number(ratio[1])<=1000&&Number(ratio[2])<=1000){

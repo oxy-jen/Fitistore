@@ -11939,6 +11939,7 @@ def test_media_showcase_video_preview_crop_saves_and_renders_without_cropping_so
     player_markup = page.data[player_start:player_end]
     assert player_markup.count(b"<button") == 1
     assert b"data-media-player-close" in player_markup
+    assert b"data-media-player-title" not in player_markup
     assert b"data-media-player-enlarge" not in player_markup
     assert b"data-media-player-minimize" not in player_markup
     assert b"data-media-player-minimized" not in player_markup
