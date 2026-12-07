@@ -49,7 +49,7 @@
     </div>
   </section>
 
-  {% with messages=get_flashed_messages(with_categories=true) %}{% if messages %}<div class="reviews-container" role="status">{% for category,message in messages %}<p class="rv-alert {{ category }}">{{ message }}</p>{% endfor %}</div>{% endif %}{% endwith %}
+  {% with messages=get_flashed_messages(with_categories=true) %}{% if messages %}<div class="reviews-container" role="status">{% for category,message in messages %}<p class="rv-alert {{ category }}" data-auto-dismiss>{{ message }}</p>{% endfor %}</div>{% endif %}{% endwith %}
 
   <section class="rv-section" id="write-review">
     <div class="reviews-container">

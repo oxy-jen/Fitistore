@@ -76,7 +76,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
         </div>
         <label class="fity-support-message-label" for="fity-support-first-message">Your first message</label>
         <textarea id="fity-support-first-message" name="body" maxlength="2000" rows="3" placeholder="How can we help?" required></textarea>
-        <p class="fity-support-error" data-support-prechat-error role="alert" hidden></p>
+        <p class="fity-support-error" data-support-prechat-error data-auto-dismiss role="alert" hidden></p>
         <p class="fity-support-prechat-typing" data-support-prechat-typing role="status" hidden><span class="fity-support-dots" aria-hidden="true"><i></i><i></i><i></i></span> FityStores is typing…</p>
         <button class="fity-support-start" type="submit">Start chat</button>
       </form>
@@ -97,7 +97,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
       </div>
       <p class="fity-support-typing" data-support-bot-typing hidden><span class="fity-support-dots" aria-hidden="true"><i></i><i></i><i></i></span> FityStores assistant is typing…</p>
       <p class="fity-support-typing" data-support-typing hidden><span class="fity-support-dots" aria-hidden="true"><i></i><i></i><i></i></span> FityStores assistant is typing…</p>
-      <p class="fity-support-error" data-support-error role="alert" hidden></p>
+      <p class="fity-support-error" data-support-error data-auto-dismiss role="alert" hidden></p>
       <form class="fity-support-rating" data-support-rating hidden>
         <strong>How was your support experience?</strong>
         <label for="fity-support-rating-score">Rating</label>
@@ -113,7 +113,7 @@ MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
         <textarea id="fity-support-rating-comment" name="comment" maxlength="1000" rows="2" placeholder="Optional feedback"></textarea>
         <button type="submit">Send rating</button>
       </form>
-      <p class="fity-support-rating-thanks" data-support-rating-thanks role="status" hidden>Thank you for your feedback.</p>
+      <p class="fity-support-rating-thanks" data-support-rating-thanks data-auto-dismiss role="status" hidden>Thank you for your feedback.</p>
       <form class="fity-support-compose" data-support-compose>
         <label class="visually-hidden" for="fity-support-message">Write your message</label>
         <input class="visually-hidden" id="fity-support-file" type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" data-support-file>

@@ -7,7 +7,7 @@
 
 <form method="post" enctype="multipart/form-data" class="media-admin-form media-quick-publish">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {% if error %}<p class="media-preview-error" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="media-preview-error" data-auto-dismiss role="alert">{{ error }}</p>{% endif %}
   <section class="media-admin-section">
     <div class="showcase-fields">
       <label class="span-two">Upload one media file

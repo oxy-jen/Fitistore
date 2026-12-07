@@ -104,7 +104,7 @@
         {% if messages %}
         <div class="support-knowledge-flashes" role="status">
           {% for category, message in messages %}
-          <p class="support-knowledge-flash is-{{ category }}">{{ message }}</p>
+          <p class="support-knowledge-flash is-{{ category }}" data-auto-dismiss>{{ message }}</p>
           {% endfor %}
         </div>
         {% endif %}
@@ -525,10 +525,10 @@
         <div><dt>Successfully imported</dt><dd data-import-count="imported_entries">{{ faq_import_report.imported_entries }}</dd></div>
       </dl>
       {% if faq_import_report.file_error %}
-      <p class="support-knowledge-import-message is-error" role="alert">{{ faq_import_report.file_error }}</p>
+      <p class="support-knowledge-import-message is-error" data-auto-dismiss role="alert">{{ faq_import_report.file_error }}</p>
       {% endif %}
       {% if faq_import_report.result_message %}
-      <p class="support-knowledge-import-message is-{{ faq_import_report.result_category }}" role="status">{{ faq_import_report.result_message }}</p>
+      <p class="support-knowledge-import-message is-{{ faq_import_report.result_category }}" data-auto-dismiss role="status">{{ faq_import_report.result_message }}</p>
       {% endif %}
       {% if faq_import_report.rows %}
       <div class="support-knowledge-import-rows">

@@ -80,9 +80,10 @@
   </script>{% endif %}
   <meta name="google-site-verification" content="ZfoAom6cq3cfHBQw4NOz6s2TA8_1rBkte9rLF7owC8c" />
   <script defer src="{{ url_for('static', filename='js/loading-skeletons.js') }}?v=fity-loading-skeletons-v1"></script>
-  <script defer src="{{ url_for('static', filename='js/cart.js') }}?v=admin-defined-colour-swatches-v2"></script>
+  <script defer src="{{ url_for('static', filename='js/auto-dismiss-alerts.js') }}?v=popup-alerts-5s-v2"></script>
+  <script defer src="{{ url_for('static', filename='js/cart.js') }}?v=cart-toast-five-second-v1"></script>
   <script defer src="{{ url_for('static', filename='js/nav-overflow.js') }}?v=utility-bar-only-fixed-v1"></script>
-  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=media-popup-clean-20261207-v1"></script>
+  <script defer src="{{ url_for('static', filename='js/app.js') }}?v=media-error-five-second-v1"></script>
   <script defer src="{{ url_for('static', filename='js/cookie-notice.js') }}?v=cookie-notice-20261127-v1"></script>
   <script defer src="{{ url_for('static', filename='js/pwa-install.js') }}?v=pwa-install-v1"></script>
   {% if request.endpoint == 'admin.sponsor_logos' %}<script defer src="{{ url_for('static', filename='js/sponsor-logo-admin.js') }}?v=sponsor-logo-admin-v3"></script>{% endif %}
@@ -306,7 +307,7 @@
 {% endif %}
 <main id="main-content" tabindex="-1">
   {% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}<div class="flash-wrap">{% for category, message in messages %}{% if category in ['otp-success', 'otp-error'] %}{% include "partials/otp_feedback.html" %}{% else %}<p class="flash {{ category }}">{{ message }}</p>{% endif %}{% endfor %}</div>{% endif %}
+    {% if messages %}<div class="flash-wrap">{% for category, message in messages %}{% if category in ['otp-success', 'otp-error'] %}{% include "partials/otp_feedback.html" %}{% else %}<p class="flash {{ category }}" data-auto-dismiss>{{ message }}</p>{% endif %}{% endfor %}</div>{% endif %}
   {% endwith %}
   {% if not focused_support_agent and request.endpoint != 'customer.dashboard' and design_studio_designs.storefront_banner %}<div class="ds-storefront-placements ds-storefront-top" aria-label="Store promotions">{% for design in design_studio_designs.storefront_banner %}<iframe title="{{ design.title or design.name }}" sandbox="allow-scripts" src="{{ url_for('design_public.public_frame', design_id=design.id) }}" data-fity-studio-frame data-products="{{ product_api_data(design)|tojson|forceescape }}" loading="lazy"></iframe>{% endfor %}</div>{% endif %}
   {% if request.endpoint != 'customer.dashboard' and storefront_banner_managed and storefront_banners and storefront_banner_page not in ['home', 'shop', 'upcoming'] %}{% include "partials/storefront_banner_carousel.html" %}{% endif %}

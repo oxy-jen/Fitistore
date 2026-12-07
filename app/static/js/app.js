@@ -1154,6 +1154,8 @@ function mediaPlayerError(message){
   const notice=document.createElement('p');
   notice.className='media-showcase-player-error';
   notice.setAttribute('role','alert');
+  notice.dataset.autoDismiss='';
+  notice.dataset.autoDismissRemove='';
   notice.textContent=message;
   showcasePlayerContent?.append(notice);
 }

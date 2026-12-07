@@ -150,6 +150,17 @@ def test_shared_header_renders_on_non_public_pages(client, path):
     assert b'<a href="/contact">Contact</a>' in response.data
 
 
+def test_flash_alerts_are_marked_for_auto_dismiss(client):
+    with client.session_transaction() as browser_session:
+        browser_session["_flashes"] = [("success", "The update was saved.")]
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert b"auto-dismiss-alerts.js" in response.data
+    assert b'class="flash success" data-auto-dismiss>The update was saved.</p>' in response.data
+
+
 def test_storefront_header_uses_fity_brand_colors(client):
     styles = client.get("/static/css/storefront-header.css").data
 
@@ -8877,6 +8888,7 @@ def test_verification_code_page_has_six_inputs_and_requested_loader(client, app)
     assert login_response.status_code == 200
     assert b"verification-code-loader.css" in login_response.data
     assert b"verification-code-loader.js" in login_response.data
+    assert b"auto-dismiss-alerts.js" in login_response.data
     assert b"otp-code-ui-20261127-v1" in login_response.data
     assert login_response.data.count(b'data-code-loader') == 1
     assert b"Sending your verification code..." in login_response.data
@@ -8932,6 +8944,7 @@ def test_verify_code_accepts_digit_fields_and_shows_success_card(client, app):
     assert response.status_code == 200
     assert b"fity-otp-feedback--success" in response.data
     assert b"otp-feedback-20261127-v1" in response.data
+    assert b"data-auto-dismiss" in response.data
     assert b"Your email is verified." in response.data
     with app.app_context():
         account = db.session.get(CustomerAccount, account_id)
@@ -8978,6 +8991,7 @@ def test_verify_code_wrong_or_expired_shows_error_card(client, app, expired):
 
     assert response.status_code == 200
     assert b"fity-otp-feedback--error" in response.data
+    assert b"data-auto-dismiss" in response.data
     assert b"That code is incorrect, expired, or already used." in response.data
 
 

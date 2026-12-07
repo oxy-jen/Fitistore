@@ -45,7 +45,7 @@
           required
         >
       </label>
-      {% if error %}<p class="support-invitation-error" role="alert">{{ error }}</p>{% endif %}
+      {% if error %}<p class="support-invitation-error" data-auto-dismiss role="alert">{{ error }}</p>{% endif %}
       <button class="btn primary" type="submit">{{ "Activate trainer account" if invitation.admin_user.support_knowledge_only else "Activate support account" }}</button>
     </form>
     {% endif %}
