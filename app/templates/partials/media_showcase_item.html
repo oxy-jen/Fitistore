@@ -39,7 +39,6 @@
     {% else %}
       <span class="media-video-preview-empty">Video preview</span>
     {% endif %}
-    <span class="media-video-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg></span>
   </button>
 {% elif item.media_type in ['gif','image'] %}
   {% set media_src = item.media_url or item.poster_url %}

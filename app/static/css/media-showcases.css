@@ -19,8 +19,6 @@
 .media-showcase-video-preview>video:not([poster]):not([data-playing="1"]){opacity:0}
 .media-showcase .media-showcase-video-preview>img{height:100%}
 .media-showcase-video-preview .media-video-preview-empty{display:grid;width:100%;height:100%;place-items:center;color:#e4e4e7;font-weight:700;background:linear-gradient(145deg,#303238,#15161a)}
-.media-showcase-video-preview .media-video-play{position:absolute;inset:auto auto 1rem 1rem;display:grid;width:2.7rem;height:2.7rem;place-items:center;border:1px solid #ffffffa8;border-radius:50%;background:#e52335;box-shadow:0 3px 12px #0006}
-.media-video-play svg{width:1.35rem;height:1.35rem;fill:currentColor}
 .media-showcase-video-preview:focus-visible{outline:3px solid #e52335;outline-offset:-4px}
 .media-showcase-card .media-presentation-original,.media-showcase-card .media-presentation-contain{--media-object-fit:contain}
 .media-showcase-card .media-presentation-cover{--media-object-fit:cover}
@@ -132,8 +130,6 @@
 .media-showcase-type-video{background:#4b5563}
 .media-showcase-type-image{width:1.25rem;height:1.25rem;padding:.18rem;border-radius:.35rem;background:#343840}
 .media-showcase-type-image svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.media-showcase-video-preview .media-video-play{inset:50% auto auto 50%;width:clamp(1.55rem,3.5vw,2.6rem);height:clamp(1.55rem,3.5vw,2.6rem);transform:translate(-50%,-50%);border:1px solid #fff9;border-radius:50%;background:#15171bd9;box-shadow:0 3px 12px #0006}
-.media-showcase-video-preview .media-video-play svg{width:52%;height:52%;fill:currentColor}
 .media-showcase .media-showcase-copy{position:absolute;inset:auto 0 0;z-index:2;padding:.3rem .42rem .38rem;background:linear-gradient(180deg,transparent,#111d 85%);color:#fff;pointer-events:none}
 .media-showcase .media-showcase-copy h3{display:-webkit-box;margin:0;overflow:hidden;color:#fff;font-size:clamp(.58rem,.78vw,.82rem);font-weight:800;line-height:1.2;text-overflow:ellipsis;text-shadow:0 1px 3px #000b;-webkit-box-orient:vertical;-webkit-line-clamp:1}
 .media-showcase-title-link{color:inherit;text-decoration:none;pointer-events:auto}

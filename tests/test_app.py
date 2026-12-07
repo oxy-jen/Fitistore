@@ -11907,6 +11907,7 @@ def test_media_showcase_video_preview_crop_saves_and_renders_without_cropping_so
     page = client.get("/")
     assert page.status_code == 200
     assert b"data-showcase-video-open" in page.data
+    assert b"media-video-play" not in page.data
     assert b"data-video-src=\"https://cdn.example.test/portrait.mp4\"" in page.data
     assert b'data-media-autoplay="1"' in page.data
     video_openers = re.findall(rb'<button\b[^>]*data-showcase-video-open[^>]*>', page.data)
