@@ -8,13 +8,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeButton = more?.querySelector('[data-nav-menu-close]');
   const siteHeader = nav?.closest('.site-header');
   if (siteHeader) {
+    const pinnedHeaderSection = siteHeader.querySelector('.header-utility-bar') || siteHeader;
     const syncHeaderHeight = () => {
-      const height = Math.ceil(siteHeader.getBoundingClientRect().height);
+      const height = Math.ceil(pinnedHeaderSection.getBoundingClientRect().height);
       document.documentElement.style.setProperty('--site-header-height', `${height}px`);
       document.body.classList.add('has-fixed-site-header');
     };
     syncHeaderHeight();
-    if ('ResizeObserver' in window) new ResizeObserver(syncHeaderHeight).observe(siteHeader);
+    if ('ResizeObserver' in window) new ResizeObserver(syncHeaderHeight).observe(pinnedHeaderSection);
     window.addEventListener('resize', syncHeaderHeight, { passive: true });
   }
   if (!nav || !more || !menu) return;

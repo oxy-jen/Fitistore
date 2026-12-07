@@ -153,11 +153,21 @@ def test_shared_header_renders_on_non_public_pages(client, path):
 def test_storefront_header_uses_fity_brand_colors(client):
     styles = client.get("/static/css/storefront-header.css").data
 
-    assert b"position: fixed;" in styles
+    assert re.search(
+        rb"\.site-header\.storefront-header,\s*\.upcoming-page-body \.site-header\.storefront-header\s*\{[^}]*position:\s*relative;",
+        styles,
+    )
+    assert re.search(
+        rb"\.site-header\.storefront-header \.header-utility-bar\s*\{[^}]*position:\s*fixed;",
+        styles,
+    )
     assert b"background: #008000" in styles
     assert b"background: #e52335" in styles
     assert b"font-family: Poppins, sans-serif" in styles
-    assert b"padding-top: var(--site-header-height, 116px)" in styles
+    assert re.search(
+        rb"body\.has-fixed-site-header > main\s*\{\s*padding-top:\s*0;",
+        styles,
+    )
     assert re.search(
         rb"\.site-header\.storefront-header \.header-utility-bar\s*\{[^}]*z-index:\s*2;",
         styles,
