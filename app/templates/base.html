@@ -72,6 +72,7 @@
   {% if request.endpoint == 'admin.email_studio_messages' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-email-studio-messages.css') }}?v=studio-messages-full-width-20261201-v1">{% endif %}
   {% if request.endpoint == 'admin.products' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-products.css') }}?v=admin-products-table-20261201-v1">{% endif %}
   {% if request.endpoint in ['admin.storefront_banners', 'admin.storefront_banner_new', 'admin.storefront_banner_edit'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-storefront-banners.css') }}?v=draggable-banner-actions-v1">{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/flat-ui.css') }}?v=flat-ui-2px-v1">
   <script type="application/ld+json">
   {{ {"@context": "https://schema.org", "@type": "Organization", "name": settings.shop_name, "url": "https://fitystore.top/", "logo": url_for('static', filename='images/mainLogo-160.png', _external=True), "owner": {"@type": "Organization", "name": "Oxy-Jen Tech"}, "sameAs": ["https://www.facebook.com/oxy.jen.975729", "https://www.tiktok.com/@official_fitystore"]}|tojson }}
   </script>
@@ -101,7 +102,7 @@
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261201-quick-add-visibility-v1"></script>{% endif %}
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<script defer src="{{ url_for('static', filename='js/design-studio-storefront.js') }}?v=20261126"></script>{% endif %}
 </head>
-<body class="{% if request.endpoint == 'public.upcoming' %}upcoming-page-body {% elif request.endpoint == 'customer.dashboard' %}customer-account-body {% endif %}{% if focused_support_agent %}focused-support-agent{% else %}has-fixed-site-header{% endif %}">
+<body id="fity-site" class="{% if request.endpoint == 'public.upcoming' %}upcoming-page-body {% elif request.endpoint == 'customer.dashboard' %}customer-account-body {% endif %}{% if focused_support_agent %}focused-support-agent{% else %}has-fixed-site-header{% endif %}">
 <a class="skip-to-content" href="#main-content">Skip to content</a>
 <div class="fity-navigation-skeleton" data-fity-navigation-skeleton hidden aria-hidden="true">
   <div class="fity-navigation-skeleton__inner">

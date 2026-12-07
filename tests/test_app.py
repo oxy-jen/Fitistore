@@ -193,6 +193,16 @@ def test_storefront_header_uses_fity_brand_colors(client):
     assert b"#5127d8" not in styles
 
 
+def test_global_ui_uses_flat_two_pixel_radius(client):
+    response = client.get("/")
+    styles = client.get("/static/css/flat-ui.css").data
+
+    assert response.status_code == 200
+    assert b"css/flat-ui.css?v=flat-ui-2px-v1" in response.data
+    assert b"border-radius: 2px !important" in styles
+    assert b"box-shadow: none !important" in styles
+
+
 def test_shared_header_search_preserves_shop_filters_and_sort(client):
     response = client.get(
         "/shop",

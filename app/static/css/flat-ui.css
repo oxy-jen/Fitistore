@@ -1,0 +1,41 @@
+body#fity-site {
+  --neu-radius-sm: 2px;
+  --neu-radius-md: 2px;
+  --neu-radius-lg: 2px;
+  --radius: 2px;
+  --radius-card: 2px;
+  --radius-control: 2px;
+  --neu-raised-shadow: none;
+  --neu-raised-shadow-sm: none;
+  --neu-inset-shadow: none;
+  --neu-dark-raised: none;
+  --neu-dark-inset: none;
+  --neu-red-raised: none;
+  --neu-green-raised: none;
+  --neu-green-inset: none;
+  --neu-focus: none;
+  --neu-control-raised: none;
+  --neu-control-hover: none;
+  --neu-control-inset: none;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-elevated: none;
+  --shadow-focus: none;
+  --shadow: none;
+  --inset: none;
+}
+
+body#fity-site,
+body#fity-site::before,
+body#fity-site::after,
+body#fity-site *,
+body#fity-site *::before,
+body#fity-site *::after {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+body#fity-site :focus-visible {
+  outline: 2px solid #e52335 !important;
+  outline-offset: 2px !important;
+}
