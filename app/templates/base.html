@@ -48,7 +48,7 @@
   {% if request.endpoint == 'admin.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-mpesa-dashboard.css') }}?v=mpesa-analytics-cards-v2">{% endif %}
   {% if request.endpoint in ['public.checkout', 'public.track_order', 'admin.orders', 'customer.address_book'] %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" {% if request.endpoint == 'customer.address_book' %}data-account-view-style{% endif %}>{% endif %}
   {% if (request.endpoint and request.endpoint.startswith('support_admin.')) or (not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin')) %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-launcher-uiverse-v28">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/support-chat.css') }}?v=support-launcher-uiverse-v29">
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
   {% if request.endpoint == 'support_admin.knowledge' %}

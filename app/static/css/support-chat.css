@@ -3419,12 +3419,14 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   font-size: .67rem;
 }
 
+/* From Uiverse.io by Danishrehman786 - https://uiverse.io/Danishrehman786/kind-grasshopper-43
+MIT License, Copyright (c) Danishrehman786 (Danish Rehman) */
 .fity-support-loader {
-  min-height: 57px;
   flex: 0 0 auto;
+  align-items: center;
   gap: 10px;
   margin: 7px 0 1px;
-  padding: 9px 12px;
+  padding: 8px 10px;
   border: 1px solid #e8e9f3;
   border-radius: 15px;
   color: #51586a;
@@ -3432,64 +3434,74 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
   box-shadow: 0 5px 14px rgba(38, 45, 70, .07);
 }
 
-.fity-support-wait-dots {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
+.fity-support-loader-stage {
+  display: flex;
+  flex: 0 0 84px;
   align-items: center;
-  width: 42px;
-  height: 20px;
-  overflow: hidden;
-  padding: 0;
-  border: 1px solid #f2dce0;
-  border-radius: 999px;
-  background: #fff7f8;
+  justify-content: center;
+  width: 84px;
+  height: 88px;
 }
 
-.fity-support-wait-dots::before {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: -45%;
-  width: 45%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, rgba(223, 23, 44, .24), transparent);
-  animation: fity-support-agent-scan 1.8s linear infinite;
-  content: "";
+.fity-support-loader-grid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.fity-support-wait-dots i {
-  position: absolute;
-  top: 50%;
-  left: 4px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--support-red);
-  transform: translateY(-50%);
-  animation: fity-support-agent-dot-scan 1.8s ease-in-out infinite;
+.fity-support-loader-strip {
+  display: flex;
 }
 
-.fity-support-wait-dots i:nth-child(2) {
-  left: 16px;
-  animation-delay: .3s;
+.fity-support-loader-tip {
+  display: block;
+  width: 0;
+  height: 0;
+  margin: 0 -6px;
+  border-right: 12px solid transparent;
+  border-bottom: 22px solid #48fd00;
+  border-left: 12px solid transparent;
+  filter: drop-shadow(0 0 18px #65fc0d);
+  animation: fity-support-loader-pulse 1s infinite;
 }
 
-.fity-support-wait-dots i:nth-child(3) {
-  left: 28px;
-  animation-delay: .6s;
+.fity-support-loader-tip--reverse {
+  transform: rotate(180deg);
 }
 
-@keyframes fity-support-agent-scan {
-  0% { opacity: 0; transform: translateX(0); }
-  20%, 80% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(48px); }
+body#fity-site .fity-support .fity-support-loader-tip {
+  border-radius: 0 !important;
 }
 
-@keyframes fity-support-agent-dot-scan {
-  0% { opacity: .25; transform: translate(0, -50%) scale(.75); }
-  20%, 75% { opacity: 1; }
-  100% { opacity: 0; transform: translate(26px, -50%) scale(.75); }
+.fity-support-loader-tip.fity-support-delay-01 { animation-delay: -.05s; }
+.fity-support-loader-tip.fity-support-delay-02 { animation-delay: -.1s; }
+.fity-support-loader-tip.fity-support-delay-03 { animation-delay: -.15s; }
+.fity-support-loader-tip.fity-support-delay-04 { animation-delay: -.2s; }
+.fity-support-loader-tip.fity-support-delay-05 { animation-delay: -.25s; }
+.fity-support-loader-tip.fity-support-delay-06 { animation-delay: -.3s; }
+.fity-support-loader-tip.fity-support-delay-07 { animation-delay: -.35s; }
+.fity-support-loader-tip.fity-support-delay-08 { animation-delay: -.4s; }
+.fity-support-loader-tip.fity-support-delay-09 { animation-delay: -.45s; }
+.fity-support-loader-tip.fity-support-delay-10 { animation-delay: -.5s; }
+.fity-support-loader-tip.fity-support-delay-11 { animation-delay: -.55s; }
+.fity-support-loader-tip.fity-support-delay-12 { animation-delay: -.6s; }
+.fity-support-loader-tip.fity-support-delay-13 { animation-delay: -.65s; }
+.fity-support-loader-tip.fity-support-delay-14 { animation-delay: -.7s; }
+.fity-support-loader-tip.fity-support-delay-15 { animation-delay: -.75s; }
+.fity-support-loader-tip.fity-support-delay-16 { animation-delay: -.8s; }
+.fity-support-loader-tip.fity-support-delay-17 { animation-delay: -.85s; }
+.fity-support-loader-tip.fity-support-delay-18 { animation-delay: -.9s; }
+.fity-support-loader-tip.fity-support-delay-a { animation-delay: -.17s; }
+.fity-support-loader-tip.fity-support-delay-b { animation-delay: -.33s; }
+.fity-support-loader-tip.fity-support-delay-c { animation-delay: -.5s; }
+.fity-support-loader-tip.fity-support-delay-d { animation-delay: -.67s; }
+.fity-support-loader-tip.fity-support-delay-e { animation-delay: -.83s; }
+.fity-support-loader-tip.fity-support-delay-f { animation-delay: -1s; }
+
+@keyframes fity-support-loader-pulse {
+  0% { opacity: .1; }
+  30% { opacity: 1; }
+  100% { opacity: .1; }
 }
 
 .fity-support-wait-copy {
@@ -3932,8 +3944,7 @@ body.focused-support-agent .support-admin-page .support-admin-layout.has-details
 @media (prefers-reduced-motion: reduce) {
   .fity-support-message-row,
   .fity-support-agent-joined,
-  .fity-support-wait-dots::before,
-  .fity-support-wait-dots i {
+  .fity-support-loader-tip {
     animation: none;
   }
 

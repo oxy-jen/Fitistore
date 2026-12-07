@@ -41,6 +41,13 @@ def test_support_launcher_uses_accessible_messages_button(client):
     assert b'<span class="fity-support-icon" aria-hidden="true">\xf0\x9f\x92\xac</span>' in response.data
     assert b'<span class="fity-support-label">Messages</span>' in response.data
 
+def test_waiting_support_loader_uses_accessible_triangle_animation(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'data-support-loader role="status" hidden' in response.data
+    assert b'data-support-spinner aria-hidden="true"' in response.data
+    assert response.data.count(b'class="fity-support-loader-tip ') == 24
+
 def sign_in_verified_customer(client, email="verified-customer@example.com"):
     from app.customer.routes import TERMS_ACCEPTANCE_VERSION
     with client.application.app_context():
