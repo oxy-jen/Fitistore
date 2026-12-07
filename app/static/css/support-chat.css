@@ -20,7 +20,7 @@
 
 .fity-support {
   --support-launcher-bottom: max(20px, env(safe-area-inset-bottom));
-  --support-launcher-size: 58px;
+  --support-launcher-size: 60px;
   --support-panel-gap: 13px;
   --support-red: #e52335;
   --support-ink: #25282d;
@@ -32,38 +32,125 @@
   font-family: inherit;
 }
 
+/* From Uiverse.io by elijahgummer - https://uiverse.io/elijahgummer/pretty-deer-58
+MIT License, Copyright (c) elijahgummer (Elijah W Gummer), elijahgummer (Elijah W Gummer) */
 .fity-support-launcher {
   position: fixed;
   right: var(--support-launcher-right, max(20px, env(safe-area-inset-right)));
   left: var(--support-launcher-left, auto);
   bottom: var(--support-launcher-bottom);
   display: flex;
+  width: var(--support-launcher-size);
   min-width: var(--support-launcher-size);
   height: var(--support-launcher-size);
+  max-width: min(180px, calc(100vw - 32px));
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  padding: 0 16px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
-  color: #fff;
-  background-color: var(--support-red);
-  background-image: linear-gradient(147deg, #f34150, #171717 54%, #e52335);
-  background-size: 300%;
-  background-position: left;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, .24);
-  cursor: pointer;
+  border-radius: 60px !important;
+  color: #777;
+  background: #fff;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, .1) !important;
+  cursor: pointer !important;
   font: inherit;
-  font-size: .84rem;
-  font-weight: 800;
   white-space: nowrap;
-  transition: background-position .6s ease, transform .2s ease, box-shadow .2s ease;
+  isolation: isolate;
+  transition: width .5s ease, box-shadow .5s ease;
 }
 
-.fity-support-launcher:hover {
-  background-position: right;
-  transform: translateY(-2px);
-  box-shadow: 0 11px 28px rgba(0, 0, 0, .28);
+.fity-support-launcher::before,
+.fity-support-launcher::after {
+  position: absolute;
+  border-radius: 60px !important;
+  background: linear-gradient(45deg, #56CCF2, #2F80ED);
+  content: "";
+  pointer-events: none;
+}
+
+.fity-support-launcher::before {
+  inset: 0;
+  opacity: 0;
+  transition: opacity .5s ease;
+}
+
+.fity-support-launcher::after {
+  top: 10px;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  filter: blur(15px);
+  opacity: 0;
+  transition: opacity .5s ease;
+}
+
+.fity-support-launcher:hover,
+.fity-support-launcher:focus-visible {
+  width: min(180px, calc(100vw - 32px));
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0) !important;
+}
+
+.fity-support-launcher:hover::before,
+.fity-support-launcher:focus-visible::before {
+  opacity: 1;
+}
+
+.fity-support-launcher:hover::after,
+.fity-support-launcher:focus-visible::after {
+  opacity: .5;
+}
+
+.fity-support-icon {
+  position: relative;
+  z-index: 1;
+  color: #777;
+  font-size: 1.75em;
+  line-height: 1;
+  transition: transform .5s, color .5s;
+  transition-delay: .25s;
+}
+
+.fity-support-label {
+  position: absolute;
+  z-index: 1;
+  color: #fff;
+  font-size: 1.1em;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  transform: scale(0);
+  transition: transform .5s;
+  transition-delay: 0s;
+}
+
+.fity-support-launcher:hover .fity-support-icon,
+.fity-support-launcher:focus-visible .fity-support-icon {
+  transform: scale(0);
+  color: #fff;
+  transition-delay: 0s;
+}
+
+.fity-support-launcher:hover .fity-support-label,
+.fity-support-launcher:focus-visible .fity-support-label {
+  transform: scale(1);
+  transition-delay: .25s;
+}
+
+body#fity-site .fity-support .fity-support-launcher {
+  max-width: min(180px, calc(100vw - 32px)) !important;
+  border-radius: 60px !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, .1) !important;
+  cursor: pointer !important;
+}
+
+body#fity-site .fity-support .fity-support-launcher:hover,
+body#fity-site .fity-support .fity-support-launcher:focus-visible {
+  border-radius: 60px !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0) !important;
+}
+
+body#fity-site .fity-support .fity-support-launcher::before,
+body#fity-site .fity-support .fity-support-launcher::after {
+  border-radius: 60px !important;
 }
 
 .fity-support-launcher:focus-visible,
@@ -73,38 +160,6 @@
 .fity-support-compose button:focus-visible {
   outline: 3px solid #111;
   outline-offset: 3px;
-}
-
-.fity-support-launcher svg {
-  width: 25px;
-  height: 25px;
-  flex: 0 0 25px;
-  fill: currentColor;
-}
-
-.fity-support-tooltip {
-  position: absolute;
-  right: 3px;
-  bottom: calc(100% + 13px);
-  padding: 6px 10px;
-  border-radius: 6px;
-  color: #fff;
-  background: var(--support-ink);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, .16);
-  font-size: .75rem;
-  font-weight: 750;
-  letter-spacing: .02em;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity .2s ease, transform .2s ease;
-  white-space: nowrap;
-}
-
-.fity-support-launcher:hover .fity-support-tooltip,
-.fity-support-launcher:focus-visible .fity-support-tooltip {
-  opacity: 1;
-  transform: translateY(0);
 }
 
 .fity-support-panel {
@@ -1423,7 +1478,7 @@
 @media (max-width: 720px) {
   .fity-support {
     --support-launcher-bottom: max(16px, env(safe-area-inset-bottom));
-    --support-launcher-size: 54px;
+    --support-launcher-size: 60px;
     --support-panel-gap: 12px;
   }
 
@@ -1440,7 +1495,6 @@
   .fity-support-launcher {
     right: var(--support-launcher-right, 16px);
     left: var(--support-launcher-left, auto);
-    padding: 0 14px;
   }
 
   .support-admin-heading {
@@ -1483,7 +1537,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fity-support-launcher,
-  .fity-support-tooltip,
+  .fity-support-launcher::before,
+  .fity-support-launcher::after,
+  .fity-support-icon,
+  .fity-support-label,
   .fity-support-topic-grid button,
   .fity-support-panel {
     animation-duration: .01ms !important;

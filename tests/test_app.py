@@ -34,6 +34,13 @@ def app():
 def client(app):
     return app.test_client()
 
+def test_support_launcher_uses_accessible_messages_button(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'data-support-launcher aria-expanded="false" aria-controls="fity-support-panel"' in response.data
+    assert b'<span class="fity-support-icon" aria-hidden="true">\xf0\x9f\x92\xac</span>' in response.data
+    assert b'<span class="fity-support-label">Messages</span>' in response.data
+
 def sign_in_verified_customer(client, email="verified-customer@example.com"):
     from app.customer.routes import TERMS_ACCEPTANCE_VERSION
     with client.application.app_context():
