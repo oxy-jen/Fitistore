@@ -1260,7 +1260,11 @@ def test_order_tracking_uses_shared_bike_loader(client):
     response = client.get("/track")
     assert response.status_code == 200
     assert b'class="fity-bike-loader tr-delivery-bike"' in response.data
+    assert b'class="tr-delivery-truck"' in response.data
+    assert b'class="fity-truck-loader"' in response.data
+    assert b"delivery-truck-loader.css?v=delivery-truck-uiverse-v1" in response.data
     assert b"delivery_bike-removebg-preview.png" not in response.data
+    assert b"car_delivery-removebg-preview.png" not in response.data
 
 
 def test_homepage_offers_scroll_copy_with_discounted_products(client, app):

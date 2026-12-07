@@ -28,9 +28,9 @@ body#fity-site {
 body#fity-site,
 body#fity-site::before,
 body#fity-site::after,
-body#fity-site *,
-body#fity-site *::before,
-body#fity-site *::after {
+body#fity-site *:not(.fity-truck-loader):not(.fity-truck-loader *),
+body#fity-site *:not(.fity-truck-loader):not(.fity-truck-loader *)::before,
+body#fity-site *:not(.fity-truck-loader):not(.fity-truck-loader *)::after {
   border-radius: 5px !important;
   box-shadow: none !important;
 }
