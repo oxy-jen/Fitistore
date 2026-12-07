@@ -1,0 +1,243 @@
+.customer-notifications-page,
+.admin-notifications-page {
+  width: min(100% - 2rem, 920px);
+  margin: clamp(1.5rem, 4vw, 3rem) auto;
+  color: #252525;
+}
+
+.customer-notifications-heading,
+.admin-notifications-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.customer-notifications-heading h1,
+.admin-notifications-heading h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 4vw, 2.4rem);
+}
+
+.customer-notifications-heading p,
+.admin-notifications-heading p {
+  margin: .45rem 0 0;
+  color: #5d6460;
+  line-height: 1.6;
+}
+
+.customer-notifications-eyebrow {
+  color: #087b3d !important;
+  font-size: .75rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.customer-notification-list {
+  display: grid;
+  gap: .8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-notification-card {
+  padding: 1.1rem 1.25rem;
+  border: 1px solid #e1e7e2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgb(22 45 30 / 5%);
+}
+
+.customer-notification-card.is-unread {
+  border-left: 4px solid #e52335;
+  background: #fffdfd;
+}
+
+.customer-notification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem;
+  color: #657069;
+  font-size: .78rem;
+}
+
+.customer-notification-meta span {
+  color: #087b3d;
+  font-weight: 750;
+}
+
+.customer-notification-card h2 {
+  margin: .65rem 0 .35rem;
+  font-size: 1.05rem;
+}
+
+.customer-notification-card > p {
+  margin: 0;
+  color: #4f5752;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.customer-notification-card form {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: .8rem;
+}
+
+.customer-notification-card button,
+.customer-notifications-primary,
+.customer-notifications-secondary,
+.customer-notifications-pagination a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: .55rem .9rem;
+  border: 1px solid #087b3d;
+  border-radius: 8px;
+  background: #087b3d;
+  color: #fff;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.customer-notifications-secondary,
+.customer-notifications-pagination a {
+  border-color: #d6dfd8;
+  background: #fff;
+  color: #087b3d;
+}
+
+.customer-notification-card button:hover,
+.customer-notifications-primary:hover {
+  background: #066632;
+}
+
+.customer-notifications-secondary:hover,
+.customer-notifications-pagination a:hover {
+  background: #eef7f1;
+}
+
+.customer-notifications-empty {
+  padding: clamp(2rem, 7vw, 4.5rem) 1rem;
+  border: 1px dashed #cbd6ce;
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+}
+
+.customer-notifications-empty-icon {
+  display: inline-grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 50%;
+  background: #eaf5ee;
+  color: #087b3d;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.customer-notifications-empty h2 {
+  margin: .8rem 0 .25rem;
+}
+
+.customer-notifications-empty p {
+  margin: 0;
+  color: #5d6460;
+}
+
+.customer-notifications-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-top: 1.25rem;
+  color: #5d6460;
+}
+
+.admin-notifications-page {
+  width: min(100% - 2rem, 760px);
+}
+
+.admin-notifications-heading {
+  display: block;
+}
+
+.admin-notifications-form {
+  display: grid;
+  gap: .55rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #e1e7e2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 26px rgb(22 45 30 / 6%);
+}
+
+.admin-notifications-form label {
+  margin-top: .5rem;
+  font-size: .88rem;
+  font-weight: 700;
+}
+
+.admin-notifications-form input,
+.admin-notifications-form textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: .7rem .8rem;
+  border: 1px solid #cbd6ce;
+  border-radius: 8px;
+  background: #fff;
+  color: #252525;
+  font: inherit;
+}
+
+.admin-notifications-form textarea {
+  min-height: 140px;
+  resize: vertical;
+}
+
+.admin-notifications-form input:focus,
+.admin-notifications-form textarea:focus {
+  border-color: #087b3d;
+  outline: 3px solid rgb(8 123 61 / 15%);
+}
+
+.admin-notifications-recipient-count {
+  margin: .45rem 0;
+  color: #5d6460;
+  font-size: .88rem;
+}
+
+.admin-notifications-form button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.admin-notifications-warning {
+  margin-bottom: 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid #f1d08a;
+  border-radius: 8px;
+  background: #fff8e6;
+  color: #6a4b09;
+}
+
+@media (max-width: 600px) {
+  .customer-notifications-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .customer-notification-card {
+    padding: 1rem;
+  }
+}

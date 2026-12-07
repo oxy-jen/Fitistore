@@ -158,7 +158,7 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
     from .public.routes import public_bp
     from .admin.routes import admin_bp
     from .admin.design_studio import design_public_bp, design_studio_bp
-    from .customer.routes import customer_bp
+    from .customer.routes import TERMS_ACCEPTANCE_VERSION, customer_bp
     from .support.routes import support_admin_bp, support_bp
     from .support.agent_management import support_agents_public_bp, support_team_bp
     from .support import socket_events as _support_socket_events
@@ -184,6 +184,30 @@ def create_app(config_object=Config, *, initialize_media_showcases=False):
     app.extensions["home_category_card_schema_ready"] = None
     app.extensions["sponsor_logo_schema_ready"] = None
     app.extensions["storefront_banner_schema_ready"] = None
+    app.extensions["customer_notification_schema_ready"] = None
+    if initialize_media_showcases and not app.testing:
+        from .services.customer_notifications import (
+            ensure_customer_notification_schema,
+            sync_terms_update_notifications,
+        )
+        with app.app_context():
+            try:
+                ensure_customer_notification_schema(TERMS_ACCEPTANCE_VERSION)
+                app.extensions["customer_notification_schema_ready"] = True
+                recipients = sync_terms_update_notifications(TERMS_ACCEPTANCE_VERSION)
+                if recipients:
+                    app.logger.info(
+                        "terms_update_notifications_created recipient_count=%s",
+                        recipients,
+                    )
+            except Exception as exc:
+                db.session.rollback()
+                app.extensions["customer_notification_schema_ready"] = False
+                app.logger.error(
+                    "Automatic customer notification setup failed (%s). "
+                    "Run the migrate-customer-notifications command; the next app startup will retry.",
+                    type(exc).__name__,
+                )
     if initialize_media_showcases and not app.testing:
         with app.app_context():
             ensure_product_variant_discount_schema()
@@ -1860,6 +1884,27 @@ def register_cli(app: Flask):
         except Exception as exc:
             db.session.rollback()
             raise click.ClickException(f"Upcoming Products migration failed ({type(exc).__name__}); no catalogue records were changed.") from None
+
+    @app.cli.command("migrate-customer-notifications")
+    def migrate_customer_notifications():
+        """Create customer notification tables and publish any pending terms update."""
+        from .customer.routes import TERMS_ACCEPTANCE_VERSION
+        from .services.customer_notifications import (
+            ensure_customer_notification_schema,
+            sync_terms_update_notifications,
+        )
+        try:
+            ensure_customer_notification_schema(TERMS_ACCEPTANCE_VERSION)
+            recipients = sync_terms_update_notifications(TERMS_ACCEPTANCE_VERSION)
+        except Exception as exc:
+            db.session.rollback()
+            raise click.ClickException(
+                f"Customer notification migration failed ({type(exc).__name__})."
+            ) from None
+        click.echo(
+            "Customer notification schema is ready. "
+            f"Terms-update notifications sent to {recipients} active customer(s)."
+        )
 
     @app.cli.command("migrate-cloudinary-schema")
     def migrate_cloudinary_schema():

@@ -21,7 +21,7 @@ from sqlalchemy import inspect, select, update
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db, csrf
-from app.models import AuthRateLimit, CustomerAccount, CustomerAddress, CustomerConsentEvent, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailMessage, MarketingSuppressionCase, Order, OrderItem, Product, ProductVariant, Review, SupportConversation
+from app.models import AuthRateLimit, CustomerAccount, CustomerAddress, CustomerConsentEvent, CustomerNotification, CustomerOrderLink, CustomerToken, CustomerWishlistItem, EmailMessage, MarketingSuppressionCase, Order, OrderItem, Product, ProductVariant, Review, SupportConversation
 from app.services.customer_mail import (
     cleanup_expired_authentication_payloads, dispatch_authentication_email_now,
     dispatch_transactional_email_now, mail_configuration_status, queue_branded_email,
@@ -937,6 +937,64 @@ def dashboard():
         google_client_id=current_app.config.get("GOOGLE_CLIENT_ID", ""),
         active_section="account",
     )
+
+
+@customer_bp.get("/notifications")
+@customer_required
+def notifications():
+    if current_app.extensions.get("customer_notification_schema_ready") is False:
+        abort(503, description="Customer notifications are temporarily unavailable.")
+    page_number = max(request.args.get("page", 1, type=int) or 1, 1)
+    notification_page = (
+        CustomerNotification.query.filter_by(account_id=current_user.id)
+        .order_by(CustomerNotification.created_at.desc(), CustomerNotification.id.desc())
+        .paginate(page=page_number, per_page=20, error_out=False)
+    )
+    return render_template(
+        "customer/notifications.html",
+        title="Notifications",
+        notification_page=notification_page,
+    )
+
+
+@customer_bp.post("/notifications/<int:notification_id>/open")
+@customer_required
+def open_notification(notification_id):
+    if current_app.extensions.get("customer_notification_schema_ready") is False:
+        abort(503, description="Customer notifications are temporarily unavailable.")
+    notification = CustomerNotification.query.filter_by(
+        id=notification_id,
+        account_id=current_user.id,
+    ).first_or_404()
+    if notification.read_at is None:
+        notification.read_at = datetime.utcnow()
+        db.session.commit()
+    from app.services.customer_notifications import validate_notification_target_url
+    try:
+        target_url = validate_notification_target_url(notification.target_url)
+    except ValueError:
+        current_app.logger.warning(
+            "customer_notification_link_rejected notification_id=%s",
+            notification.id,
+        )
+        target_url = None
+    return redirect(target_url or url_for("customer.notifications"))
+
+
+@customer_bp.post("/notifications/read-all")
+@customer_required
+def mark_all_notifications_read():
+    if current_app.extensions.get("customer_notification_schema_ready") is False:
+        abort(503, description="Customer notifications are temporarily unavailable.")
+    db.session.query(CustomerNotification).filter(
+        CustomerNotification.account_id == current_user.id,
+        CustomerNotification.read_at.is_(None),
+    ).update(
+        {CustomerNotification.read_at: datetime.utcnow()},
+        synchronize_session=False,
+    )
+    db.session.commit()
+    return redirect(url_for("customer.notifications"))
 
 
 def _address_book_context(editing_address=None, form_values=None):

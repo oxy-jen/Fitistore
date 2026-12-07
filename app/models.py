@@ -1176,6 +1176,55 @@ class CustomerOrderLink(TimestampMixin, db.Model):
     order = db.relationship("Order")
 
 
+class CustomerNotification(TimestampMixin, db.Model):
+    __tablename__ = "customer_notification"
+    id = db.Column(db.Integer, primary_key=True)
+    created_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        server_default=db.func.current_timestamp(),
+        nullable=False,
+    )
+    updated_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+        server_default=db.func.current_timestamp(),
+        nullable=False,
+    )
+    account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("customer_account.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    order_id = db.Column(
+        db.Integer,
+        db.ForeignKey("order.id", ondelete="SET NULL"),
+        index=True,
+    )
+    kind = db.Column(db.String(32), nullable=False)
+    title = db.Column(db.String(180), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+    target_url = db.Column(db.String(500))
+    dedupe_key = db.Column(db.String(180), nullable=False)
+    read_at = db.Column(db.DateTime)
+    __table_args__ = (
+        UniqueConstraint("account_id", "dedupe_key", name="uq_customer_notification_account_dedupe"),
+        CheckConstraint(
+            "kind IN ('order_status', 'payment_status', 'terms_update', 'admin_broadcast')",
+            name="ck_customer_notification_kind",
+        ),
+        Index("ix_customer_notification_account_created", "account_id", "created_at"),
+    )
+
+
+class CustomerNotificationState(TimestampMixin, db.Model):
+    __tablename__ = "customer_notification_state"
+    state_key = db.Column(db.String(80), primary_key=True)
+    state_value = db.Column(db.String(255), nullable=False)
+
+
 class AuthRateLimit(db.Model):
     key = db.Column(db.String(64), primary_key=True)
     window_started_at = db.Column(db.DateTime, nullable=False)

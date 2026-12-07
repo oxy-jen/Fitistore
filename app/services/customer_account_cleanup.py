@@ -38,7 +38,7 @@ def anonymize_customer_account(
     delete_contact_activity=False,
 ):
     from app.models import (
-        CustomerAccount, CustomerToken, CustomerCart, CustomerOrderLink,
+        CustomerAccount, CustomerNotification, CustomerToken, CustomerCart, CustomerOrderLink,
         CustomerProfile, ReferralClick, Referral, LoyaltyTransaction, Review,
         ProductEnquiry, RestockAlert,
         Order, OrderItem, OrderStatusHistory,
@@ -50,7 +50,7 @@ def anonymize_customer_account(
     )
 
     optional_models = (
-        CustomerAccount, CustomerToken, CustomerCart, CustomerOrderLink,
+        CustomerAccount, CustomerNotification, CustomerToken, CustomerCart, CustomerOrderLink,
         CustomerProfile, ReferralClick, Referral, LoyaltyTransaction, Review,
         ProductEnquiry, RestockAlert,
         Order, OrderItem, OrderStatusHistory, PaymentAttempt,
@@ -308,6 +308,10 @@ def anonymize_customer_account(
 
     if available[CustomerToken]:
         counts["verification_tokens"] = db.session.query(CustomerToken).filter_by(
+            account_id=account.id
+        ).delete(synchronize_session=False)
+    if available[CustomerNotification]:
+        counts["notifications_deleted"] = db.session.query(CustomerNotification).filter_by(
             account_id=account.id
         ).delete(synchronize_session=False)
     if available[CustomerCart]:

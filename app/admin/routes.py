@@ -65,6 +65,56 @@ def model_schema_missing(model, inspector=None):
     return [f"{table_name}.{name}" for name in sorted(expected_columns - actual_columns)]
 
 
+@admin_bp.route("/notifications", methods=["GET", "POST"])
+@login_required
+def customer_notifications():
+    from app.services.customer_notifications import (
+        CustomerNotificationSchemaError,
+        send_admin_broadcast,
+    )
+
+    schema_ready = current_app.extensions.get("customer_notification_schema_ready") is not False
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        message = request.form.get("message", "").strip()
+        target_url = request.form.get("target_url", "").strip() or None
+        if not title or len(title) > 180 or not message or len(message) > 4000:
+            flash("Enter a title (up to 180 characters) and message (up to 4,000 characters).", "error")
+        elif not schema_ready:
+            flash("Notifications are unavailable until their database migration succeeds.", "error")
+        else:
+            try:
+                recipients = send_admin_broadcast(title, message, target_url)
+                db.session.add(FinancialAuditEvent(
+                    admin=current_user,
+                    event_type="customer_notification_broadcast",
+                    entity_type="CustomerNotification",
+                    note=f"{recipients} active accounts; {title[:120]}",
+                ))
+                db.session.commit()
+            except ValueError as exc:
+                db.session.rollback()
+                flash(str(exc), "error")
+            except (CustomerNotificationSchemaError, SQLAlchemyError) as exc:
+                db.session.rollback()
+                current_app.logger.error(
+                    "customer_notification_broadcast_failed error_type=%s",
+                    type(exc).__name__,
+                )
+                flash("The notification could not be sent. No customer accounts were changed.", "error")
+            else:
+                flash(f"Notification sent to {recipients} active customer account(s).", "success")
+                return redirect(url_for("admin.customer_notifications"))
+
+    active_customer_count = CustomerAccount.query.filter_by(active=True).count()
+    return render_template(
+        "admin/customer_notifications.html",
+        title="Customer notifications",
+        schema_ready=schema_ready,
+        active_customer_count=active_customer_count,
+    )
+
+
 @admin_bp.route("/email")
 @login_required
 def email_center():
@@ -3326,6 +3376,9 @@ def update_order_location(order_id):
     )
     try:
         db.session.add(location_update)
+        db.session.flush()
+        from app.services.customer_notifications import notify_order_location_update
+        notify_order_location_update(order, location_update)
         db.session.commit()
     except SQLAlchemyError as exc:
         db.session.rollback()
@@ -3870,7 +3923,7 @@ DATA_EXPORT_MAX_AGE_SECONDS = 24 * 60 * 60
 DATA_CLEAR_CONFIRMATION = "CLEAR OPERATIONAL DATA"
 DATA_CLEANUP_CATEGORIES = {
     "orders": {"label": "Orders and payment records", "tables": ("customer_order_link", "refund_request", "payment_transaction", "payment_attempt", "order_status_history", "order_item", "order")},
-    "customers": {"label": "Customer accounts and verification data", "tables": ("customer_token", "customer_consent_event", "customer_order_link", "email_campaign_recipient", "email_message", "referral_click", "customer_cart", "marketing_product_exposure", "customer_account", "customer_profile")},
+    "customers": {"label": "Customer accounts and verification data", "tables": ("customer_token", "customer_consent_event", "customer_notification", "customer_order_link", "email_campaign_recipient", "email_message", "referral_click", "customer_cart", "marketing_product_exposure", "customer_account", "customer_profile")},
     "customer_activity": {"label": "Reviews, enquiries, suggestions, and restock alerts", "tables": ("review", "product_enquiry", "product_suggestion", "restock_alert")},
     "referrals_loyalty": {"label": "Referrals and loyalty history", "tables": ("referral_click", "referral", "loyalty_transaction")},
     "finance_inventory": {"label": "Expenses and inventory movements", "tables": ("expense", "inventory_movement")},

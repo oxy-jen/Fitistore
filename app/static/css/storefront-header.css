@@ -184,6 +184,7 @@ body.has-fixed-site-header > main {
 }
 
 .site-header.storefront-header .header-utility-links a:focus-visible,
+.site-header.storefront-header .header-notifications-link:focus-visible,
 .site-header.storefront-header .nav-profile-account-link:focus-visible,
 .site-header.storefront-header .nav-profile-guest:focus-visible,
 .site-header.storefront-header .nav-profile-options > summary:focus-visible,
@@ -227,6 +228,45 @@ body.has-fixed-site-header > main {
 
 .site-header.storefront-header .header-context-item[lang="en"] {
   color: #fff;
+}
+
+.site-header.storefront-header .header-notifications-link {
+  position: relative;
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: .35rem;
+  padding: .25rem .4rem;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 750;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header.storefront-header .header-notifications-link:hover {
+  color: #fff;
+  opacity: .8;
+}
+
+.site-header.storefront-header .header-notifications-link .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.site-header.storefront-header .header-notifications-count {
+  display: inline-grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  padding: 0 .2rem;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  background: #087b3d;
+  color: #fff;
+  font-size: .62rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .site-header.storefront-header .header-account-slot {
@@ -729,6 +769,21 @@ body.has-fixed-site-header > main {
 
   .site-header.storefront-header .nav-profile-label {
     max-width: 5.5rem;
+  }
+
+  .site-header.storefront-header .header-notifications-link {
+    min-height: 36px;
+    padding: .2rem .35rem;
+  }
+
+  .site-header.storefront-header .header-notifications-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
   }
 
   .site-header.storefront-header .header-shopping-row {

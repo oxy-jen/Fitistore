@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="customer-notifications-page" aria-labelledby="notifications-title">
+  <header class="customer-notifications-heading">
+    <div>
+      <p class="customer-notifications-eyebrow">Your account</p>
+      <h1 id="notifications-title">Notifications</h1>
+      <p>Order progress, important account updates, and messages from FityStores.</p>
+    </div>
+    {% if notification_page.items and customer_unread_notification_count %}
+      <form method="post" action="{{ url_for('customer.mark_all_notifications_read') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="customer-notifications-secondary" type="submit">Mark all as read</button>
+      </form>
+    {% endif %}
+  </header>
+
+  {% if notification_page.items %}
+    <ol class="customer-notification-list">
+      {% for notification in notification_page.items %}
+        <li class="customer-notification-card{% if notification.read_at is none %} is-unread{% endif %}">
+          <div class="customer-notification-meta">
+            <span>{{ "Order update" if notification.kind in ["order_status", "payment_status"] else "Important update" }}</span>
+            <time datetime="{{ notification.created_at.isoformat() }}">{{ notification.created_at.strftime("%d %b %Y, %H:%M") }}</time>
+          </div>
+          <h2>{{ notification.title }}</h2>
+          <p>{{ notification.message }}</p>
+          <form method="post" action="{{ url_for('customer.open_notification', notification_id=notification.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit">{{ "Open update" if notification.target_url else "Mark as read" }}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ol>
+    {% if notification_page.pages > 1 %}
+      <nav class="customer-notifications-pagination" aria-label="Notification pages">
+        {% if notification_page.has_prev %}<a href="{{ url_for('customer.notifications', page=notification_page.prev_num) }}">Newer</a>{% endif %}
+        <span>Page {{ notification_page.page }} of {{ notification_page.pages }}</span>
+        {% if notification_page.has_next %}<a href="{{ url_for('customer.notifications', page=notification_page.next_num) }}">Older</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <div class="customer-notifications-empty">
+      <span class="customer-notifications-empty-icon" aria-hidden="true">✓</span>
+      <h2>You’re all caught up</h2>
+      <p>Important order and account updates will appear here.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

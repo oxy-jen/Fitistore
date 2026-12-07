@@ -485,14 +485,18 @@ def handle_order_payment_status_change(order, previous_status, admin=None):
         if order.status in {"Order received", "Awaiting payment"}:
             previous_order_status = order.status
             order.status = "Payment confirmed"
-            db.session.add(OrderStatusHistory(
+            event = OrderStatusHistory(
                 order=order,
                 admin=admin if getattr(admin, "is_authenticated", False) else None,
                 field="status",
                 old_value=previous_order_status,
                 new_value=order.status,
                 note="Payment was verified.",
-            ))
+            )
+            db.session.add(event)
+            db.session.flush()
+            from app.services.customer_notifications import notify_order_status_update
+            notify_order_status_update(order, event)
     elif order.payment_status in RETURN_TO_CART_PAYMENT_STATUSES:
         _update_customer_cart_for_order(order, restore=True)
         if order.payment_status in {
@@ -503,11 +507,14 @@ def handle_order_payment_status_change(order, previous_status, admin=None):
                 admin=admin,
                 reason="Full refund" if order.payment_status == "Refunded" else "Payment no longer confirmed",
             )
+    from app.services.customer_notifications import notify_payment_status_update
+    notify_payment_status_update(order, previous_status)
 
 
 def update_order_status(order, status=None, payment_status=None, notes=None, admin=None):
     db.session.refresh(order, with_for_update=True)
     changes = []
+    status_events = []
     previous_payment_status = order.payment_status
     status_changed = bool(status and status != order.status)
     if status_changed:
@@ -520,7 +527,10 @@ def update_order_status(order, status=None, payment_status=None, notes=None, adm
     if notes is not None:
         order.notes = notes
     for field, old, new in changes:
-        db.session.add(OrderStatusHistory(order=order, admin=admin if getattr(admin, "is_authenticated", False) else None, field=field, old_value=old, new_value=new, note=notes or ""))
+        event = OrderStatusHistory(order=order, admin=admin if getattr(admin, "is_authenticated", False) else None, field=field, old_value=old, new_value=new, note=notes or "")
+        db.session.add(event)
+        if field == "status":
+            status_events.append(event)
     if payment_status and payment_status != previous_payment_status:
         handle_order_payment_status_change(order, previous_payment_status, admin=admin)
     if status_changed and status in {
@@ -534,6 +544,11 @@ def update_order_status(order, status=None, payment_status=None, notes=None, adm
         release_reserved_stock(order, complete_sale=False)
         restore_order_inventory(order, admin=admin)
         _update_customer_cart_for_order(order, restore=True)
+    if status_events:
+        db.session.flush()
+        from app.services.customer_notifications import notify_order_status_update
+        for event in status_events:
+            notify_order_status_update(order, event)
     return changes
 
 def release_reserved_stock(order, complete_sale):

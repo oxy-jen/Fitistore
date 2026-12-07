@@ -12500,3 +12500,208 @@ def test_admin_email_center_uses_campaign_workflow_and_preserves_transactional_t
     assert b'name="service_confirm_send"' not in response.data
     assert b'url_for("admin.send_manual_customer_email")' not in response.data
     assert b'url_for("admin.send_service_customer_email")' not in response.data
+
+
+def test_customer_notification_inbox_is_account_scoped_and_marks_items_read(client, app):
+    from app.models import CustomerNotification
+
+    sign_in_verified_customer(client)
+    with app.app_context():
+        account = CustomerAccount.query.filter_by(email="verified-customer@example.com").one()
+        other_account = CustomerAccount(
+            email="another-customer@example.com",
+            display_name="Another customer",
+            email_verified_at=datetime.utcnow(),
+        )
+        db.session.add(other_account)
+        db.session.flush()
+        own_notification = CustomerNotification(
+            account_id=account.id,
+            kind="admin_broadcast",
+            title="Store update",
+            message="A message for this customer.",
+            target_url="/terms",
+            dedupe_key="inbox-own",
+        )
+        other_notification = CustomerNotification(
+            account_id=other_account.id,
+            kind="admin_broadcast",
+            title="Private update",
+            message="This belongs to another customer.",
+            dedupe_key="inbox-other",
+        )
+        db.session.add_all([own_notification, other_notification])
+        db.session.commit()
+        own_notification_id = own_notification.id
+        other_notification_id = other_notification.id
+
+    response = client.get("/account/notifications")
+
+    assert response.status_code == 200
+    assert b"A message for this customer." in response.data
+    assert b"This belongs to another customer." not in response.data
+    assert b"1 unread" in response.data
+    forbidden = client.post(
+        f"/account/notifications/{other_notification_id}/open",
+        follow_redirects=False,
+    )
+    assert forbidden.status_code == 404
+    opened = client.post(
+        f"/account/notifications/{own_notification_id}/open",
+        follow_redirects=False,
+    )
+    assert opened.status_code == 302
+    assert opened.headers["Location"].endswith("/terms")
+    assert b"1 unread" not in client.get("/account/notifications").data
+    with app.app_context():
+        notification = db.session.get(CustomerNotification, own_notification_id)
+        assert notification.read_at is not None
+        assert CustomerNotification.query.filter_by(dedupe_key="inbox-other").one().read_at is None
+
+
+def test_admin_notification_broadcast_targets_active_accounts_only(client, app):
+    from app.models import CustomerNotification
+
+    _sign_in_admin(client, app)
+    with app.app_context():
+        active_accounts = [
+            CustomerAccount(email="broadcast-one@example.com", marketing_status="unsubscribed"),
+            CustomerAccount(email="broadcast-two@example.com", marketing_status="none"),
+        ]
+        inactive_account = CustomerAccount(email="broadcast-inactive@example.com", active=False)
+        db.session.add_all([*active_accounts, inactive_account])
+        db.session.commit()
+        active_account_ids = {account.id for account in active_accounts}
+
+    rejected = client.post("/admin/notifications", data={
+        "title": "Important update",
+        "message": "Read the latest update.",
+        "target_url": "https://outside.example/",
+    })
+    assert rejected.status_code == 200
+    assert b"same-site paths" in rejected.data
+    with app.app_context():
+        assert CustomerNotification.query.count() == 0
+
+    sent = client.post("/admin/notifications", data={
+        "title": "Important update",
+        "message": "Read the latest update.",
+        "target_url": "/terms",
+    }, follow_redirects=True)
+    assert sent.status_code == 200
+    assert b"Notification sent to 2 active customer account(s)." in sent.data
+    with app.app_context():
+        notices = CustomerNotification.query.order_by(CustomerNotification.account_id).all()
+        assert len(notices) == 2
+        assert {notice.kind for notice in notices} == {"admin_broadcast"}
+        assert {notice.target_url for notice in notices} == {"/terms"}
+        assert {
+            notice.account_id for notice in notices
+        } == active_account_ids
+
+
+def test_terms_update_notifications_are_baselined_and_idempotent(app):
+    from app.models import CustomerNotification, CustomerNotificationState
+    from app.services.customer_notifications import (
+        ensure_customer_notification_schema,
+        sync_terms_update_notifications,
+    )
+
+    with app.app_context():
+        active_accounts = [
+            CustomerAccount(email="terms-one@example.com"),
+            CustomerAccount(email="terms-two@example.com"),
+        ]
+        inactive_account = CustomerAccount(email="terms-inactive@example.com", active=False)
+        db.session.add_all([*active_accounts, inactive_account])
+        db.session.commit()
+
+        ensure_customer_notification_schema("terms-v1")
+        assert sync_terms_update_notifications("terms-v1") == 0
+        assert sync_terms_update_notifications("terms-v2") == 2
+        assert sync_terms_update_notifications("terms-v2") == 0
+
+        notices = CustomerNotification.query.filter_by(kind="terms_update").all()
+        assert len(notices) == 2
+        assert {notice.target_url for notice in notices} == {"/terms"}
+        state = CustomerNotificationState.query.filter_by(
+            state_key="terms_acceptance_version"
+        ).one()
+        assert state.state_value == "terms-v2"
+
+
+def test_order_status_update_creates_customer_notification(app):
+    from app.models import CustomerNotification
+    from app.services.orders import update_order_status
+
+    with app.app_context():
+        account = CustomerAccount(email="order-notification@example.com")
+        order = Order(
+            reference="FITY-NOTIFY-1",
+            fulfilment_method="Collection",
+            customer_name="Notification customer",
+        )
+        db.session.add_all([account, order])
+        db.session.flush()
+        db.session.add(CustomerOrderLink(account_id=account.id, order_id=order.id))
+        db.session.commit()
+
+        update_order_status(order, status="Cancelled", payment_status="Failed")
+        db.session.commit()
+
+        notifications = CustomerNotification.query.filter_by(
+            account_id=account.id,
+            order_id=order.id,
+        ).all()
+        assert {notification.kind for notification in notifications} == {
+            "order_status",
+            "payment_status",
+        }
+        status_notice = next(
+            notification for notification in notifications
+            if notification.kind == "order_status"
+        )
+        payment_notice = next(
+            notification for notification in notifications
+            if notification.kind == "payment_status"
+        )
+        assert status_notice.title == "Order progress updated"
+        assert status_notice.message == f"Order {order.reference} is now Cancelled."
+        assert payment_notice.message == f"Payment for order {order.reference} is now Failed."
+
+
+def test_delivery_location_update_notifies_the_linked_customer(client, app):
+    from app.models import CustomerNotification
+
+    _sign_in_admin(client, app)
+    with app.app_context():
+        account = CustomerAccount(email="delivery-notification@example.com")
+        order = Order(
+            reference="FITY-NOTIFY-LOCATION",
+            fulfilment_method="Nearby delivery",
+        )
+        db.session.add_all([account, order])
+        db.session.flush()
+        db.session.add(CustomerOrderLink(account_id=account.id, order_id=order.id))
+        db.session.commit()
+        order_id = order.id
+
+    response = client.post(
+        f"/admin/orders/{order_id}/location",
+        json={"latitude": -0.5481, "longitude": 36.9532},
+    )
+
+    assert response.status_code == 200
+    with app.app_context():
+        notice = CustomerNotification.query.filter_by(
+            kind="order_status",
+            title="Delivery progress updated",
+        ).one()
+        assert notice.message == f"The delivery progress for order FITY-NOTIFY-LOCATION was updated."
+
+
+def test_customer_notification_schema_cli_is_idempotent(app):
+    result = app.test_cli_runner().invoke(args=["migrate-customer-notifications"])
+
+    assert result.exit_code == 0, result.output
+    assert "Customer notification schema is ready." in result.output

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="admin-notifications-page" aria-labelledby="admin-notifications-title">
+  <header class="admin-notifications-heading">
+    <p class="customer-notifications-eyebrow">Customer communications</p>
+    <h1 id="admin-notifications-title">Send a notification</h1>
+    <p>Publish an in-app update for all active customer accounts. This does not send email or depend on marketing consent.</p>
+  </header>
+  {% if not schema_ready %}
+    <p class="admin-notifications-warning" role="status">Notification storage is not ready. Run <code>flask migrate-customer-notifications</code> before sending.</p>
+  {% endif %}
+  <form class="admin-notifications-form" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="customer-notification-title">Title</label>
+    <input id="customer-notification-title" name="title" type="text" maxlength="180" required>
+    <label for="customer-notification-message">Message</label>
+    <textarea id="customer-notification-message" name="message" rows="6" maxlength="4000" required></textarea>
+    <label for="customer-notification-target">Optional same-site link</label>
+    <input id="customer-notification-target" name="target_url" type="text" maxlength="500" placeholder="/shop">
+    <p class="admin-notifications-recipient-count">{{ active_customer_count }} active customer account(s) will receive this notification.</p>
+    <button class="customer-notifications-primary" type="submit" {% if not schema_ready %}disabled{% endif %}>Send notification</button>
+  </form>
+</section>
+{% endblock %}
