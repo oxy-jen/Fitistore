@@ -2640,6 +2640,11 @@ def test_product_cards_show_floating_cart_action_without_duplicate_text_actions(
     assert home.status_code == 200
     assert b'class="featured-products-grid"' in home.data
     assert b'class="product-marquee"' in home.data
+    cart_add_symbol_start = home.data.index(b'<symbol id="icon-cart-add"')
+    cart_add_symbol_end = home.data.index(b"</symbol>", cart_add_symbol_start)
+    cart_add_symbol = home.data[cart_add_symbol_start:cart_add_symbol_end]
+    assert b'stroke="#e52335"' in cart_add_symbol
+    assert b'fill="#e52335"' in cart_add_symbol
     assert home.data.count(b'class="marquee-group"') == 4
     featured_start = home.data.index(b'<section class="deal-strip featured-showcase" id="featured-picks">')
     featured_end = home.data.index(b"</section>", featured_start)
