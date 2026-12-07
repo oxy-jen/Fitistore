@@ -22,11 +22,11 @@
     </a>
     {% if crop_preview_image is defined %}<span class="product-image-crop-overlay" aria-hidden="true"><span class="product-image-crop-frame" data-crop-frame><span class="product-image-crop-handle is-top" data-crop-edge="top"></span><span class="product-image-crop-handle is-right" data-crop-edge="right"></span><span class="product-image-crop-handle is-bottom" data-crop-edge="bottom"></span><span class="product-image-crop-handle is-left" data-crop-edge="left"></span></span></span>{% endif %}
     {% if offer_can_quick_add %}
-      <button class="home-card-quick-add add-cart" type="button" data-compact-add data-product-id="{{ product.id }}" data-name="{{ product.name }}" aria-label="Add {{ product.name }} to cart" title="Add {{ product.name }} to cart"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></button>
+      <button class="home-card-quick-add product-image-quick-add add-cart" type="button" data-compact-add data-product-id="{{ product.id }}" data-name="{{ product.name }}" aria-label="Add {{ product.name }} to cart" title="Add {{ product.name }} to cart"><svg class="icon" aria-hidden="true"><use href="#icon-cart-add"></use></svg></button>
     {% elif product.display_stock_quantity > 0 %}
-      <a class="home-card-quick-add" href="{{ offer_url }}" aria-label="{{ 'Choose options for' if offer_requires_options else 'View offer details for' }} {{ product.name }}" title="{{ 'Choose options for' if offer_requires_options else 'View offer details for' }} {{ product.name }}"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></a>
+      <a class="home-card-quick-add product-image-quick-add" href="{{ offer_url }}" aria-label="{{ 'Choose options for' if offer_requires_options else 'View offer details for' }} {{ product.name }}" title="{{ 'Choose options for' if offer_requires_options else 'View offer details for' }} {{ product.name }}"><svg class="icon" aria-hidden="true"><use href="#icon-cart-add"></use></svg></a>
     {% else %}
-      <button class="home-card-quick-add" type="button" disabled aria-label="{{ product.name }} is out of stock" title="Out of stock"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></button>
+      <button class="home-card-quick-add product-image-quick-add" type="button" disabled aria-label="{{ product.name }} is out of stock" title="Out of stock"><svg class="icon" aria-hidden="true"><use href="#icon-cart-add"></use></svg></button>
     {% endif %}
   </div>
   <div class="offers-price-group">

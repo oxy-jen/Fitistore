@@ -1325,8 +1325,8 @@ def test_homepage_keeps_fresh_offers_and_sorts_by_highest_discount(client, app):
     assert offers.index(b"Variant Deal") < offers.index(b"Middle Deal")
     assert offers.index(b"Middle Deal") < offers.index(b"Plain Socks")
     assert b'class="offers-product-card home-quick-add-card"' in offers
-    assert b'class="home-card-quick-add add-cart" type="button" data-compact-add' in offers
-    assert b'<use href="#icon-cart"></use></svg></button>' in offers
+    assert b'class="home-card-quick-add product-image-quick-add add-cart" type="button" data-compact-add' in offers
+    assert b'<use href="#icon-cart-add"></use></svg></button>' in offers
     assert b'aria-label="Choose options for Variant Deal"' in offers
 
 
@@ -2592,7 +2592,7 @@ def test_sponsor_logo_schema_migrates_existing_scale_to_free_zoom():
         engine.dispose()
 
 
-def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(client, app):
+def test_product_cards_use_floating_cart_add_icon_on_home_and_shop(client, app):
     with app.app_context():
         category = Category.query.one()
         featured_product = Product(
@@ -2646,7 +2646,7 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
     featured_section = home.data[featured_start:featured_end]
     assert b"Featured home test product" in featured_section
     assert b'fresh-arrival-product-card home-quick-add-card' in home.data
-    assert b'class="home-card-quick-add add-cart"' in home.data
+    assert b'class="home-card-quick-add product-image-quick-add add-cart"' in home.data
     assert b'data-compact-add' in home.data
     assert b'aria-label="Add Featured home test product to cart"' in home.data
     assert b'class="home-shopping-shelves"' in home.data
@@ -2655,13 +2655,14 @@ def test_home_featured_cards_use_floating_quick_add_without_changing_shop_cards(
     popular_shelf = home.data[shelf_start:shelf_end]
     assert b"Featured home test product" in popular_shelf
     assert b'class="home-product-shelf-card home-quick-add-card"' in popular_shelf
-    assert b'<use href="#icon-cart"></use>' in popular_shelf
-    assert b'<a class="home-card-quick-add" href="/product/featured-options-home-test-product" aria-label="Choose options for Featured options home test product"' in home.data
+    assert b'<use href="#icon-cart-add"></use>' in popular_shelf
+    assert b'<a class="home-card-quick-add product-image-quick-add" href="/product/featured-options-home-test-product" aria-label="Choose options for Featured options home test product"' in home.data
     assert b"<span>Choose options</span>" not in featured_section
 
     shop_card = _shop_product_card(client, product_id)
     assert b"Add to Cart" in shop_card
-    assert b"data-compact-add" not in shop_card
+    assert b'class="home-card-quick-add product-image-quick-add add-cart"' in shop_card
+    assert b"data-compact-add" in shop_card
 
 
 def test_homepage_most_added_ranks_likes_before_cart_counts(client, app):

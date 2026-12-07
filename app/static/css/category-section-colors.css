@@ -324,31 +324,30 @@
 .home-market .home-quick-add-card .home-card-quick-add {
   position: absolute;
   z-index: 3;
-  top: .35rem;
+  top: auto;
   right: .35rem;
+  bottom: .35rem;
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   place-items: center;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: #252525;
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
+  background: transparent;
+  color: #202124;
   font-size: 0;
   line-height: 1;
   cursor: pointer;
   text-decoration: none;
-  transform-origin: top right;
-  transition: background-color .18s ease, transform .18s ease, box-shadow .18s ease;
+  transform-origin: bottom right;
+  transition: transform .18s ease;
 }
 
 .home-market .home-quick-add-card .home-card-quick-add > .icon {
   display: block;
-  width: 19px;
-  height: 19px;
+  width: 40px;
+  height: 40px;
 }
 
 .home-market > .promo-showcase .offers-product-image {
@@ -357,19 +356,20 @@
 
 .home-market > .promo-showcase .offers-product-image .home-card-quick-add {
   z-index: 5;
-  top: .4rem;
+  top: auto;
   right: .4rem;
-  width: 38px;
-  height: 38px;
-  background: #252525;
-  color: #fff;
-  box-shadow: 0 3px 9px rgba(0, 0, 0, .38);
+  bottom: .4rem;
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  color: #202124;
+  box-shadow: none;
   font-size: 0;
 }
 
 .home-market .home-quick-add-card .home-card-quick-add > .icon {
-  width: 19px;
-  height: 19px;
+  width: 40px;
+  height: 40px;
 }
 
 .home-market > .home-shopping-shelves {
@@ -491,13 +491,25 @@
   scroll-snap-align: start;
 }
 
-.home-product-shelf-image {
+.home-product-shelf-media {
   position: relative;
   display: grid;
+  width: 100%;
   height: 120px;
+  min-height: 120px;
   place-items: center;
   overflow: hidden;
   background: #f7f8f9;
+}
+
+.home-product-shelf-image {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
 }
 
 .home-product-shelf-image img {
@@ -509,8 +521,11 @@
 
 .home-product-shelf-badge {
   position: absolute;
-  right: .3rem;
-  bottom: .3rem;
+  top: .3rem;
+  left: .3rem;
+  right: auto;
+  bottom: auto;
+  width: fit-content;
   padding: .2rem .32rem;
   background: #e52335;
   color: #fff;
@@ -519,17 +534,18 @@
 }
 
 .home-product-shelf-card .home-card-quick-add {
-  top: .3rem;
+  top: auto;
   right: .3rem;
-  width: 32px;
-  height: 32px;
-  background: #fff;
+  bottom: .3rem;
+  width: 40px;
+  height: 40px;
+  background: transparent;
   color: #202124;
 }
 
 .home-product-shelf-card .home-card-quick-add > .icon {
-  width: 18px;
-  height: 18px;
+  width: 40px;
+  height: 40px;
 }
 
 .home-product-shelf-copy {
@@ -652,23 +668,21 @@
 
 .home-market .home-quick-add-card .home-card-quick-add:not(:disabled):hover {
   transform: scale(1.04);
-  background: #111;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, .28);
 }
 
 .home-market .home-quick-add-card .home-card-quick-add:disabled {
-  background: #68717b;
+  background: transparent;
   box-shadow: none;
   cursor: not-allowed;
 }
 
 .home-market .home-quick-add-card .home-card-quick-add:focus-visible {
-  outline: 3px solid #fff;
+  outline: 2px solid #202124;
   outline-offset: 2px;
 }
 
 .home-market .home-quick-add-card .home-card-quick-add.is-added {
-  background: #16834a;
+  transform: scale(1.04);
 }
 
 .home-market > .featured-showcase .product-marquee {
@@ -1409,8 +1423,9 @@
     width: clamp(138px, 39vw, 170px);
   }
 
-  .home-product-shelf-image {
+  .home-product-shelf-media {
     height: 128px;
+    min-height: 128px;
   }
 
   .storefront-quick-menu {

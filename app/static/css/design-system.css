@@ -139,6 +139,49 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
   background: var(--neu-surface-strong);
   box-shadow: var(--neu-inset-shadow);
 }
+.product-image-frame {
+  position: relative;
+}
+.product-image-frame > .product-image-link {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  text-decoration: none;
+}
+.product-image-quick-add {
+  position: absolute;
+  z-index: 5;
+  right: .35rem;
+  bottom: .35rem;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #202124;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform .18s ease;
+}
+.product-image-quick-add > .icon {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+.product-image-quick-add:not(:disabled):hover {
+  transform: scale(1.05);
+}
+.product-image-quick-add:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+}
 .checkout-fulfilment label,.account-order>div,.account-details>div,.review-receipt>div,.cart-line,.cart-item,.order-line,.tracking-event,.admin-stat,.table-wrap table td,.table-wrap table th {
   border-color: rgba(35,44,58,.09);
 }
