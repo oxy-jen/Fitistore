@@ -2,7 +2,7 @@
 /* MIT License, Copyright (c) seyed-mohsen-mousavi (SEYED) */
 
 body.has-fixed-site-header > main {
-  padding-top: 0;
+  padding-top: var(--site-header-height, 116px);
 }
 
 .skip-to-content {
@@ -32,10 +32,11 @@ body.has-fixed-site-header > main {
 
 .site-header.storefront-header,
 .upcoming-page-body .site-header.storefront-header {
-  position: sticky;
-  inset: auto;
-  top: 0;
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
   z-index: 1000;
+  box-sizing: border-box;
   display: grid;
   grid-template-areas:
     "brand utility"
@@ -54,6 +55,7 @@ body.has-fixed-site-header > main {
   background: #fff !important;
   box-shadow: 0 2px 7px rgba(24, 28, 38, .08) !important;
   color: #24252b;
+  font-family: Poppins, sans-serif;
   isolation: isolate;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -76,9 +78,10 @@ body.has-fixed-site-header > main {
   align-items: center;
   align-self: stretch;
   gap: .7rem;
-  padding-right: 1rem;
-  border-right: 1px solid #e6e7eb;
-  color: #282632;
+  padding: 0 1rem;
+  border-right: 0;
+  background: #008000;
+  color: #fff;
   text-decoration: none;
 }
 
@@ -98,6 +101,7 @@ body.has-fixed-site-header > main {
 
 .site-header.storefront-header > .brand .brand-copy strong {
   overflow: hidden;
+  color: #101010;
   font-size: 1.05rem;
   font-weight: 850;
   text-overflow: ellipsis;
@@ -106,7 +110,7 @@ body.has-fixed-site-header > main {
 
 .site-header.storefront-header > .brand .brand-copy small {
   overflow: hidden;
-  color: #6b6d76;
+  color: #e4ffe5;
   font-size: .68rem;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -122,7 +126,16 @@ body.has-fixed-site-header > main {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  border-bottom: 1px solid #e7e8ec;
+  padding: 0 .65rem;
+  border-bottom: 0;
+  background: #e52335;
+  color: #fff;
+}
+
+.site-header.storefront-header input,
+.site-header.storefront-header select,
+.site-header.storefront-header button {
+  font-family: inherit;
 }
 
 .site-header.storefront-header .header-utility-links,
@@ -142,7 +155,7 @@ body.has-fixed-site-header > main {
   align-items: center;
   gap: .35rem;
   padding: .2rem 0;
-  color: #373840;
+  color: #fff;
   font-size: .72rem;
   font-weight: 700;
   letter-spacing: .015em;
@@ -152,7 +165,8 @@ body.has-fixed-site-header > main {
 }
 
 .site-header.storefront-header .header-utility-links a:hover {
-  color: #087b3d;
+  color: #fff;
+  opacity: .8;
 }
 
 .site-header.storefront-header .header-utility-links a:focus-visible,
@@ -177,7 +191,7 @@ body.has-fixed-site-header > main {
 .site-header.storefront-header .header-contact-phone .icon {
   width: 15px;
   height: 15px;
-  color: #393a42;
+  color: #fff;
 }
 
 .site-header.storefront-header .header-utility-tools {
@@ -187,18 +201,18 @@ body.has-fixed-site-header > main {
 }
 
 .site-header.storefront-header .header-context-item {
-  color: #17191d;
+  color: #fff;
   font-size: .75rem;
   font-weight: 650;
   white-space: nowrap;
 }
 
 .site-header.storefront-header .header-context-item[aria-label="Store currency"] {
-  color: #e52335;
+  color: #fff;
 }
 
 .site-header.storefront-header .header-context-item[lang="en"] {
-  color: #087b3d;
+  color: #fff;
 }
 
 .site-header.storefront-header .header-account-slot {
@@ -231,7 +245,7 @@ body.has-fixed-site-header > main {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: #292a31;
+  color: #fff;
   font-size: .74rem;
   font-weight: 750;
   text-decoration: none;
@@ -241,9 +255,10 @@ body.has-fixed-site-header > main {
 
 .site-header.storefront-header .nav-profile-account-link:hover,
 .site-header.storefront-header .nav-profile-guest:hover {
-  color: #087b3d;
+  color: #fff;
   background: transparent;
   box-shadow: none;
+  opacity: .8;
 }
 
 .site-header.storefront-header .nav-profile-avatar {
@@ -273,7 +288,7 @@ body.has-fixed-site-header > main {
   place-items: center;
   padding: .25rem;
   border-radius: 5px;
-  color: #393a42;
+  color: #fff;
   cursor: pointer;
   list-style: none;
 }
@@ -284,8 +299,8 @@ body.has-fixed-site-header > main {
 
 .site-header.storefront-header .nav-profile-options > summary:hover,
 .site-header.storefront-header .nav-profile-options[open] > summary {
-  background: #eef7f1;
-  color: #087b3d;
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
 }
 
 .site-header.storefront-header .nav-profile-menu {
@@ -636,6 +651,10 @@ body.has-fixed-site-header > main {
 }
 
 @media (max-width: 760px) {
+  :root {
+    --site-header-height: 142px;
+  }
+
   .site-header.storefront-header,
   .upcoming-page-body .site-header.storefront-header {
     grid-template-areas:

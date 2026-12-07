@@ -103,7 +103,9 @@ def test_homepage_renders(client):
     assert b'name="category_group"' in home_header
     assert b'<button class="header-shop-search-submit" type="submit"' in home_header
     assert b'<form class="market-search"' not in rv.data
-    assert b"storefront-header.css?v=two-row-storefront-header-20261203-v3" in rv.data
+    assert b"storefront-header.css?v=storefront-fixed-poppins-red-20261207-v1" in rv.data
+    assert b"fonts.googleapis.com/css2?family=Poppins" in rv.data
+    assert b'class="has-fixed-site-header"' in rv.data
     assert b"Shop Smart." in rv.data
     assert b"Black Friday" in rv.data
     assert rv.data.count(b"data-home-banner-slide") == 4
@@ -150,8 +152,11 @@ def test_shared_header_renders_on_non_public_pages(client, path):
 def test_storefront_header_uses_fity_brand_colors(client):
     styles = client.get("/static/css/storefront-header.css").data
 
-    assert b"background: #087b3d" in styles
-    assert b"color: #e52335" in styles
+    assert b"position: fixed;" in styles
+    assert b"background: #008000" in styles
+    assert b"background: #e52335" in styles
+    assert b"font-family: Poppins, sans-serif" in styles
+    assert b"padding-top: var(--site-header-height, 116px)" in styles
     assert re.search(
         rb"\.site-header\.storefront-header \.header-utility-bar\s*\{[^}]*z-index:\s*2;",
         styles,

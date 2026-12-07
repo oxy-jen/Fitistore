@@ -36,7 +36,10 @@
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/mainLogo-160.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/pwa/apple-touch-icon.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=jumia-banner-width-v2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=jumia-banner-width-v2">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/cookie-notice.css') }}?v=cookie-notice-20261127-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loading-skeletons.css') }}?v=fity-loading-skeletons-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design-system.css') }}?v=product-purchase-actions-v1">
@@ -49,9 +52,6 @@
   {# Socket.IO is loaded on demand by the support chat scripts. #}
   {% endif %}
   {% if request.endpoint == 'support_admin.knowledge' %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/support-knowledge.css') }}?v=support-knowledge-trainer-header-v5">
   {% endif %}
   {% if request.endpoint == 'customer.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-account-profile.css') }}?v=customer-account-mobile-nav-20261204-v10">{% endif %}
@@ -62,7 +62,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=glass-logo-showcase-v3">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=horizontal-carousel-dots-v1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=two-row-storefront-header-20261203-v3">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=storefront-fixed-poppins-red-20261207-v1">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-showcase-compact-glass-v1">{% endif %}
   {% if request.endpoint == 'public.contact' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/contact-page.css') }}?v=contact-uiverse-chat-v3"><link rel="stylesheet" href="{{ url_for('static', filename='css/contact-live-chat-card.css') }}?v=contact-uiverse-chat-v1">{% endif %}
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/design-studio.css') }}?v=20261127-live-catalogue-v3">{% endif %}
@@ -99,7 +99,7 @@
   {% if request.endpoint and request.endpoint.startswith('design_studio.') %}<script defer src="{{ url_for('static', filename='js/design-studio-editor.js') }}?v=20261201-quick-add-visibility-v1"></script>{% endif %}
   {% if not focused_support_agent and design_studio_designs and (design_studio_designs.storefront_banner or design_studio_designs.storefront_section) %}<script defer src="{{ url_for('static', filename='js/design-studio-storefront.js') }}?v=20261126"></script>{% endif %}
 </head>
-<body{% if request.endpoint == 'public.upcoming' %} class="upcoming-page-body{% if focused_support_agent %} focused-support-agent{% endif %}"{% elif request.endpoint == 'customer.dashboard' %} class="customer-account-body{% if focused_support_agent %} focused-support-agent{% endif %}"{% elif focused_support_agent %} class="focused-support-agent"{% endif %}>
+<body class="{% if request.endpoint == 'public.upcoming' %}upcoming-page-body {% elif request.endpoint == 'customer.dashboard' %}customer-account-body {% endif %}{% if focused_support_agent %}focused-support-agent{% else %}has-fixed-site-header{% endif %}">
 <a class="skip-to-content" href="#main-content">Skip to content</a>
 <div class="fity-navigation-skeleton" data-fity-navigation-skeleton hidden aria-hidden="true">
   <div class="fity-navigation-skeleton__inner">
