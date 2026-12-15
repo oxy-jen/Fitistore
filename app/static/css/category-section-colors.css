@@ -625,19 +625,75 @@
   align-content: center;
   justify-items: center;
   gap: .12rem;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: .38rem .18rem;
   color: #343a40;
   text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+  transition: color .22s ease, background-color .22s ease, transform .22s ease;
 }
 
 .storefront-quick-menu-link:hover,
 .storefront-quick-menu-link:focus-visible {
   background: #f5f6f7;
   color: #d71935;
+  transform: translateX(-2px);
+  outline: none;
 }
 
 .storefront-quick-menu-link > .icon {
   width: 20px;
   height: 20px;
+}
+
+.storefront-quick-menu-link.support-link {
+  color: #fff;
+  background: #df172c;
+}
+
+.storefront-quick-menu-link.support-link > .fa-kakao-talk {
+  display: inline-flex;
+  width: 21px;
+  height: 21px;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  line-height: 1;
+  transition: transform .28s cubic-bezier(.2,.75,.25,1);
+}
+
+.storefront-quick-menu-link.support-link > .fa-kakao-talk svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.storefront-quick-menu-link.support-link .storefront-quick-menu-label {
+  max-width: 48px;
+  font-size: .48rem;
+  line-height: 1.05;
+  text-align: center;
+  white-space: normal;
+}
+
+.storefront-quick-menu-link.support-link:hover,
+.storefront-quick-menu-link.support-link:focus-visible {
+  color: #fff;
+  background: #c91527;
+  box-shadow: inset 3px 0 0 #fff;
+  transform: translateX(-4px);
+}
+
+.storefront-quick-menu-link.support-link:hover > .fa-kakao-talk,
+.storefront-quick-menu-link.support-link:focus-visible > .fa-kakao-talk {
+  transform: rotate(-5deg) scale(1.12);
 }
 
 .storefront-quick-menu-label {

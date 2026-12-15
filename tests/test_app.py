@@ -37,10 +37,11 @@ def client(app):
 def test_support_launcher_uses_chat_icon_and_label(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert b'data-support-launcher aria-expanded="false" aria-controls="fity-support-panel"' in response.data
-    assert b'<span class="fity-support-icon" aria-hidden="true">' in response.data
-    assert b'<svg viewBox="0 0 24 24"' in response.data
-    assert b'<span class="fity-support-label">Chat with us</span>' in response.data
+    assert b'data-support-launcher' in response.data
+    assert b'aria-expanded="false"' in response.data
+    assert b'aria-controls="fity-support-panel"' in response.data
+    assert b'fa-brands fa-kakao-talk' in response.data
+    assert b'<span class="storefront-quick-menu-label">Chat with us</span>' in response.data
 
 def test_waiting_support_loader_uses_accessible_triangle_animation(client):
     response = client.get("/")
@@ -144,7 +145,9 @@ def test_homepage_renders(client):
     assert b"Manage featured products" not in rv.data
     assert b"Manage category images" not in rv.data
     assert b'class="storefront-quick-menu" aria-label="Quick links"' in rv.data
-    assert b'data-quick-support aria-label="Open customer support messages"' in rv.data
+    assert b'data-support-launcher data-quick-support aria-expanded="false" aria-controls="fity-support-panel"' in rv.data
+    assert b'fa-brands fa-kakao-talk' in rv.data
+    assert b'Chat with us' in rv.data
     assert b'href="/shop?sort=price-low"' in rv.data
     assert rv.data.index(b'id="upcoming-strip"') < rv.data.index(b'id="mamba-collection"')
     category_start = rv.data.index(

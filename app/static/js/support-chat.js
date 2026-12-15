@@ -4,7 +4,7 @@
   const root = document.querySelector('[data-support-widget]');
   if (!root) return;
 
-  const launcher = root.querySelector('[data-support-launcher]');
+  const launcher = document.querySelector('[data-support-launcher]');
   const panel = root.querySelector('[data-support-panel]');
   const closeButton = root.querySelector('[data-support-close]');
   const closeConfirm = root.querySelector('[data-support-close-confirm]');

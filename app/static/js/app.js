@@ -413,8 +413,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 
   document.querySelectorAll('[data-quick-support]').forEach(link=>{
     link.addEventListener('click',event=>{
-      const launcher=document.querySelector('[data-support-widget] [data-support-launcher]');
+      const launcher=document.querySelector('[data-support-launcher]');
       if(!launcher)return;
+      if(link===launcher)return;
       event.preventDefault();
       launcher.click();
     });
