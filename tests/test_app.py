@@ -34,12 +34,13 @@ def app():
 def client(app):
     return app.test_client()
 
-def test_support_launcher_uses_accessible_messages_button(client):
+def test_support_launcher_uses_chat_icon_and_label(client):
     response = client.get("/")
     assert response.status_code == 200
     assert b'data-support-launcher aria-expanded="false" aria-controls="fity-support-panel"' in response.data
-    assert b'<span class="fity-support-icon" aria-hidden="true">\xf0\x9f\x92\xac</span>' in response.data
-    assert b'<span class="fity-support-label">Messages</span>' in response.data
+    assert b'<span class="fity-support-icon" aria-hidden="true">' in response.data
+    assert b'<svg viewBox="0 0 24 24"' in response.data
+    assert b'<span class="fity-support-label">Chat with us</span>' in response.data
 
 def test_waiting_support_loader_uses_accessible_triangle_animation(client):
     response = client.get("/")

@@ -40,99 +40,78 @@ MIT License, Copyright (c) elijahgummer (Elijah W Gummer), elijahgummer (Elijah 
   left: var(--support-launcher-left, auto);
   bottom: var(--support-launcher-bottom);
   display: flex;
-  width: var(--support-launcher-size);
-  min-width: var(--support-launcher-size);
+  width: min(180px, calc(100vw - 32px));
+  min-width: 180px;
   height: var(--support-launcher-size);
   max-width: min(180px, calc(100vw - 32px));
   align-items: center;
   justify-content: center;
-  padding: 0;
+  gap: 9px;
+  padding: 0 16px;
   border: 0;
   border-radius: 60px !important;
-  color: #777;
-  background: #fff;
+  color: #fff;
+  background: var(--support-red);
   box-shadow: 0 10px 25px rgba(0, 0, 0, .1) !important;
   cursor: pointer !important;
   font: inherit;
   white-space: nowrap;
   isolation: isolate;
-  transition: width .5s ease, box-shadow .5s ease;
+  transition: background .2s ease, box-shadow .2s ease, transform .2s ease;
 }
 
 .fity-support-launcher::before,
 .fity-support-launcher::after {
-  position: absolute;
-  border-radius: 60px !important;
-  background: linear-gradient(45deg, #56CCF2, #2F80ED);
-  content: "";
-  pointer-events: none;
-}
-
-.fity-support-launcher::before {
-  inset: 0;
-  opacity: 0;
-  transition: opacity .5s ease;
-}
-
-.fity-support-launcher::after {
-  top: 10px;
-  width: 100%;
-  height: 100%;
-  z-index: -1;
-  filter: blur(15px);
-  opacity: 0;
-  transition: opacity .5s ease;
+  display: none;
 }
 
 .fity-support-launcher:hover,
 .fity-support-launcher:focus-visible {
-  width: min(180px, calc(100vw - 32px));
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0) !important;
-}
-
-.fity-support-launcher:hover::before,
-.fity-support-launcher:focus-visible::before {
-  opacity: 1;
-}
-
-.fity-support-launcher:hover::after,
-.fity-support-launcher:focus-visible::after {
-  opacity: .5;
+  background: #c91527;
+  box-shadow: 0 10px 25px rgba(229, 35, 53, .24) !important;
+  transform: translateY(-2px);
 }
 
 .fity-support-icon {
   position: relative;
   z-index: 1;
-  color: #777;
-  font-size: 1.75em;
-  line-height: 1;
-  transition: transform .5s, color .5s;
-  transition-delay: .25s;
+  display: inline-flex;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  color: currentColor;
+}
+
+.fity-support-icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .fity-support-label {
-  position: absolute;
+  position: relative;
   z-index: 1;
-  color: #fff;
-  font-size: 1.1em;
-  text-transform: uppercase;
-  letter-spacing: .1em;
-  transform: scale(0);
-  transition: transform .5s;
-  transition-delay: 0s;
+  color: currentColor;
+  font-size: .96em;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .01em;
 }
 
 .fity-support-launcher:hover .fity-support-icon,
 .fity-support-launcher:focus-visible .fity-support-icon {
-  transform: scale(0);
   color: #fff;
-  transition-delay: 0s;
 }
 
 .fity-support-launcher:hover .fity-support-label,
 .fity-support-launcher:focus-visible .fity-support-label {
-  transform: scale(1);
-  transition-delay: .25s;
+  color: #fff;
 }
 
 body#fity-site .fity-support .fity-support-launcher {
