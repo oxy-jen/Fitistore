@@ -242,8 +242,6 @@ document.addEventListener('DOMContentLoaded',()=>{
     const previous=banner.querySelector('[data-home-banner-previous]');
     const next=banner.querySelector('[data-home-banner-next]');
     const dots=Array.from(banner.querySelectorAll('[data-home-banner-dot]'));
-    const toggle=banner.querySelector('[data-home-banner-toggle]');
-    const toggleLabel=toggle?.querySelector('[data-home-banner-toggle-label]');
     const updateBannerLayout=()=>{
       const activeSlide=slides.find(slide=>slide.classList.contains('is-active'));
       const selectedHeight=Number(activeSlide?.dataset.bannerHeight);
@@ -272,17 +270,16 @@ document.addEventListener('DOMContentLoaded',()=>{
       window.addEventListener('resize',updateBannerLayout,{passive:true});
     }
     updateBannerLayout();
-    if(slides.length<2||!previous||!next||dots.length!==slides.length||!toggle||!toggleLabel)return;
+    if(slides.length<2||!previous||!next||dots.length!==slides.length)return;
     const interval=Math.max(5000,Number(banner.dataset.interval)||7500);
     let activeIndex=0;
     let timer=0;
-    let userPaused=false;
     let hoverPaused=false;
     let focusPaused=false;
     const schedule=()=>{
       window.clearTimeout(timer);
       timer=0;
-      if(reducedMotion||userPaused||hoverPaused||focusPaused||document.hidden)return;
+      if(reducedMotion||hoverPaused||focusPaused||document.hidden)return;
       timer=window.setTimeout(()=>show(activeIndex+1),interval);
     };
     const show=index=>{
@@ -301,19 +298,9 @@ document.addEventListener('DOMContentLoaded',()=>{
       });
       schedule();
     };
-    const updatePauseControl=()=>{
-      toggleLabel.textContent=userPaused?'Play':'Pause';
-      toggle.setAttribute('aria-label',userPaused?'Resume banner rotation':'Pause banner rotation');
-      toggle.setAttribute('aria-pressed',String(userPaused));
-    };
     previous.addEventListener('click',()=>show(activeIndex-1));
     next.addEventListener('click',()=>show(activeIndex+1));
     dots.forEach((dot,dotIndex)=>dot.addEventListener('click',()=>show(dotIndex)));
-    toggle.addEventListener('click',()=>{
-      userPaused=!userPaused;
-      updatePauseControl();
-      schedule();
-    });
     banner.addEventListener('pointerenter',event=>{
       if(event.pointerType!=='mouse'&&event.pointerType!=='pen')return;
       hoverPaused=true;
@@ -334,8 +321,6 @@ document.addEventListener('DOMContentLoaded',()=>{
       schedule();
     });
     document.addEventListener('visibilitychange',schedule);
-    if(reducedMotion)toggle.hidden=true;
-    updatePauseControl();
     show(activeIndex);
   });
   document.querySelectorAll('[data-footer-rotator]').forEach(rotator=>{

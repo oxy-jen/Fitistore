@@ -41,7 +41,16 @@ def test_support_launcher_uses_chat_icon_and_label(client):
     assert b'aria-expanded="false"' in response.data
     assert b'aria-controls="fity-support-panel"' in response.data
     assert b'fa-brands fa-kakao-talk' in response.data
-    assert b'<span class="storefront-quick-menu-label">Chat with us</span>' in response.data
+    assert b'<span class="storefront-quick-menu-label">Support</span>' in response.data
+    assert b'Chat with an agent' in response.data
+
+def test_banner_has_no_pause_control_and_footer_uses_brand_icons(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'data-home-banner-toggle' not in response.data
+    assert b'fa-whatsapp' in response.data
+    assert b'fa-facebook-f' in response.data
+    assert b'fa-tiktok' in response.data
 
 def test_waiting_support_loader_uses_accessible_triangle_animation(client):
     response = client.get("/")
@@ -133,9 +142,9 @@ def test_homepage_renders(client):
     assert b"images/home-banner/home2banner.webp" in rv.data
     assert b"images/home-banner/home3banner.webp" in rv.data
     assert b"data-home-banner-next" in rv.data
-    assert b"data-home-banner-toggle" in rv.data
-    assert b"home-banner-pause-icon" in rv.data
-    assert b"home-banner-play-icon" in rv.data
+    assert b"data-home-banner-toggle" not in rv.data
+    assert b"home-banner-pause-icon" not in rv.data
+    assert b"home-banner-play-icon" not in rv.data
     assert b'home-banner-action-short">Track</span>' in rv.data
     assert b"data-share-facebook" not in rv.data
     assert b"data-share-native" not in rv.data
@@ -147,7 +156,7 @@ def test_homepage_renders(client):
     assert b'class="storefront-quick-menu" aria-label="Quick links"' in rv.data
     assert b'data-support-launcher data-quick-support aria-expanded="false" aria-controls="fity-support-panel"' in rv.data
     assert b'fa-brands fa-kakao-talk' in rv.data
-    assert b'Chat with us' in rv.data
+    assert b'<span class="storefront-quick-menu-label">Support</span>' in rv.data
     assert b'href="/shop?sort=price-low"' in rv.data
     assert rv.data.index(b'id="upcoming-strip"') < rv.data.index(b'id="mamba-collection"')
     category_start = rv.data.index(
