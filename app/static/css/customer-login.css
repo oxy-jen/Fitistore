@@ -340,9 +340,9 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 .fity-login-switch {
   position: relative;
   display: inline-flex;
-  width: 44px;
-  height: 24px;
-  flex: 0 0 44px;
+  width: 48px;
+  height: 28px;
+  flex: 0 0 48px;
   align-items: center;
 }
 
@@ -350,40 +350,52 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
   position: absolute;
   z-index: 1;
   inset: 0;
-  width: 44px;
-  height: 24px;
+  width: 48px;
+  height: 28px;
+  min-width: 48px;
+  min-height: 28px;
+  max-width: 48px;
+  max-height: 28px;
   margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
   opacity: 0;
+  appearance: none;
   cursor: pointer;
 }
 
 .fity-login-switch > span {
   position: relative;
   display: block;
-  width: 44px;
-  height: 24px;
-  border: 1px solid #cbd1d6;
-  border-radius: 999px;
-  background: #e8ebed;
-  transition: background-color .2s, border-color .2s;
+  width: 48px;
+  height: 28px;
+  border: 1px solid #c3c9d0;
+  border-radius: 999px !important;
+  background: #e6e9ed;
+  box-shadow: inset 0 1px 2px rgba(17, 25, 39, .08);
+  transition: background-color .22s ease, border-color .22s ease, box-shadow .22s ease;
 }
 
 .fity-login-switch > span::after {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+  top: 4px;
+  left: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50% !important;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .22);
+  box-shadow: 0 2px 5px rgba(17, 25, 39, .24);
   content: "";
-  transition: transform .2s;
+  transition: transform .22s cubic-bezier(.4, 0, .2, 1), box-shadow .22s ease;
 }
 
 .fity-login-switch input:checked + span {
   border-color: var(--login-green);
   background: var(--login-green);
+  box-shadow: inset 0 1px 2px rgba(17, 25, 39, .12), 0 2px 7px rgba(26, 145, 91, .18);
 }
 
 .fity-login-switch input[name="marketing_opt_in"]:checked + span {
@@ -393,11 +405,32 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 
 .fity-login-switch input:checked + span::after {
   transform: translateX(20px);
+  box-shadow: 0 2px 6px rgba(17, 25, 39, .28);
 }
 
 .fity-login-switch input:focus-visible + span {
-  outline: 3px solid rgba(23, 25, 29, .45);
-  outline-offset: 3px;
+  outline: 3px solid rgba(23, 25, 29, .28);
+  outline-offset: 4px;
+}
+
+.fity-login-switch input:not(:disabled):hover + span {
+  border-color: #9aa4ae;
+}
+
+.fity-login-switch input:not(:disabled):checked:hover + span {
+  border-color: var(--login-green);
+}
+
+body#fity-site .fity-login-switch input {
+  border-radius: 0 !important;
+}
+
+body#fity-site .fity-login-switch > span {
+  border-radius: 999px !important;
+}
+
+body#fity-site .fity-login-switch > span::after {
+  border-radius: 50% !important;
 }
 
 .account-page .fity-login-form .fity-login-submit {
