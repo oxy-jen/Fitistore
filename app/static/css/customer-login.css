@@ -340,9 +340,9 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 .fity-login-switch {
   position: relative;
   display: inline-flex;
-  width: 48px;
-  height: 28px;
-  flex: 0 0 48px;
+  width: 50px;
+  height: 30px;
+  flex: 0 0 50px;
   align-items: center;
 }
 
@@ -350,12 +350,12 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
   position: absolute;
   z-index: 1;
   inset: 0;
-  width: 48px;
-  height: 28px;
-  min-width: 48px;
-  min-height: 28px;
-  max-width: 48px;
-  max-height: 28px;
+  width: 50px;
+  height: 30px;
+  min-width: 50px;
+  min-height: 30px;
+  max-width: 50px;
+  max-height: 30px;
   margin: 0;
   padding: 0 !important;
   border: 0 !important;
@@ -367,57 +367,57 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
   cursor: pointer;
 }
 
-.fity-login-switch > span {
+.fity-login-switch-track {
   position: relative;
   display: block;
-  width: 48px;
-  height: 28px;
-  border: 1px solid #c3c9d0;
+  width: 50px;
+  height: 30px;
+  border: 1px solid #bcc4cc;
   border-radius: 999px !important;
-  background: #e6e9ed;
-  box-shadow: inset 0 1px 2px rgba(17, 25, 39, .08);
+  background: #d9dde2;
+  box-shadow: inset 0 2px 4px rgba(17, 25, 39, .10);
+  overflow: hidden;
   transition: background-color .22s ease, border-color .22s ease, box-shadow .22s ease;
 }
 
-.fity-login-switch > span::after {
+.fity-login-switch-thumb {
   position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 18px;
-  height: 18px;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
   border-radius: 50% !important;
   background: #fff;
-  box-shadow: 0 2px 5px rgba(17, 25, 39, .24);
-  content: "";
+  box-shadow: 0 2px 6px rgba(17, 25, 39, .28);
   transition: transform .22s cubic-bezier(.4, 0, .2, 1), box-shadow .22s ease;
 }
 
-.fity-login-switch input:checked + span {
+.fity-login-switch input:checked + .fity-login-switch-track {
   border-color: var(--login-green);
   background: var(--login-green);
   box-shadow: inset 0 1px 2px rgba(17, 25, 39, .12), 0 2px 7px rgba(26, 145, 91, .18);
 }
 
-.fity-login-switch input[name="marketing_opt_in"]:checked + span {
+.fity-login-switch input[name="marketing_opt_in"]:checked + .fity-login-switch-track {
   border-color: var(--login-red);
   background: var(--login-red);
 }
 
-.fity-login-switch input:checked + span::after {
+.fity-login-switch input:checked + .fity-login-switch-track .fity-login-switch-thumb {
   transform: translateX(20px);
   box-shadow: 0 2px 6px rgba(17, 25, 39, .28);
 }
 
-.fity-login-switch input:focus-visible + span {
+.fity-login-switch input:focus-visible + .fity-login-switch-track {
   outline: 3px solid rgba(23, 25, 29, .28);
   outline-offset: 4px;
 }
 
-.fity-login-switch input:not(:disabled):hover + span {
+.fity-login-switch input:not(:disabled):hover + .fity-login-switch-track {
   border-color: #9aa4ae;
 }
 
-.fity-login-switch input:not(:disabled):checked:hover + span {
+.fity-login-switch input:not(:disabled):checked:hover + .fity-login-switch-track {
   border-color: var(--login-green);
 }
 
@@ -425,11 +425,11 @@ body#fity-site .fity-login-switch input {
   border-radius: 0 !important;
 }
 
-body#fity-site .fity-login-switch > span {
+body#fity-site .fity-login-switch-track {
   border-radius: 999px !important;
 }
 
-body#fity-site .fity-login-switch > span::after {
+body#fity-site .fity-login-switch-thumb {
   border-radius: 50% !important;
 }
 
@@ -546,8 +546,8 @@ body#fity-site .fity-login-switch > span::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fity-login-switch > span,
-  .fity-login-switch > span::after,
+  .fity-login-switch-track,
+  .fity-login-switch-thumb,
   .account-page .fity-login-form .fity-login-submit {
     transition: none;
   }

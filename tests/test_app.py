@@ -10388,7 +10388,7 @@ def test_customer_login_brand_layout_places_google_consents_before_google_button
     assert b'for="customer-login-email">Email address</label>' in response.data
     assert response.data.count(b"I agree to <a") == 2
     assert b"Email me offers" in response.data
-    assert b"login-toggle-radius-v8" in response.data
+    assert b"login-toggle-pill-v9" in response.data
     assert response.data.index(b'fity-login-google-consents') < response.data.index(b'class="g_id_signin"')
     assert b'aria-label="Google sign-in preferences"' in response.data
 
@@ -10404,11 +10404,11 @@ def test_customer_login_brand_layout_places_google_consents_before_google_button
     assert b"transform: translateY(-50%) scale(.8)" in stylesheet
     assert b"outline: none" in stylesheet
     assert b"cubic-bezier(.4, 0, .2, 1)" in stylesheet
-    assert b"width: 48px" in stylesheet
-    assert b"height: 28px" in stylesheet
+    assert b"width: 50px" in stylesheet
+    assert b"height: 30px" in stylesheet
     assert b"border-radius: 999px !important" in stylesheet
     assert b"border-radius: 50% !important" in stylesheet
-    assert b"body#fity-site .fity-login-switch > span" in stylesheet
+    assert b"body#fity-site .fity-login-switch-track" in stylesheet
     assert b".account-page .fity-login-form .fity-login-submit" in stylesheet
     assert b".fity-login-panel .g_id_signin > div" in stylesheet
 
