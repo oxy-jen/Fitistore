@@ -340,9 +340,9 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 .fity-login-switch {
   position: relative;
   display: inline-flex;
-  width: 50px;
+  width: 52px;
   height: 30px;
-  flex: 0 0 50px;
+  flex: 0 0 52px;
   align-items: center;
 }
 
@@ -350,11 +350,11 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
   position: absolute;
   z-index: 1;
   inset: 0;
-  width: 50px;
+  width: 52px;
   height: 30px;
-  min-width: 50px;
+  min-width: 52px;
   min-height: 30px;
-  max-width: 50px;
+  max-width: 52px;
   max-height: 30px;
   margin: 0;
   padding: 0 !important;
@@ -370,20 +370,20 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 .fity-login-switch-track {
   position: relative;
   display: block;
-  width: 50px;
+  width: 52px;
   height: 30px;
-  border: 1px solid #bcc4cc;
+  border: 0;
   border-radius: 999px !important;
-  background: #d9dde2;
-  box-shadow: inset 0 2px 4px rgba(17, 25, 39, .10);
+  background: var(--login-red);
+  box-shadow: inset 0 1px 2px rgba(17, 25, 39, .12), 0 2px 6px rgba(196, 33, 48, .18);
   overflow: hidden;
   transition: background-color .22s ease, border-color .22s ease, box-shadow .22s ease;
 }
 
 .fity-login-switch-thumb {
   position: absolute;
-  top: 3px;
-  left: 3px;
+  top: 4px;
+  left: 4px;
   width: 22px;
   height: 22px;
   border-radius: 50% !important;
@@ -393,18 +393,12 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 }
 
 .fity-login-switch input:checked + .fity-login-switch-track {
-  border-color: var(--login-green);
   background: var(--login-green);
   box-shadow: inset 0 1px 2px rgba(17, 25, 39, .12), 0 2px 7px rgba(26, 145, 91, .18);
 }
 
-.fity-login-switch input[name="marketing_opt_in"]:checked + .fity-login-switch-track {
-  border-color: var(--login-red);
-  background: var(--login-red);
-}
-
 .fity-login-switch input:checked + .fity-login-switch-track .fity-login-switch-thumb {
-  transform: translateX(20px);
+  transform: translateX(22px);
   box-shadow: 0 2px 6px rgba(17, 25, 39, .28);
 }
 
@@ -414,11 +408,11 @@ MIT License, Copyright (c) alexruix (Alex Ruiz) */
 }
 
 .fity-login-switch input:not(:disabled):hover + .fity-login-switch-track {
-  border-color: #9aa4ae;
+  filter: brightness(.97);
 }
 
 .fity-login-switch input:not(:disabled):checked:hover + .fity-login-switch-track {
-  border-color: var(--login-green);
+  filter: brightness(.97);
 }
 
 body#fity-site .fity-login-switch input {
