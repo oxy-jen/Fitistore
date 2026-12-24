@@ -58,7 +58,7 @@
   {% if request.endpoint == 'customer.dashboard' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-account-profile.css') }}?v=customer-account-mobile-nav-20261204-v10">{% endif %}
   {% if request.endpoint in ['customer.notifications', 'admin.customer_notifications'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-notifications.css') }}?v=customer-notifications-v1">{% endif %}
   {% if request.endpoint in ['public.referrals', 'customer.dashboard'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/referrals.css') }}?v=referral-share-steps-20261204-v1">{% endif %}
-  {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=login-toggle-red-green-v10">{% endif %}
+  {% if request.endpoint == 'customer.login' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/customer-login.css') }}?v=login-toggle-reference-v11">{% endif %}
 {% if request.endpoint in ['customer.login', 'customer.verify_code'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/verification-code-loader.css') }}?v=otp-code-ui-20261127-v1">{% endif %}
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=media-popup-clean-20261207-v2">
