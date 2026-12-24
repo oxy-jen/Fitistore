@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   const header = document.querySelector('.site-header.storefront-header');
   const nav = header?.querySelector('#nav');
+  const more = nav?.querySelector('[data-nav-more]');
   const menu = header?.querySelector('[data-category-mega-menu]');
   const trigger = header?.querySelector('[data-category-menu-trigger]');
   const backdrop = document.querySelector('[data-category-menu-backdrop]');
@@ -48,8 +49,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function openForCategory(event) {
     const link = event.target.closest('[data-category-menu-group]');
-    if (link && nav.contains(link)) openMenu(link.dataset.categoryMenuGroup);
+    if (
+      link
+      && nav.contains(link)
+      && !link.closest('.nav-more-menu')
+      && !nav.classList.contains('nav-more-open')
+    ) {
+      openMenu(link.dataset.categoryMenuGroup);
+    }
   }
+
+  more?.addEventListener('toggle', () => {
+    if (more.open) closeMenu();
+  });
 
   trigger.addEventListener('pointerenter', () => {
     triggerOpenedByHover = true;

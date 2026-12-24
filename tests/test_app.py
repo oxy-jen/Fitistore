@@ -223,6 +223,16 @@ def test_storefront_header_uses_fity_brand_colors(client):
     )
     assert b"#5b2ee8" not in styles
     assert b"#5127d8" not in styles
+    assert b".nav.nav-more-open" in styles
+    assert b"overflow: visible !important" in styles
+
+
+def test_category_menu_ignores_more_menu_links(client):
+    script = client.get("/static/js/category-mega-menu.js").data
+
+    assert b"!link.closest('.nav-more-menu')" in script
+    assert b"!nav.classList.contains('nav-more-open')" in script
+    assert b"if (more.open) closeMenu()" in script
 
 
 def test_global_ui_uses_flat_five_pixel_radius(client):

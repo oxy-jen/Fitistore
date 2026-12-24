@@ -520,6 +520,12 @@ body#fity-site .site-header.storefront-header .header-notifications-link.has-unr
   overflow: hidden;
 }
 
+.site-header.storefront-header .header-shopping-row > .nav.nav-more-open {
+  position: relative;
+  z-index: 1300;
+  overflow: visible !important;
+}
+
 .site-header.storefront-header .header-shopping-row > .nav > a,
 .site-header.storefront-header .header-shopping-row > .nav > .nav-more > summary {
   display: inline-flex !important;
@@ -581,7 +587,7 @@ body#fity-site .site-header.storefront-header .header-notifications-link.has-unr
   position: absolute;
   top: calc(100% + .35rem);
   right: 0;
-  z-index: 1200;
+  z-index: 1300;
   display: grid;
   min-width: 190px;
   gap: .15rem;
