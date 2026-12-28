@@ -67,7 +67,7 @@
   {% if request.endpoint == 'public.home' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/premium-section.css') }}?v=premium-section-eight-card-two-rows-v5">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=notifications-clean-bell-v4">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/category-mega-menu.css') }}?v=category-mega-menu-v2">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-quick-menu.css') }}?v=compact-fixed-v8">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-quick-menu.css') }}?v=mobile-footer-quick-menu-v1">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-showcase-compact-glass-v1">{% endif %}
   {% if request.endpoint == 'public.track_order' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/delivery-truck-loader.css') }}?v=delivery-truck-uiverse-v1">{% endif %}
   {% if request.endpoint == 'public.contact' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/contact-page.css') }}?v=contact-uiverse-chat-v3"><link rel="stylesheet" href="{{ url_for('static', filename='css/contact-live-chat-card.css') }}?v=contact-uiverse-chat-v1">{% endif %}
@@ -473,6 +473,7 @@
 {% endif %}
 {% if not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin') %}
 {% include "partials/storefront_quick_menu.html" %}
+<script defer src="{{ url_for('static', filename='js/storefront-quick-menu.js') }}?v=mobile-footer-quick-menu-v1"></script>
 {% include "partials/support_widget.html" %}
 {% endif %}
 </body>
