@@ -371,7 +371,7 @@
   "offers": schema_offer,
   "aggregateRating": ({"@type": "AggregateRating", "ratingValue": "%.1f"|format(review_average), "reviewCount": review_count} if review_count else none)
 }|tojson }}</script>
-<script defer src="{{ url_for('static', filename='js/product-gallery.js') }}?v=product-gallery-hover-zoom-v1"></script>
+<script defer src="{{ url_for('static', filename='js/product-gallery.js') }}?v=product-gallery-hover-zoom-v2"></script>
 <script defer src="{{ url_for('static', filename='js/product-recently-viewed.js') }}?v=product-recently-viewed-20261126"></script>
 <script defer src="{{ url_for('static', filename='js/product-variant-details.js') }}?v=product-variant-details-20261126"></script>
 <script defer src="{{ url_for('static', filename='js/product-detail-interactions.js') }}?v=dismissible-product-purchase-dock-v1"></script>

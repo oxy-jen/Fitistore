@@ -8,7 +8,7 @@
   const zoomPane = document.createElement('div');
   zoomPane.className = 'product-image-zoom-pane';
   zoomPane.setAttribute('aria-hidden', 'true');
-  document.body.append(zoomPane);
+  stage.append(zoomPane);
   const zoomMedia = window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)');
   const zoomFactor = 2.25;
   let zoomFrame = 0;
@@ -33,8 +33,8 @@
       return;
     }
 
-    const paneWidth = Math.min(680, window.innerWidth * .49);
-    const paneHeight = Math.min(700, window.innerHeight * .76);
+    const paneWidth = Math.min(stageRect.width * .58, 520);
+    const paneHeight = Math.min(stageRect.height * .68, 520);
     const lensWidth = Math.min(imageRect.width, paneWidth / zoomFactor);
     const lensHeight = Math.min(imageRect.height, paneHeight / zoomFactor);
     const imageX = Math.max(lensWidth / 2, Math.min(imageRect.width - lensWidth / 2, pointerX));
@@ -48,10 +48,8 @@
       zoomLens.style.transform = `translate(${lensLeft}px, ${lensTop}px)`;
     }
 
-    const paneLeft = stageRect.right + 16 + paneWidth <= window.innerWidth - 12
-      ? stageRect.right + 16
-      : Math.max(12, stageRect.left - paneWidth - 16);
-    const paneTop = Math.max(12, Math.min(stageRect.top, window.innerHeight - paneHeight - 12));
+    const paneLeft = stageRect.width - paneWidth - 10;
+    const paneTop = (stageRect.height - paneHeight) / 2;
     zoomPane.style.width = `${paneWidth}px`;
     zoomPane.style.height = `${paneHeight}px`;
     zoomPane.style.left = `${paneLeft}px`;
