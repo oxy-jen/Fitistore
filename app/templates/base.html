@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -63,9 +63,11 @@
 {% if request.endpoint == 'public.shop' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/shop-page.css') }}?v=per-category-inline-sort-20261125">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/media-showcases.css') }}?v=media-popup-clean-20261207-v2">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa.css') }}?v=pwa-install-v1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=support-agent-nav-v2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/category-section-colors.css') }}?v=cart-badge-layout-v5">
+  {% if request.endpoint == 'public.home' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/premium-section.css') }}?v=premium-section-eight-card-two-rows-v5">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-header.css') }}?v=nav-more-visible-v3">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/category-mega-menu.css') }}?v=category-mega-menu-v2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/storefront-quick-menu.css') }}?v=quick-menu-cart-clarity-v7">
   {% if request.endpoint in ['public.home', 'admin.sponsor_logos'] %}<link rel="stylesheet" href="{{ url_for('static', filename='css/sponsor-logos.css') }}?v=sponsor-showcase-compact-glass-v1">{% endif %}
   {% if request.endpoint == 'public.track_order' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/delivery-truck-loader.css') }}?v=delivery-truck-uiverse-v1">{% endif %}
   {% if request.endpoint == 'public.contact' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/contact-page.css') }}?v=contact-uiverse-chat-v3"><link rel="stylesheet" href="{{ url_for('static', filename='css/contact-live-chat-card.css') }}?v=contact-uiverse-chat-v1">{% endif %}
@@ -305,7 +307,7 @@
         {% endfor %}
       </select>
       <label class="sr-only" for="header-product-search">Search products</label>
-      <input id="header-product-search" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="Search…" aria-label="Search all products" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="header-product-search-suggestions" autocomplete="off">
+      <input id="header-product-search" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="Searchâ€¦" aria-label="Search all products" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="header-product-search-suggestions" autocomplete="off">
       <input type="hidden" name="sort" value="{{ request.args.get('sort', 'newest') }}">
       <button class="header-shop-search-submit" type="submit" aria-label="Search products"><svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg></button>
       <div class="shop-search-suggestions" id="header-product-search-suggestions" role="listbox" data-search-suggestions hidden></div>
@@ -334,7 +336,7 @@
       <section class="category-mega-panel" data-category-menu-panel="all">
         <header class="category-mega-heading">
           <h2>Popular picks</h2>
-          <a class="category-mega-view-all" href="{{ url_for('public.shop') }}">View all <span aria-hidden="true">→</span></a>
+          <a class="category-mega-view-all" href="{{ url_for('public.shop') }}">View all <span aria-hidden="true">â†’</span></a>
         </header>
 
         {% if header_category_featured_products %}
@@ -352,7 +354,7 @@
         <section class="category-mega-panel" data-category-menu-panel="{{ section.group.key }}" hidden>
           <header class="category-mega-heading">
             <h2>{{ header_category_labels.get(section.group.key, section.group.name) }}</h2>
-            <a class="category-mega-view-all" href="{{ url_for('public.shop', category_group=section.group.key) }}">View all <span aria-hidden="true">→</span></a>
+            <a class="category-mega-view-all" href="{{ url_for('public.shop', category_group=section.group.key) }}">View all <span aria-hidden="true">â†’</span></a>
           </header>
 
           {% if section.categories %}
@@ -360,14 +362,14 @@
               <div class="category-mega-section-heading"><h3>Shop by type</h3></div>
               <div class="category-mega-subcategory-grid">
                 {% for category in section.categories %}
-                  <a href="{{ url_for('public.shop', category=category.slug) }}"><span>{{ category.name }}</span><span aria-hidden="true">→</span></a>
+                  <a href="{{ url_for('public.shop', category=category.slug) }}"><span>{{ category.name }}</span><span aria-hidden="true">â†’</span></a>
                 {% endfor %}
               </div>
             </section>
           {% endif %}
 
           <section class="category-mega-section" aria-label="Popular picks in {{ section.group.name }}">
-            <div class="category-mega-section-heading"><h3>Popular picks</h3><a href="{{ url_for('public.shop', category_group=section.group.key) }}">View all <span aria-hidden="true">→</span></a></div>
+            <div class="category-mega-section-heading"><h3>Popular picks</h3><a href="{{ url_for('public.shop', category_group=section.group.key) }}">View all <span aria-hidden="true">â†’</span></a></div>
             {% if section.products %}
               <div class="category-mega-products">
                 {% for product in section.products %}
@@ -397,7 +399,7 @@
 {% if not focused_support_agent %}
 {% if request.endpoint == 'customer.dashboard' %}
 <footer class="customer-account-footer">
-  <small>© {{ current_year }} {{ settings.shop_name }}</small>
+  <small>Â© {{ current_year }} {{ settings.shop_name }}</small>
   <nav aria-label="Legal"><a href="{{ url_for('public.privacy_policy') }}">Privacy</a><a href="{{ url_for('public.terms') }}">Terms</a><a href="{{ url_for('public.contact') }}">Contact</a></nav>
 </footer>
 {% else %}
@@ -455,7 +457,7 @@
       <button class="pwa-install-button" type="button" data-pwa-install hidden>Install FityStores</button>
       <button class="pwa-install-help" type="button" data-pwa-help>How to install FityStores</button>
     </div>
-    <small class="footer-copyright">© {{ current_year }} {{ settings.shop_name }}. All rights reserved.</small>
+    <small class="footer-copyright">Â© {{ current_year }} {{ settings.shop_name }}. All rights reserved.</small>
   </section>
 </footer>
 {% endif %}
@@ -471,6 +473,7 @@
 {% endif %}
 {% if not focused_support_agent and not (current_user.is_authenticated and current_user.is_admin) and not request.path.startswith('/admin') %}
 {% include "partials/storefront_quick_menu.html" %}
+<script src="{{ url_for('static', filename='js/storefront-quick-menu.js') }}?v=quick-menu-drag-local-v1"></script>
 {% include "partials/support_widget.html" %}
 {% endif %}
 </body>

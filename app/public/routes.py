@@ -50,6 +50,15 @@ SEARCH_SUGGESTION_LIMIT = 8
 SHOP_SORT_OPTIONS = ("newest", "name", "price-low", "price-high")
 
 
+@public_bp.route("/preview/popular-card")
+def popular_card_preview():
+    template = current_app.jinja_env.get_template("popular_card_preview.html")
+    return Response(
+        template.render(title="Popular card preview", url_for=url_for),
+        mimetype="text/html",
+    )
+
+
 def _search_pattern(value):
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -307,6 +316,9 @@ def home():
     featured = product_list_options(
         Product.query.filter_by(active=True, featured=True)
     ).order_by(Product.updated_at.desc(), Product.id.desc()).limit(8).all()
+    premium_products = product_list_options(
+        Product.query.filter_by(active=True, featured=True)
+    ).order_by(Product.updated_at.desc(), Product.id.desc()).all()
 
     top_added_candidates = [product for product in product_list_options(Product.query.join(CartAddCount, CartAddCount.product_id == Product.id).filter(Product.active.is_(True)).order_by(CartAddCount.add_count.desc(), Product.name.asc())).all() if product.display_stock_quantity > 0]
     product_like_counts = {}
@@ -453,6 +465,7 @@ def home():
         seo_description=section_description, canonical_url=home_canonical, og_image=home_og_image,
         og_image_width=1200, og_image_height=630, og_image_type="image/png", og_image_alt=section_title + " at FityStores",
         featured=featured, top_added=top_added, discounted=discounted,
+        premium_products=premium_products,
         home_shelf_popular=home_shelf_popular,
         home_shelf_secondary=home_shelf_secondary,
         home_shelf_secondary_is_offers=home_shelf_secondary_is_offers,

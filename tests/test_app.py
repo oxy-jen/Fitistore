@@ -2725,6 +2725,35 @@ def test_product_cards_show_floating_cart_action_without_duplicate_text_actions(
     assert b"data-compact-add" not in shop_card
 
 
+def test_premium_section_renders_eight_featured_cards_in_two_columns(client, app):
+    with app.app_context():
+        category = Category.query.one()
+        db.session.add_all([
+            Product(
+                name=f"Premium test product {index}",
+                slug=f"premium-test-product-{index}",
+                category=category,
+                price_cents=5000,
+                stock_quantity=2,
+                active=True,
+                featured=True,
+            )
+            for index in range(7)
+        ])
+        db.session.commit()
+
+    home = client.get("/")
+    assert home.status_code == 200
+    premium_start = home.data.index(b'<section class="premium-showcase" id="premium">')
+    premium_end = home.data.index(b"</section>", premium_start)
+    premium_section = home.data[premium_start:premium_end]
+    assert premium_section.count(b'data-premium-card=') == 8
+    assert b'class="premium-products-grid"' in premium_section
+
+    premium_css = client.get("/static/css/premium-section.css").data
+    assert b"grid-template-columns: repeat(2, minmax(0, 1fr))" in premium_css
+
+
 def test_homepage_most_added_ranks_likes_before_cart_counts(client, app):
     with app.app_context():
         products = {product.name: product for product in Product.query.all()}
@@ -5297,6 +5326,28 @@ def test_admin_product_form_has_repeatable_variant_controls(client, app):
     assert b'name="sku"' not in basic
     assert b'name="stock_quantity"' not in basic
     assert b"admin-product-variants.js" in response.data
+
+
+def test_admin_can_toggle_product_premium_status(client, app):
+    client.post("/admin/login", data={"username": "owner", "password": "secret123"})
+    with app.app_context():
+        product = Product.query.filter_by(slug="plain-socks").one()
+        product_id = product.id
+        assert product.featured is True
+
+    response = client.post(f"/admin/products/{product_id}/premium")
+    assert response.status_code == 302
+    with app.app_context():
+        assert Product.query.get(product_id).featured is False
+
+    response = client.post(f"/admin/products/{product_id}/premium")
+    assert response.status_code == 302
+    with app.app_context():
+        assert Product.query.get(product_id).featured is True
+
+    products_page = client.get("/admin/products")
+    assert products_page.status_code == 200
+    assert b"Remove from Premium" in products_page.data
 
 
 def test_admin_simple_item_inventory_is_separate_and_gets_a_stable_code(client, app, monkeypatch):

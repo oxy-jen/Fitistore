@@ -103,6 +103,20 @@
   </section>
   {% endif %}
 
+  {% if premium_products %}
+  <section class="premium-showcase" id="premium">
+    <div class="section-title">
+      <div><p class="eyebrow">Premium</p><h2>Premium</h2></div>
+      <div class="home-section-actions"><a href="{{ url_for('public.shop') }}">See all</a></div>
+    </div>
+    <div class="premium-products-grid{% if premium_products|length >= 8 %} premium-products-grid--full{% endif %}" aria-label="Premium products">
+      {% for product in premium_products[:16] %}
+        {% include "partials/premium_product_card.html" %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {% if home_category_cards %}
   <section class="home-category-bubbles" aria-labelledby="home-category-bubbles-title" data-home-scroll-rail="Shop category cards">
     <h2 class="sr-only" id="home-category-bubbles-title">Shop categories and featured picks</h2>

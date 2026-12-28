@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/popular-card-preview.css') }}?v=31">
+</head>
+<body>
+  {% set products = [
+    {"name": "Comfort Shoes", "image": "images/shop-hero/comfort-shoe-red-black.png", "alt": "Red and black comfort shoe"},
+    {"name": "Classic Sneakers", "image": "images/shop-hero/shoe3.fitistores-removebg-preview.png", "alt": "White classic sneaker"},
+    {"name": "Satin Scrunchies", "image": "images/shop-hero/hair_bands-removebg-preview.png", "alt": "Colorful satin scrunchies"},
+    {"name": "Satin Bonnet", "image": "images/shop-hero/hb-removebg-preview.png", "alt": "Satin hair bonnet"},
+    {"name": "Bonnet Collection", "image": "images/shop-hero/hair_bonnet-removebg-preview.webp", "alt": "Collection of satin bonnets"},
+    {"name": "Hair Accessories", "image": "images/shop-hero/haibands2-removebg-preview.png", "alt": "Colorful fabric hair accessories"},
+    {"name": "Red Satin Scrunchie", "image": "images/shop-hero/red-satin-scrunchie.png", "alt": "Red satin scrunchie"},
+    {"name": "Blue Satin Scrunchie", "image": "images/shop-hero/blue-satin-scrunchie.png", "alt": "Blue satin scrunchie"}
+  ] %}
+  <main class="popular-card-preview" aria-label="Popular product cards">
+    {% for product in products %}
+    <article class="popular-product-card" aria-label="{{ product.name }} product card">
+      <div class="popular-product-card__brand">
+        <span class="popular-product-card__hanger" aria-hidden="true">
+          <svg viewBox="0 0 170 72" preserveAspectRatio="none" focusable="false">
+            <defs>
+              <filter id="hanger-shadow-{{ loop.index }}" x="-20%" y="-30%" width="140%" height="170%">
+                <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#596066" flood-opacity=".48"/>
+              </filter>
+              <linearGradient id="hanger-fill-{{ loop.index }}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#b8b9bf"/>
+                <stop offset=".48" stop-color="#d3d4da"/>
+                <stop offset="1" stop-color="#f0f0f4"/>
+              </linearGradient>
+            </defs>
+            <path class="popular-product-card__hanger-shell"
+              fill="url(#hanger-fill-{{ loop.index }})" filter="url(#hanger-shadow-{{ loop.index }})"
+              d="M85 5C96 5 103 14 104 27H137C148 27 155 34 155 43S148 59 137 59H33C22 59 15 52 15 43S22 27 33 27H66C67 14 74 5 85 5Z"/>
+          </svg>
+        </span>
+        <div class="popular-product-card__wordmark">
+          <strong><span>{{ product.name.split(' ')[0] }}</span>{% for word in product.name.split(' ')[1:] %} {{ word }}{% endfor %}</strong>
+          <small>SALE</small>
+        </div>
+        <span class="popular-product-card__sweep" aria-hidden="true">
+          <svg viewBox="0 0 538 183" preserveAspectRatio="none" focusable="false">
+            <path class="popular-product-card__sweep-black" d="M523 0C531 0 538 7 538 16V183H350C402 166 444 138 476 101 503 68 518 33 523 0Z"/>
+            <path class="popular-product-card__sweep-red" d="M508 0H528C519 43 501 80 474 111 443 146 402 168 354 180H0V168C125 180 245 184 350 175 411 163 454 134 482 96 499 71 508 38 508 0Z"/>
+            <path class="popular-product-card__sweep-white" d="M354 176C405 164 445 140 477 104 504 73 520 38 528 6L533 9C524 43 508 79 481 109 448 146 407 169 357 181Z"/>
+          </svg>
+        </span>
+      </div>
+
+      <div class="popular-product-card__body">
+        <div class="popular-product-card__product">
+          <img src="{{ url_for('static', filename=product.image) }}" alt="{{ product.alt }}">
+        </div>
+        <aside class="popular-product-card__features" aria-label="Product features">
+          <h2>{{ product.name }}</h2>
+          <ul>
+            <li>
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 19c7-1 10-7 11-13 4 5 5 10 2 14-2 3-7 5-13 5 3-2 5-4 7-7-2 2-4 3-7 1Z"/></svg>
+              <b>Lightweight</b>
+            </li>
+            <li>
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 3 10 4v7c0 7-4 12-10 15-6-3-10-8-10-15V7l10-4Zm0 5v15c3-2 5-5 5-9V10l-5-2Z"/></svg>
+              <b>Durable</b>
+            </li>
+            <li>
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 23c5-1 8-4 10-8 3 3 5 5 8 6 3-4 5-7 8-9-1 8-5 13-11 14-5 1-10-1-15-3Zm7-9c3-1 5-4 6-7 2 3 4 5 7 6-4 2-8 2-13 1Z"/></svg>
+              <b>Stylish</b>
+            </li>
+          </ul>
+        </aside>
+      </div>
+    </article>
+    {% endfor %}
+  </main>
+</body>
+</html>

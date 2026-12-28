@@ -1995,6 +1995,25 @@ def products():
     return render_template("admin/products.html", title="Products", products=products, categories=categories, q=q, category_id=category_id, status=status, stats=stats)
 
 
+@admin_bp.post("/products/<int:product_id>/premium")
+@login_required
+def toggle_premium(product_id):
+    product = Product.query.get_or_404(product_id)
+    product.featured = not product.featured
+    try:
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        current_app.logger.error("premium_toggle_failed product_id=%s error_type=%s", product_id, type(exc).__name__)
+        flash("Premium status could not be updated.", "error")
+    else:
+        flash(
+            "Product added to Premium." if product.featured else "Product removed from Premium.",
+            "success",
+        )
+    return redirect(url_for("admin.products"))
+
+
 @admin_bp.route("/mamba-collection", methods=["GET", "POST"])
 @login_required
 def mamba_collection():
