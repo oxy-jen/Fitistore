@@ -2,7 +2,78 @@
   const gallery = document.querySelector('.product-gallery');
   const stage = gallery?.querySelector('[data-product-gallery]');
   const image = stage?.querySelector('#detail-product-image');
+  const zoomLens = stage?.querySelector('[data-product-zoom-lens]');
   if (!gallery || !stage || !image) return;
+
+  const zoomPane = document.createElement('div');
+  zoomPane.className = 'product-image-zoom-pane';
+  zoomPane.setAttribute('aria-hidden', 'true');
+  document.body.append(zoomPane);
+  const zoomMedia = window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)');
+  const zoomFactor = 2.25;
+  let zoomFrame = 0;
+
+  const hideZoom = () => {
+    stage.classList.remove('is-zooming');
+    zoomPane.classList.remove('is-visible');
+  };
+
+  const updateZoom = event => {
+    if (!zoomMedia.matches || !image.complete || !image.naturalWidth || event.pointerType === 'touch') {
+      hideZoom();
+      return;
+    }
+
+    const imageRect = image.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    const pointerX = event.clientX - imageRect.left;
+    const pointerY = event.clientY - imageRect.top;
+    if (pointerX < 0 || pointerY < 0 || pointerX > imageRect.width || pointerY > imageRect.height) {
+      hideZoom();
+      return;
+    }
+
+    const paneWidth = Math.min(680, window.innerWidth * .49);
+    const paneHeight = Math.min(700, window.innerHeight * .76);
+    const lensWidth = Math.min(imageRect.width, paneWidth / zoomFactor);
+    const lensHeight = Math.min(imageRect.height, paneHeight / zoomFactor);
+    const imageX = Math.max(lensWidth / 2, Math.min(imageRect.width - lensWidth / 2, pointerX));
+    const imageY = Math.max(lensHeight / 2, Math.min(imageRect.height - lensHeight / 2, pointerY));
+    const lensLeft = imageRect.left - stageRect.left + imageX - lensWidth / 2;
+    const lensTop = imageRect.top - stageRect.top + imageY - lensHeight / 2;
+
+    if (zoomLens) {
+      zoomLens.style.width = `${lensWidth}px`;
+      zoomLens.style.height = `${lensHeight}px`;
+      zoomLens.style.transform = `translate(${lensLeft}px, ${lensTop}px)`;
+    }
+
+    const paneLeft = stageRect.right + 16 + paneWidth <= window.innerWidth - 12
+      ? stageRect.right + 16
+      : Math.max(12, stageRect.left - paneWidth - 16);
+    const paneTop = Math.max(12, Math.min(stageRect.top, window.innerHeight - paneHeight - 12));
+    zoomPane.style.width = `${paneWidth}px`;
+    zoomPane.style.height = `${paneHeight}px`;
+    zoomPane.style.left = `${paneLeft}px`;
+    zoomPane.style.top = `${paneTop}px`;
+    zoomPane.style.backgroundImage = `url("${image.currentSrc || image.src}")`;
+    zoomPane.style.backgroundSize = `${imageRect.width * zoomFactor}px ${imageRect.height * zoomFactor}px`;
+    zoomPane.style.backgroundPosition = `${paneWidth / 2 - imageX * zoomFactor}px ${paneHeight / 2 - imageY * zoomFactor}px`;
+    stage.classList.add('is-zooming');
+    zoomPane.classList.add('is-visible');
+  };
+
+  stage.addEventListener('pointermove', event => {
+    if (zoomFrame) cancelAnimationFrame(zoomFrame);
+    zoomFrame = requestAnimationFrame(() => {
+      zoomFrame = 0;
+      updateZoom(event);
+    });
+  });
+  stage.addEventListener('pointerleave', hideZoom);
+  image.addEventListener('load', hideZoom);
+  zoomMedia.addEventListener?.('change', hideZoom);
+  window.addEventListener('resize', hideZoom, { passive: true });
 
   const thumbs = () => [...gallery.querySelectorAll('[data-product-thumb]')];
   const counter = gallery.querySelector('[data-product-image-count]');
@@ -13,6 +84,7 @@
 
   const setImage = (source, alt, filename = '', scroll = false) => {
     if (!source) return;
+    hideZoom();
     const items = thumbs();
     let index = items.findIndex(thumb => thumb.dataset.productThumb === source);
     if (index < 0 && filename) {

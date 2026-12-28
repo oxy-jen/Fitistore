@@ -776,6 +776,12 @@ input:disabled,select:disabled,textarea:disabled,button:disabled { cursor: not-a
 .product-gallery{position:sticky;top:calc(var(--site-header-height,76px) + 1rem)}
 .product-page .detail-image{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:auto;max-height:none;overflow:hidden;padding:clamp(.7rem,2vw,1.4rem);border:1px solid #ececf1;border-radius:18px;background:linear-gradient(145deg,#f8f7fb,#f1f1f7);box-shadow:0 10px 32px rgba(23,25,35,.08)}
 .product-page .detail-image img{display:block;width:100%;height:auto;object-fit:contain;object-position:center}
+.product-page .product-gallery-stage{overflow:hidden}
+.product-page .product-image-zoom-lens{position:absolute;z-index:3;top:0;left:0;display:none;pointer-events:none;border:1px solid rgba(229,35,53,.75);background:rgba(255,255,255,.24);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 2px 8px rgba(25,30,40,.14)}
+.product-page .product-gallery-stage.is-zooming .product-image-zoom-lens{display:block}
+.product-image-zoom-pane{position:fixed;z-index:120;display:none;overflow:hidden;border:1px solid #e4e5eb;border-radius:10px;background-color:#fff;background-repeat:no-repeat;box-shadow:0 12px 38px rgba(20,24,35,.2);pointer-events:none}
+.product-image-zoom-pane.is-visible{display:block}
+@media(max-width:999px),(hover:none),(pointer:coarse){.product-page .product-image-zoom-lens,.product-image-zoom-pane{display:none!important}}
 .product-image-status{position:absolute;z-index:1;top:.9rem;left:.9rem;padding:.42rem .8rem;border-radius:999px;background:#168a3c;color:white;font-size:.82rem;font-weight:800;box-shadow:0 3px 10px rgba(0,0,0,.12)}.product-image-status.out-stock{background:#555d68}
 .product-page .thumbs{display:flex;align-items:center;gap:.65rem;overflow-x:auto;margin:.75rem 0 0;padding:.1rem .1rem .35rem;scrollbar-width:thin;scroll-snap-type:x proximity}
 .product-page .product-thumb{flex:0 0 76px;width:76px;height:76px;padding:.25rem;overflow:hidden;border:1px solid #e2e4e9;border-radius:12px;background:#f6f6f8;scroll-snap-align:start}.product-page .product-thumb img{width:100%;height:100%;object-fit:contain}.product-page .product-thumb.active,.product-page .product-thumb[aria-current=true]{border:2px solid var(--red);background:#fff}
